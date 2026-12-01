@@ -1,0 +1,1419 @@
+<!--
+  AUDIO POWER AMPLIFIER — CURRENT FLOW SIMULATOR
+  The ±30 V discrete amplifier from the exam-revision walkthrough (term-2/exam-revision/
+  review_audio_power_amp_walkthrough.html), drawn with the same layout and part names:
+    Q1, Q5    PNP constant current sources: two diodes from +30 V (R6 47k to 0 V) fix their bases about 1.2 V
+              below the rail; R1 500R sets about 1.2 mA for the tail, R5 100R about 6 mA for Q4's collector load.
+    Q2, Q3    PNP long-tailed pair. Q2 base: the input through C1, R4 10k to 0 V. Q3 base: the feedback from the
+              output through Rf1 22k; Rf2 1k + C2 to 0 V (AC gain 1 + Rf1/Rf2 = 23, DC gain 1).
+              Collector loads R2 / R3 2k2 to −30 V; Q2's collector drives Q4's base.
+    Q4        NPN voltage amplifier (VAS), emitter straight to −30 V, Q5 as its collector load, Cdom 47 pF.
+    Vbias     drawn as on the worksheet (an unspecified bias block between the driver bases); MODELLED AS TWO
+              DIODES, which matches the walkthrough's answer of 2 × 0.6 = 1.2 V for composite pairs.
+    Q6 + Q7   top composite pair: NPN driver, PNP power transistor, R7 100R base–emitter, RE1 0R33.
+    Q8 + Q9   bottom composite pair: PNP driver, NPN power transistor, R8 100R base–emitter, RE2 0R33.
+  Three switches, tapped on the drawing:
+    SW1  across Vbias: closed = no bias (class B, crossover distortion).
+    SW2  the 4 Ω speaker: closed = connected.
+    SW3  across C2: closed = C2 shorted, so the DC gain becomes 23 as well and the input stage's DC imbalance is
+         multiplied by 23 onto the speaker.
+  Cdom is left out of the model (the AC view is quasi-static at 1 kHz, where 47 pF does nothing).
+
+  The circuit is SOLVED (see MODEL), using the engine of power_amp_discrete_current_flow.html: every junction
+  follows the diode equation. For a trial output voltage the input pair, Q4, the bias block and both composite
+  halves are solved in turn; the output voltage that balances the currents at the output node is found by
+  bisection. The AC view is quasi-static: each instant of the 1 kHz input is the same circuit with Q2's base moved
+  by the input and C1 / C2 holding their DC voltages; a table of instants is built once per switch setting.
+
+  TRANSISTOR POP-UPS: tap any transistor for a card showing its own waves (AC view) or readings (DC view).
+  Cards sit on top of the drawing, can be dragged anywhere, and close with × or another tap.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <title>Audio Power Amplifier — Current Flow Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .sim-wrap { width: 100%; max-width: 980px; margin: 0 auto; }
+    .circuit-panel { cursor: default; position: relative; }
+    .back-link-row { width: 100%; max-width: 980px; margin: 0 auto .5rem; text-align: right; }
+    .intro { color: var(--colour-label); font-size: .85rem; line-height: 1.5; text-align: center; margin: 0 auto 1rem; max-width: 760px; }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 14px; font-weight: 700; }
+    .ckt-bjt-label { fill: var(--colour-bjt-labels); font-size: 16px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 16px; font-weight: 700; }
+    .ckt-io-label { fill: var(--colour-signal); font-size: 16px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-text); font-size: 13px; font-weight: 700; }
+    .ckt-sw-label { fill: var(--colour-switch-labels); font-size: 15px; font-weight: 700; }
+    .flow-line { fill: none; stroke: var(--colour-flow); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2, 11; opacity: .9; }
+    .flow-stopped { opacity: 0; }
+    .sw-hit { cursor: pointer; }
+    .sw-hit:hover .sw-wiper { stroke-width: 3.5; }
+    .i-tag { fill: var(--colour-current); font-size: 13px; font-weight: bold; }
+    .v-tag { fill: var(--colour-voltage-label); font-size: 13px; font-weight: bold; }
+    .state-caption { text-align: center; font-size: .88rem; line-height: 1.55; color: var(--colour-text); margin: .7rem auto 0; max-width: 760px; min-height: 3em; }
+    .state-caption b { color: var(--colour-ui-primary); }
+    .readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: .8rem; margin: 1rem auto 0; max-width: 760px; }
+    .readings table { width: 100%; border-collapse: collapse; font-family: 'Share Tech Mono', monospace; font-size: .8rem; }
+    .readings caption { font-family: 'Orbitron', sans-serif; font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); text-align: left; padding-bottom: .3rem; }
+    .readings td { padding: .2rem .35rem; border-bottom: 1px solid var(--colour-border); }
+    .readings td.val { text-align: right; font-weight: bold; white-space: nowrap; }
+    .readings td.chg { width: 5.5em; text-align: left; white-space: nowrap; font-size: .75rem; }
+    .readings .vrow td.val { color: var(--colour-voltage-label); }
+    .readings .irow td.val { color: var(--colour-current); }
+    .chg.up { color: var(--colour-ghost-up); }
+    .chg.down { color: var(--colour-ghost-down); }
+    .current-equations { max-width: 760px; margin: 1rem auto 0; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); font-family: 'Share Tech Mono', monospace; font-size: .78rem; line-height: 1.8; color: var(--colour-text); }
+    .current-equations sub, .state-caption sub, .readings sub, .model-note sub { font-size: .7em; }
+    .steps-title { font-family: 'Orbitron', sans-serif; font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .4rem; }
+    .steps { margin: 0; padding-left: 1.5rem; }
+    .steps li { margin: 0 0 .45rem; }
+    .steps .step-title { display: block; font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--colour-label); }
+    .eq-var { color: var(--colour-current); }
+    .eq-v { color: var(--colour-voltage-label); }
+    .sim { color: var(--colour-label); font-size: .92em; white-space: nowrap; }
+    .steps-method { margin: 0 0 .5rem; font-family: inherit; font-size: .75rem; color: var(--colour-label); }
+    .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1rem; margin-bottom: .7rem; }
+    .pop-ctl { display: flex; align-items: center; gap: .4rem; font-size: .78rem; color: var(--colour-label); }
+    .ac-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
+    .ac-controls[hidden], .mode-seg[hidden] { display: none; }
+    .ac-controls input[type=range] { width: min(260px, 60vw); accent-color: var(--colour-signal); }
+    .ac-controls .amp-read { font-family: 'Share Tech Mono', monospace; color: var(--colour-text); min-width: 13em; }
+    .ac-controls button, .pop-ctl button { font-size: .75rem; }
+    .cro { max-width: 520px; margin: 1rem auto 0; }
+    .cro svg { width: 100%; display: block; border-radius: 8px; }
+    .cro-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.2rem; font-family: 'Share Tech Mono', monospace; font-size: .78rem; margin-top: .35rem; color: var(--colour-label); }
+    .cro-legend .ch1 { color: #e0b100; } .cro-legend .ch2 { color: #00b8d4; }
+    .model-note { max-width: 760px; margin: .8rem auto 0; font-size: .75rem; line-height: 1.5; color: var(--colour-label); text-align: center; }
+    /* transistor pop-ups */
+    .q-hit { cursor: pointer; }
+    .q-hit:hover .q-ring { opacity: .5; }
+    .q-ring { fill: none; stroke: var(--colour-ui-primary); stroke-width: 3; opacity: 0; pointer-events: none; }
+    .q-ring.on { opacity: .9; }
+    .card { cursor: grab; }
+    .card.dragging { cursor: grabbing; }
+    .card-x { cursor: pointer; }
+    .card-title { font-size: 13px; font-weight: bold; fill: var(--colour-bjt-labels); }
+    .card-sub { font-size: 10.5px; fill: var(--colour-label); }
+    .card-k { font-size: 11.5px; fill: var(--colour-label); }
+    .card-v { font-size: 12px; font-weight: bold; }
+    .mini-label { font-size: 11px; font-weight: bold; }
+    .mini-scale { font-size: 10px; fill: var(--colour-label); }
+    .busy { position: relative; }
+    .busy::after { content: 'Solving the circuit…'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'Share Tech Mono', monospace; color: var(--colour-label); background: rgba(var(--colour-label-rgb), .08); border-radius: 8px; }
+  </style>
+</head>
+
+<body>
+  <script>Shapes.use('circuit-components', 'bjt-symbols', 'diodes-led');</script>
+
+  <div class="crumb" id="crumb" data-current="Audio Power Amp"></div>
+  <header>
+    <h1>Audio Power Amplifier — Current Flow</h1>
+    <p>±30 V Discrete Amplifier · Long-Tailed Pair · VAS · Composite-Pair Output · Interactive Simulator</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <p class="intro" id="introText"></p>
+
+  <div class="sim-wrap">
+    <div class="mode-row">
+      <div class="mode-seg" id="seg-mode">
+        <button data-v="ac" onclick="setMode('ac')">AC signal</button>
+        <button data-v="dc" onclick="setMode('dc')">DC conditions</button>
+      </div>
+      <div class="mode-seg" id="seg-calc" hidden>
+        <button data-v="approx" onclick="setCalc('approx')">Approximate (course)</button>
+        <button data-v="actual" onclick="setCalc('actual')">Actual (simulator)</button>
+      </div>
+      <div class="pop-ctl">Transistor pop-ups
+        <div class="mode-seg"><button type="button" onclick="showAllCards()">Show all</button><button type="button" onclick="hideAllCards()">Hide all</button></div>
+      </div>
+    </div>
+    <div class="ac-controls" id="acControls" hidden>
+      <label for="ampSlider">Input</label>
+      <input type="range" id="ampSlider" min="0" max="2000" step="10" value="300" oninput="setAmp(this.value)">
+      <span class="amp-read" id="ampRead"></span>
+      <div class="mode-seg"><button type="button" id="playBtn" onclick="togglePlay()">⏸ Pause</button></div>
+      <div class="mode-seg" id="seg-speed">
+        <button data-v="slow" onclick="setSpeed('slow')">Slow</button>
+        <button data-v="normal" onclick="setSpeed('normal')">Normal</button>
+      </div>
+    </div>
+    <div class="circuit-panel" id="circuitPanel">
+      <svg id="circuitSvg" viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg"
+        font-family="'Share Tech Mono',monospace">
+
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── WIRES — full length first; components are layered on top ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g fill="none" style="stroke: var(--colour-series)" stroke-width="2">
+          <!-- ── +30V HORIZONTAL ── -->
+          <line x1="250" y1="40" x2="900" y2="40" />
+          <!-- ── −30V HORIZONTAL ── -->
+          <line x1="230" y1="960" x2="900" y2="960" />
+          <!-- ── R1 VERTICAL (+30V rail down through Q1 to the tail) ── -->
+          <line x1="290" y1="40" x2="290" y2="400" />
+          <!-- ── DIODE / R6 VERTICAL (+30V rail down to Common) ── -->
+          <line x1="430" y1="40" x2="430" y2="300" />
+          <!-- ── CCS BASE HORIZONTAL (Q1 base across to Q5 base) ── -->
+          <line x1="321" y1="200" x2="569" y2="200" />
+          <!-- ── TAIL HORIZONTAL (Q2 emitter to Q3 emitter) ── -->
+          <line x1="230" y1="400" x2="350" y2="400" />
+          <!-- ── R2 VERTICAL (tail down through Q2 to −30V rail) ── -->
+          <line x1="230" y1="400" x2="230" y2="960" />
+          <!-- ── R3 VERTICAL (tail down through Q3 to −30V rail) ── -->
+          <line x1="350" y1="400" x2="350" y2="960" />
+          <!-- ── INPUT HORIZONTAL (IN through C1 to Q2 base) ── -->
+          <line x1="30" y1="500" x2="199" y2="500" />
+          <!-- ── SOURCE VERTICAL (IN down to Common) ── -->
+          <line x1="30" y1="500" x2="30" y2="650" />
+          <!-- ── R4 VERTICAL (Q2 base down to Common) ── -->
+          <line x1="135" y1="500" x2="135" y2="650" />
+          <!-- ── NFB HORIZONTAL (Q3 base through Rf1 to OUT — hops the VAS column) ── -->
+          <path d="M 381 500 L 593 500 A 7 7 0 0 1 607 500 L 820 500" />
+          <!-- ── Rf2 C2 VERTICAL (Q3 base down to Common) ── -->
+          <line x1="430" y1="500" x2="430" y2="670" />
+          <!-- ── SW3 (across C2) ── -->
+          <polyline points="430,605 480,605 480,615" />
+          <polyline points="480,655 480,665 430,665" />
+          <!-- ── VAS VERTICAL (+30V rail down through R5, Q5, Vbias, Q4 to −30V rail) ── -->
+          <line x1="600" y1="40" x2="600" y2="960" />
+          <!-- ── SW1 (across Vbias) ── -->
+          <polyline points="600,350 560,350 560,375" />
+          <polyline points="560,425 560,450 600,450" />
+          <!-- ── Q4 BASE HORIZONTAL (Q2 collector across to Q4 base — hops Q3's collector lead) ── -->
+          <path d="M 230 800 L 343 800 A 7 7 0 0 1 357 800 L 569 800" />
+          <!-- ── Cdom (Q4 collector across and down to Q4 base) ── -->
+          <line x1="600" y1="740" x2="520" y2="740" />
+          <line x1="520" y1="740" x2="520" y2="800" />
+          <!-- ── Q6 BASE HORIZONTAL (top of Vbias to Q6 base) ── -->
+          <line x1="600" y1="300" x2="659" y2="300" />
+          <!-- ── Q6 VERTICAL (Q7 base line down through Q6 to the Q6 emitter line) ── -->
+          <line x1="690" y1="200" x2="690" y2="380" />
+          <!-- ── Q7 BASE HORIZONTAL (Q6 collector across to Q7 base) ── -->
+          <line x1="690" y1="200" x2="789" y2="200" />
+          <!-- ── Q6 EMITTER HORIZONTAL (across to RE1) ── -->
+          <line x1="690" y1="380" x2="820" y2="380" />
+          <!-- ── R7 VERTICAL (+30V rail down to Q7 base) ── -->
+          <line x1="740" y1="40" x2="740" y2="200" />
+          <!-- ── OUTPUT VERTICAL (+30V rail down through Q7, RE1, RE2, Q9 to −30V rail) ── -->
+          <line x1="820" y1="40" x2="820" y2="960" />
+          <!-- ── Q8 BASE HORIZONTAL (bottom of Vbias to Q8 base) ── -->
+          <line x1="600" y1="700" x2="659" y2="700" />
+          <!-- ── Q8 VERTICAL (Q8 emitter line down through Q8 to the Q9 base line) ── -->
+          <line x1="690" y1="620" x2="690" y2="800" />
+          <!-- ── Q8 EMITTER HORIZONTAL (across to RE2) ── -->
+          <line x1="690" y1="620" x2="820" y2="620" />
+          <!-- ── Q9 BASE HORIZONTAL (Q8 collector across to Q9 base) ── -->
+          <line x1="690" y1="800" x2="789" y2="800" />
+          <!-- ── R8 VERTICAL (Q9 base down to −30V rail) ── -->
+          <line x1="740" y1="800" x2="740" y2="960" />
+          <!-- ── OUT HORIZONTAL (output node to SW2 and the speaker) ── -->
+          <polyline points="820,500 900,500 900,515" />
+          <line x1="900" y1="565" x2="900" y2="600" />
+          <!-- ── SPEAKER to Common ── -->
+          <line x1="900" y1="630" x2="900" y2="690" />
+        </g>
+        <g style="fill: var(--colour-series)">
+          <circle cx="290" cy="40" r="5" /><circle cx="430" cy="40" r="5" /><circle cx="600" cy="40" r="5" />
+          <circle cx="740" cy="40" r="5" /><circle cx="820" cy="40" r="5" />
+          <circle cx="350" cy="960" r="5" /><circle cx="600" cy="960" r="5" /><circle cx="740" cy="960" r="5" /><circle cx="820" cy="960" r="5" />
+          <circle cx="430" cy="200" r="5" /><circle cx="290" cy="400" r="5" /><circle cx="230" cy="800" r="5" />
+          <circle cx="135" cy="500" r="5" /><circle cx="430" cy="500" r="5" /><circle cx="820" cy="500" r="5" />
+          <circle cx="430" cy="605" r="5" /><circle cx="430" cy="665" r="5" />
+          <circle cx="600" cy="300" r="5" /><circle cx="600" cy="350" r="5" /><circle cx="600" cy="450" r="5" />
+          <circle cx="600" cy="700" r="5" /><circle cx="600" cy="740" r="5" /><circle cx="520" cy="800" r="5" />
+          <circle cx="740" cy="200" r="5" /><circle cx="820" cy="380" r="5" /><circle cx="820" cy="620" r="5" /><circle cx="740" cy="800" r="5" />
+        </g>
+        <circle cx="900" cy="40" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="900" cy="960" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── FLOW OVERLAYS — drawn in the direction of conventional current for a POSITIVE value ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <path id="flow-railP1" class="flow-line" d="M 900,40 L 820,40" />
+        <path id="flow-railP2" class="flow-line" d="M 820,40 L 740,40" />
+        <path id="flow-railP3" class="flow-line" d="M 740,40 L 600,40" />
+        <path id="flow-railP4" class="flow-line" d="M 600,40 L 430,40" />
+        <path id="flow-railP5" class="flow-line" d="M 430,40 L 290,40" />
+        <path id="flow-r1" class="flow-line" d="M 290,40 L 290,166" />
+        <path id="flow-q1c" class="flow-line" d="M 290,234 L 290,400" />
+        <path id="flow-tail2" class="flow-line" d="M 290,400 L 230,400 L 230,466" />
+        <path id="flow-tail3" class="flow-line" d="M 290,400 L 350,400 L 350,466" />
+        <path id="flow-q2c" class="flow-line" d="M 230,534 L 230,800" />
+        <path id="flow-r2" class="flow-line" d="M 230,800 L 230,960" />
+        <path id="flow-q4b" class="flow-line" d="M 230,800 L 343,800 A 7 7 0 0 1 357,800 L 569,800" />
+        <path id="flow-q3c" class="flow-line" d="M 350,534 L 350,960" />
+        <path id="flow-in" class="flow-line" d="M 30,500 L 135,500" />
+        <path id="flow-q2b" class="flow-line" d="M 199,500 L 135,500" />
+        <path id="flow-r4" class="flow-line" d="M 135,500 L 135,650" />
+        <path id="flow-q3b" class="flow-line" d="M 381,500 L 430,500" />
+        <path id="flow-rf1" class="flow-line" d="M 820,500 L 607,500 A 7 7 0 0 0 593,500 L 430,500" />
+        <path id="flow-rf2" class="flow-line" d="M 430,500 L 430,605" />
+        <path id="flow-c2" class="flow-line" d="M 430,605 L 430,665" />
+        <path id="flow-sw3" class="flow-line" d="M 430,605 L 480,605 L 480,665 L 430,665" />
+        <path id="flow-dd" class="flow-line" d="M 430,40 L 430,200" />
+        <path id="flow-r6" class="flow-line" d="M 430,200 L 430,300" />
+        <path id="flow-q1b" class="flow-line" d="M 321,200 L 430,200" />
+        <path id="flow-q5b" class="flow-line" d="M 569,200 L 430,200" />
+        <path id="flow-r5" class="flow-line" d="M 600,40 L 600,166" />
+        <path id="flow-q5c" class="flow-line" d="M 600,234 L 600,300" />
+        <path id="flow-q6b" class="flow-line" d="M 600,300 L 659,300" />
+        <path id="flow-ch1" class="flow-line" d="M 600,300 L 600,350" />
+        <path id="flow-vb" class="flow-line" d="M 600,350 L 600,450" />
+        <path id="flow-sw1" class="flow-line" d="M 600,350 L 560,350 L 560,450 L 600,450" />
+        <path id="flow-ch2" class="flow-line" d="M 600,450 L 600,700" />
+        <path id="flow-q8b" class="flow-line" d="M 659,700 L 600,700" />
+        <path id="flow-q4c" class="flow-line" d="M 600,700 L 600,766" />
+        <path id="flow-q4e" class="flow-line" d="M 600,834 L 600,960" />
+        <path id="flow-r7" class="flow-line" d="M 740,40 L 740,200" />
+        <path id="flow-q7b" class="flow-line" d="M 789,200 L 740,200" />
+        <path id="flow-q6c" class="flow-line" d="M 740,200 L 690,200 L 690,266" />
+        <path id="flow-q6e" class="flow-line" d="M 690,334 L 690,380 L 820,380" />
+        <path id="flow-q7e" class="flow-line" d="M 820,40 L 820,166" />
+        <path id="flow-q7c" class="flow-line" d="M 820,234 L 820,380" />
+        <path id="flow-re1" class="flow-line" d="M 820,380 L 820,500" />
+        <path id="flow-re2" class="flow-line" d="M 820,500 L 820,620" />
+        <path id="flow-q8e" class="flow-line" d="M 820,620 L 690,620 L 690,666" />
+        <path id="flow-q9c" class="flow-line" d="M 820,620 L 820,766" />
+        <path id="flow-q8c" class="flow-line" d="M 690,734 L 690,800 L 740,800" />
+        <path id="flow-q9b" class="flow-line" d="M 740,800 L 789,800" />
+        <path id="flow-r8" class="flow-line" d="M 740,800 L 740,960" />
+        <path id="flow-q9e" class="flow-line" d="M 820,834 L 820,960" />
+        <path id="flow-out" class="flow-line" d="M 820,500 L 900,500 L 900,600" />
+        <path id="flow-spk" class="flow-line" d="M 900,630 L 900,690" />
+        <path id="flow-railN1" class="flow-line" d="M 230,960 L 350,960" />
+        <path id="flow-railN2" class="flow-line" d="M 350,960 L 600,960" />
+        <path id="flow-railN3" class="flow-line" d="M 600,960 L 740,960" />
+        <path id="flow-railN4" class="flow-line" d="M 740,960 L 820,960" />
+        <path id="flow-railN5" class="flow-line" d="M 820,960 L 900,960" />
+
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── TERMINALS & LABELS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <use href="#ground-shape" transform="translate(135,650)" />
+        <use href="#ground-shape" transform="translate(30,650)" />
+        <use href="#ground-shape" transform="translate(430,300)" />
+        <use href="#ground-shape" transform="translate(430,670)" />
+        <use href="#ground-shape" transform="translate(900,690)" />
+        <text class="ckt-rail-label" x="912" y="45" text-anchor="start">+30V</text>
+        <text class="ckt-rail-label" x="912" y="965" text-anchor="start">−30V</text>
+        <text class="ckt-io-label" x="860" y="488" text-anchor="middle">OUT</text>
+
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── SIGNAL SOURCE & SPEAKER ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(30,575)">  <!-- ══ Signal source ══ -->
+          <use href="#ac-source-shape" />
+          <text class="ckt-io-label" x="32" y="6" text-anchor="start">IN</text>
+        </g>
+        <g transform="translate(900,600)">  <!-- ══ Speaker (4 Ω) ══ -->
+          <rect x="-7" y="0" width="14" height="30" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+          <polygon points="7,0 27,-18 27,48 7,30" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+          <text class="ckt-note" x="34" y="12" text-anchor="start">4Ω</text>
+          <text class="ckt-note" x="34" y="28" text-anchor="start">spkr</text>
+        </g>
+
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── RESISTORS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(290,60)">  <!-- ══ R1 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R1</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">500R</text>
+        </g>
+        <g transform="translate(600,60)">  <!-- ══ R5 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R5</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">100R</text>
+        </g>
+        <g transform="translate(740,70)">  <!-- ══ R7 (TOP 100R) ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R7</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">100R</text>
+        </g>
+        <g transform="translate(740,845)">  <!-- ══ R8 (BOTTOM 100R) ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R8</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">100R</text>
+        </g>
+        <g transform="translate(430,212)">  <!-- ══ R6 (47k) ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R6</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">47k</text>
+        </g>
+        <g transform="translate(230,845)">  <!-- ══ R2 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R2</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">2k2</text>
+        </g>
+        <g transform="translate(350,845)">  <!-- ══ R3 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R3</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">2k2</text>
+        </g>
+        <g transform="translate(135,540)">  <!-- ══ R4 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R4</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">10k</text>
+        </g>
+        <g transform="translate(510,500)">  <!-- ══ Rf1 ══ -->
+          <use href="#resistor-horizontal" />
+          <text class="ckt-r-label" x="0" y="-22" text-anchor="middle">Rf1</text>
+          <text class="ckt-value" x="0" y="33" text-anchor="middle">22k</text>
+        </g>
+        <g transform="translate(430,520)">  <!-- ══ Rf2 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">Rf2</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">1k</text>
+        </g>
+        <g transform="translate(820,395)">  <!-- ══ RE1 (UPPER 0R33) ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">RE1</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">0R33</text>
+        </g>
+        <g transform="translate(820,525)">  <!-- ══ RE2 (LOWER 0R33) ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">RE2</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">0R33</text>
+        </g>
+
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── CAPACITORS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(85,500)">  <!-- ══ C1 ══ -->
+          <use href="#cap-shape" />
+          <text class="ckt-cap-label" x="-12" y="-14" text-anchor="middle">+</text>
+          <text class="ckt-cap-label" x="0" y="34" text-anchor="middle">C1</text>
+          <text class="ckt-value" x="0" y="51" text-anchor="middle">10µF</text>
+        </g>
+        <g transform="translate(430,635)">  <!-- ══ C2 — labels on the left, SW3 on the right ══ -->
+          <use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="18" y="-8" text-anchor="middle">+</text>
+          <text class="ckt-cap-label" x="-20" y="-2" text-anchor="end">C2</text>
+          <text class="ckt-value" x="-20" y="16" text-anchor="end">47µF</text>
+        </g>
+        <g transform="translate(560,740)">  <!-- ══ Cdom ══ -->
+          <use href="#cap-shape" />
+          <text class="ckt-cap-label" x="0" y="-38" text-anchor="middle">Cdom</text>
+          <text class="ckt-value" x="0" y="-21" text-anchor="middle">47pF</text>
+        </g>
+
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── DIODES & Vbias ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(430,95)">  <!-- ══ the two reference diodes ══ -->
+          <use href="#diode-down" />
+          <use href="#diode-down" transform="translate(0,57)" />
+        </g>
+        <g transform="translate(600,400)">  <!-- ══ Vbias (modelled as two diodes) ══ -->
+          <circle cx="0" cy="0" r="18" style="fill: var(--colour-panel); stroke: var(--colour-supply)" stroke-width="2" />
+          <line x1="-12" y1="12" x2="11" y2="-11" style="stroke: var(--colour-supply)" stroke-width="2" />
+          <polyline points="2,-11 11,-11 11,-2" fill="none" style="stroke: var(--colour-supply)" stroke-width="2" />
+          <text class="ckt-rail-label" x="26" y="0" text-anchor="start">V<tspan baseline-shift="sub" font-size="12">bias</tspan></text>
+          <text x="26" y="18" text-anchor="start" font-size="12" style="fill: var(--colour-label)">(2 diodes)</text>
+        </g>
+
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── TRANSISTORS — each is tappable (opens its pop-up); the ring shows which are open ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g class="q-hit" onclick="toggleCard('Q1')" transform="translate(290,200)">  <!-- ══ Q1 — PNP ══ -->
+          <circle id="ring-Q1" class="q-ring" cx="7" cy="0" r="31" />
+          <use href="#bjt-pnp-shape" transform="translate(14,0) scale(-1,1)" />
+          <text class="ckt-bjt-label" x="-28" y="-4" text-anchor="end">Q1</text>
+        </g>
+        <g class="q-hit" onclick="toggleCard('Q5')" transform="translate(600,200)">  <!-- ══ Q5 — PNP ══ -->
+          <circle id="ring-Q5" class="q-ring" cx="-7" cy="0" r="31" />
+          <use href="#bjt-pnp-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="28" y="-4" text-anchor="start">Q5</text>
+        </g>
+        <g class="q-hit" onclick="toggleCard('Q2')" transform="translate(230,500)">  <!-- ══ Q2 — PNP ══ -->
+          <circle id="ring-Q2" class="q-ring" cx="-7" cy="0" r="31" />
+          <use href="#bjt-pnp-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="-30" y="-38" text-anchor="end">Q2</text>
+        </g>
+        <g class="q-hit" onclick="toggleCard('Q3')" transform="translate(350,500)">  <!-- ══ Q3 — PNP ══ -->
+          <circle id="ring-Q3" class="q-ring" cx="7" cy="0" r="31" />
+          <use href="#bjt-pnp-shape" transform="translate(14,0) scale(-1,1)" />
+          <text class="ckt-bjt-label" x="30" y="-38" text-anchor="start">Q3</text>
+        </g>
+        <g class="q-hit" onclick="toggleCard('Q4')" transform="translate(600,800)">  <!-- ══ Q4 — NPN ══ -->
+          <circle id="ring-Q4" class="q-ring" cx="-7" cy="0" r="31" />
+          <use href="#bjt-npn-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="28" y="20" text-anchor="start">Q4</text>
+        </g>
+        <g class="q-hit" onclick="toggleCard('Q6')" transform="translate(690,300)">  <!-- ══ Q6 — NPN ══ -->
+          <circle id="ring-Q6" class="q-ring" cx="-7" cy="0" r="31" />
+          <use href="#bjt-npn-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="28" y="-4" text-anchor="start">Q6</text>
+        </g>
+        <g class="q-hit" onclick="toggleCard('Q7')" transform="translate(820,200)">  <!-- ══ Q7 — PNP ══ -->
+          <circle id="ring-Q7" class="q-ring" cx="-7" cy="0" r="31" />
+          <use href="#bjt-pnp-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="28" y="-4" text-anchor="start">Q7</text>
+        </g>
+        <g class="q-hit" onclick="toggleCard('Q8')" transform="translate(690,700)">  <!-- ══ Q8 — PNP ══ -->
+          <circle id="ring-Q8" class="q-ring" cx="-7" cy="0" r="31" />
+          <use href="#bjt-pnp-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="28" y="18" text-anchor="start">Q8</text>
+        </g>
+        <g class="q-hit" onclick="toggleCard('Q9')" transform="translate(820,800)">  <!-- ══ Q9 — NPN ══ -->
+          <circle id="ring-Q9" class="q-ring" cx="-7" cy="0" r="31" />
+          <use href="#bjt-npn-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="28" y="20" text-anchor="start">Q9</text>
+        </g>
+
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── SWITCHES — tap to flip ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g class="sw-hit" onclick="flipSw('s1')">  <!-- ══ SW1 — across Vbias (closed = no bias) ══ -->
+          <rect x="500" y="360" width="75" height="80" fill="transparent" />
+          <circle cx="560" cy="375" r="3.5" style="fill: var(--colour-switch)" />
+          <circle cx="560" cy="425" r="3.5" style="fill: var(--colour-switch)" />
+          <line id="s1Wiper" class="sw-wiper" x1="560" y1="375" x2="538" y2="420" style="stroke: var(--colour-switch)" stroke-width="2.5" stroke-linecap="round" />
+          <text class="ckt-sw-label" x="532" y="405" text-anchor="end">SW1</text>
+        </g>
+        <g class="sw-hit" onclick="flipSw('s2')">  <!-- ══ SW2 — the speaker ══ -->
+          <rect x="880" y="505" width="75" height="70" fill="transparent" />
+          <circle cx="900" cy="515" r="3.5" style="fill: var(--colour-switch)" />
+          <circle cx="900" cy="565" r="3.5" style="fill: var(--colour-switch)" />
+          <line id="s2Wiper" class="sw-wiper" x1="900" y1="515" x2="900" y2="562" style="stroke: var(--colour-switch)" stroke-width="2.5" stroke-linecap="round" />
+          <text class="ckt-sw-label" x="930" y="546" text-anchor="start">SW2</text>
+        </g>
+        <g class="sw-hit" onclick="flipSw('s3')">  <!-- ══ SW3 — across C2 (closed = C2 shorted) ══ -->
+          <rect x="465" y="605" width="75" height="62" fill="transparent" />
+          <circle cx="480" cy="615" r="3.5" style="fill: var(--colour-switch)" />
+          <circle cx="480" cy="655" r="3.5" style="fill: var(--colour-switch)" />
+          <line id="s3Wiper" class="sw-wiper" x1="480" y1="615" x2="500" y2="650" style="stroke: var(--colour-switch)" stroke-width="2.5" stroke-linecap="round" />
+          <text class="ckt-sw-label" x="508" y="641" text-anchor="start">SW3</text>
+        </g>
+
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LIVE VALUES (DC view) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="dcTags">
+          <text id="tag-IR1" class="i-tag" x="298" y="320"></text>
+          <text id="tag-ID" class="i-tag" x="440" y="188"></text>
+          <text id="tag-Ic2" class="i-tag" x="238" y="700"></text>
+          <text id="tag-Ic3" class="i-tag" x="358" y="700"></text>
+          <text id="tag-Ic5" class="i-tag" x="608" y="272"></text>
+          <text id="tag-Vbias" class="v-tag" x="626" y="440"></text>
+          <text id="tag-Ic4" class="i-tag" x="608" y="945"></text>
+          <text id="tag-Itop" class="i-tag" x="790" y="462" text-anchor="end"></text>
+          <text id="tag-Ibot" class="i-tag" x="790" y="592" text-anchor="end"></text>
+          <text id="tag-Vout" class="v-tag" x="828" y="522"></text>
+          <text id="tag-IRL" class="i-tag" x="930" y="668"></text>
+          <text id="tag-Ip" class="i-tag" x="860" y="28" text-anchor="middle"></text>
+          <text id="tag-In" class="i-tag" x="860" y="984" text-anchor="middle"></text>
+        </g>
+        <g id="acTags" display="none">
+          <text id="acVout" class="v-tag" x="828" y="522"></text>
+        </g>
+
+        <!-- V in, feedback and V out scopes, always shown in the AC view (built by buildMinis()) -->
+        <g id="miniLayer" display="none"></g>
+
+        <!-- the transistor pop-ups, on top of everything (built by buildCards()) -->
+        <g id="leaders"></g>
+        <g id="cards"></g>
+      </svg>
+    </div>
+
+    <div class="state-caption" id="stateCaption"></div>
+
+    <div id="acPanel" hidden>
+      <div class="cro">
+        <svg id="croSvg" viewBox="0 -18 500 336" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace"></svg>
+        <div class="cro-legend"><span class="ch1" id="croCh1"></span><span class="ch2" id="croCh2"></span><span>0.2 ms/div · 1 kHz</span></div>
+      </div>
+      <div class="readings">
+        <table>
+          <caption>Measured (as on the CRO)</caption>
+          <tbody id="acTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="dcPanel">
+      <div class="readings">
+        <table>
+          <caption>Voltages (to 0 V)</caption>
+          <tbody id="vTable"></tbody>
+        </table>
+        <table>
+          <caption>Currents</caption>
+          <tbody id="iTable"></tbody>
+        </table>
+      </div>
+      <p class="model-note">The arrow beside a reading shows how it changed with the last switch you flipped.</p>
+      <div class="current-equations">
+        <div class="steps-title">Working it out, step by step</div>
+        <p class="steps-method" id="stepsMethod"></p>
+        <ol class="steps" id="steps"></ol>
+      </div>
+    </div>
+    <p class="model-note">The worksheet doesn't say what the V<sub>bias</sub> block is; here it is two diodes, which gives the walkthrough's 2 × 0.6 = 1.2 V. The numbers come from a model with typical part values (small transistors and diodes ≈ 0.62 V at 1 mA, β = 200; power transistors V<sub>BE</sub> ≈ 0.55 V at 10 mA, β = 50). C<sub>dom</sub> is left out (at 1 kHz it does nothing you could see). A real amplifier will read a little differently, but every reading should move the same way when a switch changes.</p>
+  </div>
+
+  <footer>Electronics // Cert III // UEEEC0066 // Resources</footer>
+
+  <!-- zoom the circuit in place: −/+/⟲ buttons top-right, wheel or pinch to zoom, drag to move around — the pop-ups re-place themselves on each zoom/pan, as they do on a window resize -->
+  <script>
+    addEventListener('DOMContentLoaded', () => {
+      InPlaceZoom.attach(document.getElementById('circuitSvg'), { wrap: true, onChange: () => dispatchEvent(new Event('resize')) });
+    });
+  </script>
+  <script>
+    // ══════════════════════════════════════════════════════════════════════
+    // MODEL — the whole amplifier solved for the switch settings (and, in the AC view, for each instant of the
+    // input). Every junction uses the diode equation; nothing is hand-listed.
+    // ══════════════════════════════════════════════════════════════════════
+    const P = {
+      VCC: 30, R1: 500, R2: 2.2e3, R3: 2.2e3, R4: 10e3, R5: 100, R6: 47e3, R7: 100, R8: 100,
+      Rf1: 22e3, Rf2: 1e3, RE: 0.33, RL: 4,
+      bS: 200, IsS: 3.84e-14, nS: 1,      // small transistors and diodes: ≈ 0.62 V at 1 mA, β ≈ 200
+      bP: 50, IsP: 3.8e-8, nP: 1.7,       // power transistors: V_BE ≈ 0.55 V at 10 mA, β ≈ 50
+      VT: 0.02585,
+    };
+    const aS = () => P.nS * P.VT, aP = () => P.nP * P.VT;
+    const vbeS = I => aS() * Math.log(1 + Math.max(I, 0) / P.IsS);
+    const iS = V => P.IsS * (Math.exp(Math.min(V, 1.2) / aS()) - 1);
+    const iP = V => P.IsP * (Math.exp(Math.min(V, 1.6) / aP()) - 1);
+
+    // Emitter current of a small transistor whose base is V volts beyond the far end of its emitter resistor Re.
+    // Solves Ie·Re + n·VT·ln(1 + Ie/Is) = V exactly (Lambert-W, Newton in log form).
+    function emitterI(V, Re) {
+      const a = aS(), Is = P.IsS;
+      const c = (V + Is * Re) / a - Math.log(a / (Re * Is));
+      let y = c < 1 ? c : Math.log(c);
+      for (let k = 0; k < 60; k++) {
+        const ey = Math.exp(y), d = (ey + y - c) / (ey + 1);
+        y -= d;
+        if (Math.abs(d) < 1e-12) break;
+      }
+      return Math.max(0, (a / Re) * Math.exp(y) - Is);
+    }
+    // f must fall as x rises: f(lo) > 0 > f(hi)
+    function bisect(f, lo, hi, n = 50) {
+      for (let k = 0; k < n; k++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
+      return (lo + hi) / 2;
+    }
+
+    // ── The current-source reference: two diodes from +30 V, R6 to 0 V. Q1 and Q5 share the diodes' voltage as
+    // their emitter-resistor + V_EB. Their base currents flow out into the reference node and down R6 too.
+    let BIAS;
+    function buildBias() {
+      const V = P.VCC;
+      const at = ID => {
+        const DB = V - 2 * vbeS(ID);
+        const Ie1 = emitterI(V - DB, P.R1), Ie5 = emitterI(V - DB, P.R5);
+        return { ID, DB, Ie1, Ie5, Ib1: Ie1 / (P.bS + 1), Ib5: Ie5 / (P.bS + 1) };
+      };
+      const ID = bisect(id => { const q = at(id); return q.DB / P.R6 - id - q.Ib1 - q.Ib5; }, 1e-9, 2e-3, 60);
+      const b = at(ID);
+      b.Ic1 = b.Ie1 - b.Ib1; b.Ic5 = b.Ie5 - b.Ib5;
+      b.E1 = V - b.Ie1 * P.R1; b.E5 = V - b.Ie5 * P.R5; b.IR6 = b.DB / P.R6;
+      BIAS = b;
+    }
+    // Q5's collector current with its collector at T: the full current source until it runs out of room, then it
+    // saturates and the current falls away (this is what limits the positive swing).
+    const ic5 = T => BIAS.Ic5 * Math.max(0, Math.min(1, (BIAS.E5 - T - 0.05) / 0.2));
+
+    // ── The output halves: each a COMPOSITE pair. For the top half: the driver Q6's emitter current Ie6 gives its
+    // V_BE; its collector current pulls on R7 and Q7's base, so Q7 conducts once R7 drops about a V_EB; the half's
+    // current Ie6 + Ic7 flows through RE1. COMP(v) = the half's state when the driver's base is v volts beyond the
+    // output. The bottom half is the mirror image (same numbers).
+    let COMP;
+    function buildComp() {
+      const vs = [0], rows = [{ Ie6: 0, Ic6: 0, Veb7: 0, Ic7: 0, I: 0 }];
+      for (let k = 0; k <= 420; k++) {
+        const Ie6 = Math.pow(10, -10 + k * 0.025);        // 0.1 nA … ~3 A
+        const Ic6 = Ie6 * P.bS / (P.bS + 1);
+        const Veb7 = bisect(v => Ic6 - v / P.R7 - iP(v) / P.bP, 0, 1.6, 50);
+        const Ic7 = iP(Veb7), I = Ie6 + Ic7;
+        vs.push(vbeS(Ie6) + I * P.RE); rows.push({ Ie6, Ic6, Veb7, Ic7, I });
+      }
+      COMP = { vs, rows };
+    }
+    function comp(v) {
+      const { vs, rows } = COMP, n = vs.length;
+      if (v <= 0) return rows[0];
+      if (v >= vs[n - 1]) return rows[n - 1];
+      let a = 0, b = n - 1;
+      while (b - a > 1) { const m = (a + b) >> 1; if (vs[m] <= v) a = m; else b = m; }
+      const f = (v - vs[a]) / (vs[b] - vs[a]), o = {};
+      for (const k in rows[a]) o[k] = rows[a][k] + (rows[b][k] - rows[a][k]) * f;
+      return o;
+    }
+
+    // ── The whole amplifier for a given output voltage Vo. Returns the circuit, with `res` = the current left over
+    // at the output node (zero at the real operating point). ext: { vb2 (Q2's base drive), ac, vc2 (C2's voltage,
+    // or null at DC with C2 open), s1, s2 }.
+    function circuitAt(Vo, ext) {
+      const V = P.VCC, It = BIAS.Ic1;
+      let Ib2 = 0, Ib3 = 0, W, Ie2, Ie3, Vb2, Vb3;
+      for (let it = 0; it < 20; it++) {                // until the base currents settle (Q3's goes through 22k, so it matters)
+        const pIb2 = Ib2, pIb3 = Ib3;
+        Vb2 = ext.vb2 + (ext.ac ? 0 : Ib2 * P.R4);                    // DC: Q2's base current lifts it through R4
+        Vb3 = ext.vc2 == null ? Vo + Ib3 * P.Rf1
+          : (Vo / P.Rf1 + ext.vc2 / P.Rf2 + Ib3) / (1 / P.Rf1 + 1 / P.Rf2);
+        // the tail: Q1's current shares between the two emitters (the tail sits above the LOWER base, which takes most of it)
+        const lo = Math.min(Vb2, Vb3);
+        W = bisect(w => It - iS(w - Vb2) - iS(w - Vb3), lo, lo + 1.2);
+        Ie2 = iS(W - Vb2); Ie3 = iS(W - Vb3);
+        Ib2 = Ie2 / (P.bS + 1); Ib3 = Ie3 / (P.bS + 1);
+        if (Math.abs(Ib2 - pIb2) < 1e-12 && Math.abs(Ib3 - pIb3) < 1e-12) break;
+      }
+      const Ic2 = Ie2 - Ib2, Ic3 = Ie3 - Ib3;
+      // Q2's collector current splits between R2 and Q4's base (Q4's emitter goes straight to −30 V)
+      const N1 = bisect(n => Ic2 - (n + V) / P.R2 - iS(n + V) / (P.bS + 1), -V, -V + 1.2);
+      const Ie4 = iS(N1 + V), Ib4 = Ie4 / (P.bS + 1);
+      let Ic4 = Ie4 - Ib4;
+      // the driver bases: T (top of Vbias, Q6's base) and Bn (bottom, Q8's base and Q4's collector)
+      const at = T => {
+        const top = comp(T - Vo), Ib6 = top.Ie6 / (P.bS + 1);
+        const Ic5 = ic5(T), Ich = Ic5 - Ib6;
+        const Vm = ext.s1 ? 0 : 2 * vbeS(Math.max(Ich, 0));
+        const Bn = T - Vm;
+        const bot = comp(Vo - Bn), Ib8 = bot.Ie6 / (P.bS + 1);
+        return { T, top, Ib6, Ic5, Ich, Vm, Bn, bot, Ib8 };
+      };
+      let s = at(bisect(T => { const q = at(T); return q.Ich + q.Ib8 - Ic4; }, -V, V));
+      // Q4 saturates if it would need its collector below its emitter: the bottom of Vbias then sits just above
+      // −30 V, and Q4 passes only what the chain brings
+      const sat = s.Bn < -V + 0.1;
+      if (sat) { s = at(bisect(T => at(T).Bn - (-V + 0.1), V, -V)); Ic4 = s.Ich + s.Ib8; }
+      const gL = ext.s2 ? 1 / P.RL : 0;
+      const IRf1 = (Vo - Vb3) / P.Rf1;
+      const res = s.top.I - s.bot.I - Vo * gL - IRf1;
+      return { Vo, Vb2, Vb3, W, Ie2, Ie3, Ib2, Ib3, Ic2, Ic3, N1, Ie4, Ib4, Ic4, sat, IRf1, ...s, ext, res };
+    }
+
+    // Find the output voltage where the output node balances, then fill in every branch
+    function solveAt(ext) {
+      const Vo = bisect(v => circuitAt(v, ext).res, -P.VCC + 0.05, P.VCC - 0.05, 46);
+      return detail(circuitAt(Vo, ext));
+    }
+    function detail(c) {
+      const V = P.VCC, B = BIAS, s1 = c.ext.s1, s2 = c.ext.s2, top = c.top, bot = c.bot;
+      const Ib7 = top.Ic7 / P.bP, Ie7 = top.Ic7 + Ib7, Ib9 = bot.Ic7 / P.bP, Ie9 = bot.Ic7 + Ib9;
+      const B7 = V - top.Veb7, B9 = -V + bot.Veb7;
+      const X = c.Vo + top.I * P.RE, Y = c.Vo - bot.I * P.RE;           // Q6's emitter (above RE1), Q8's (below RE2)
+      const IR7 = top.Veb7 / P.R7, IR8 = bot.Veb7 / P.R8;
+      const IS1 = s1 ? c.Ich : 0;
+      const IR2 = (c.N1 + V) / P.R2, IRL = s2 ? c.Vo / P.RL : 0;
+      const IRf2 = c.ext.vc2 == null ? 0 : (c.Vb3 - c.ext.vc2) / P.Rf2;
+      const Isw3 = c.ext.s3 ? IRf2 : 0;
+      const IR4 = c.Vb2 / P.R4;
+      const q = (b, cV, e, ic, ib, ie, pnp) => ({ B: b, C: cV, E: e, Ic: ic, Ib: ib, Ie: ie,
+        Vbe: pnp ? e - b : b - e, Vce: pnp ? e - cV : cV - e });
+      const Q = {
+        Q1: q(B.DB, c.W, B.E1, B.Ic1, B.Ib1, B.Ie1, true),
+        Q5: q(B.DB, c.T, B.E5, c.Ic5, B.Ib5, c.Ic5 + B.Ib5, true),
+        Q2: q(c.Vb2, c.N1, c.W, c.Ic2, c.Ib2, c.Ie2, true),
+        Q3: q(c.Vb3, -V + c.Ic3 * P.R3, c.W, c.Ic3, c.Ib3, c.Ie3, true),
+        Q4: q(c.N1, c.Bn, -V, c.Ic4, c.Ib4, c.Ie4, false),
+        Q6: q(c.T, B7, X, top.Ic6, c.Ib6, top.Ie6, false),
+        Q7: q(B7, X, V, top.Ic7, Ib7, Ie7, true),
+        Q8: q(c.Bn, B9, Y, bot.Ic6, c.Ib8, bot.Ie6, true),
+        Q9: q(B9, Y, -V, bot.Ic7, Ib9, Ie9, false),
+      };
+      const Ip = B.Ie1 + Q.Q5.Ie + B.ID + IR7 + Ie7;                     // from the +30 V supply
+      const In = IR2 + c.Ic3 + c.Ie4 + IR8 + Ie9;                        // into the −30 V supply
+      return { ...c, Q, Vout: c.Vo, Vbias: c.T - c.Bn, DB: B.DB, ID: B.ID, IR6: B.IR6, IR1: B.Ie1, IR5: Q.Q5.Ie,
+        Ic5: c.Ic5, IS1, IR2, IR3: c.Ic3, IR4, IRf2, Isw3, IR7, IR8, IRL, Ip, In, Itop: top.I, Ibot: bot.I, s1, s2, s3: c.ext.s3 };
+    }
+    const dcExt = (s1, s2, s3) => ({ vb2: 0, ac: false, vc2: s3 ? 0 : null, s1, s2, s3 });
+    function solve(s1, s2, s3) { return solveAt(dcExt(s1, s2, s3)); }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // APPROXIMATE (COURSE) DC VALUES — V_BE = 0.6 V for every junction and diode, base currents ignored, rails at
+    // ±30 V. Same fields as solve(), so the tags, tables, flow and cards can draw either. The course method cannot
+    // pin down the quiescent current (two diodes give exactly the 1.2 V the drivers need, so it is "just on"), so the
+    // output stage's currents are taken from the simulator, just as they would be measured on the bench.
+    // ══════════════════════════════════════════════════════════════════════
+    function approxSolve(s1, s2, s3) {
+      const act = solved(s1, s2, s3), VBE = 0.6, V = P.VCC;
+      const DB = V - 2 * VBE, ID = DB / P.R6, E1 = DB + VBE, IR1 = (V - E1) / P.R1, IR5 = (V - E1) / P.R5;
+      const W = VBE, Vout = 0;
+      const N1 = -V + VBE, IR2 = VBE / P.R2, Ic2 = IR2, Ic3 = IR1 - Ic2;
+      const T = s1 ? 0 : Vout + VBE, Bn = s1 ? 0 : Vout - VBE, Vbias = T - Bn;
+      const nl = solved(s1, false, s3), A = nl.Q;           // the output stage as measured with no load (no offset current)
+      const q = (B, C, E, Ic, pnp, Ie = Ic) => ({ B, C, E, Ic, Ib: 0, Ie, Vbe: pnp ? E - B : B - E, Vce: pnp ? E - C : C - E });
+      const Q = {
+        Q1: q(DB, W, E1, IR1, true), Q5: q(DB, T, E1, IR5, true),
+        Q2: q(0, N1, W, Ic2, true), Q3: q(0, -V + Ic3 * P.R3, W, Ic3, true),
+        Q4: q(N1, Bn, -V, IR5, false),
+        Q6: q(T, V - VBE, Vout, A.Q6.Ic, false, A.Q6.Ie), Q7: q(V - VBE, Vout, V, A.Q7.Ic, true, A.Q7.Ie),
+        Q8: q(Bn, -V + VBE, Vout, A.Q8.Ic, true, A.Q8.Ie), Q9: q(-V + VBE, Vout, -V, A.Q9.Ic, false, A.Q9.Ie),
+      };
+      const Ip = IR1 + IR5 + ID + nl.IR7 + A.Q7.Ie, In = IR2 + Ic3 + IR5 + nl.IR8 + A.Q9.Ie;
+      return Object.assign({}, act, {
+        Vb2: 0, Vb3: 0, W, N1, T, Bn, Vbias, Vout, DB, ID, IR6: ID, IR1, IR5, Ic5: IR5, Ic4: IR5, Ic2, Ic3, IR2, IR3: Ic3,
+        Ich: IR5, IS1: s1 ? IR5 : 0, IR7: nl.IR7, IR8: nl.IR8, Itop: nl.Itop, Ibot: nl.Ibot, IR4: 0, IRf1: 0, IRf2: 0, Isw3: 0, IRL: 0, Iin: 0, Ip, In, Q, approx: true,
+      });
+    }
+    let calcMode = 'approx';
+    const dcR = () => calcMode === 'approx' ? approxSolve(sw.s1, sw.s2, sw.s3) : solved();
+    function setCalc(m) { if (calcMode === m) return; calcMode = m; render(); }
+
+
+    // ══════════════════════════════════════════════════════════════════════
+    // AC — a sine wave into C1. Each instant is the DC circuit with Q2's base moved by vin; C1 and C2 hold their
+    // DC voltages (they are large at 1 kHz). A table of instants across the input range is built once per switch
+    // setting; each frame interpolates in it.
+    // ══════════════════════════════════════════════════════════════════════
+    const GAIN = 1 + P.Rf1 / P.Rf2;                // 23
+    const VIN_MAX = 2.2;
+    const acCache = {};
+    function lerpDeep(a, b, f) {
+      const o = Array.isArray(a) ? [] : {};
+      for (const k in a) {
+        const x = a[k], y = b[k];
+        o[k] = typeof x === 'number' ? x + (y - x) * f : (x && typeof x === 'object' && !(x instanceof Function)) ? lerpDeep(x, y, f) : x;
+      }
+      return o;
+    }
+    function buildAC(s1, s2, s3) {
+      const key = '' + s1 + s2 + s3;
+      if (acCache[key]) return acCache[key];
+      const dc = solved(s1, s2, s3), pts = [];
+      for (let i = 0; i <= 160; i++) {             // denser near 0 V, where the crossover happens
+        const u = i / 80 - 1, vin = VIN_MAX * (0.3 * u + 0.7 * u * u * u);
+        const r = solveAt({ vb2: dc.Vb2 + vin, ac: true, vc2: s3 ? 0 : dc.Vb3, s1, s2, s3 });
+        r.vin = vin; pts.push(r);
+      }
+      // where the output stops following (clipping): the last point each way where the slope is still at least
+      // half the slope at the centre
+      const slope = i => (pts[i + 1].Vout - pts[i].Vout) / (pts[i + 1].vin - pts[i].vin);
+      const g0 = slope(80);
+      let hi = 80, lo = 79;
+      while (hi < 159 && slope(hi) > g0 / 2) hi++;
+      while (lo > 0 && slope(lo) > g0 / 2) lo--;
+      return (acCache[key] = { pts, dc, gain0: g0, vMax: pts[hi].Vout, vMin: pts[lo + 1].Vout });
+    }
+    function instant(ac, vin) {
+      const pts = ac.pts, n = pts.length;
+      let a = 0, b = n - 1;
+      if (vin <= pts[0].vin) return Object.assign(lerpDeep(pts[0], pts[0], 0), { vin });
+      if (vin >= pts[n - 1].vin) return Object.assign(lerpDeep(pts[n - 1], pts[n - 1], 0), { vin });
+      while (b - a > 1) { const m = (a + b) >> 1; if (pts[m].vin <= vin) a = m; else b = m; }
+      const r = lerpDeep(pts[a], pts[b], (vin - pts[a].vin) / (pts[b].vin - pts[a].vin));
+      r.vin = vin;
+      return r;
+    }
+    const AC_N = 180;
+    let acSamples = null, acAmp = 0.3, acInfo = null;
+    function sampleCycle() {
+      acInfo = buildAC(sw.s1, sw.s2, sw.s3);
+      acSamples = [];
+      for (let k = 0; k < AC_N; k++) {
+        const r = instant(acInfo, acAmp * Math.sin(2 * Math.PI * k / AC_N));
+        r.Iin = r.IR4 - r.Ib2;
+        r.fb = r.Vb3 - acInfo.dc.Vb3;            // the feedback's AC part at Q3's base
+        acSamples.push(r);
+      }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // DISPLAY
+    // ══════════════════════════════════════════════════════════════════════
+    const sw = { s1: false, s2: true, s3: false };  // SW1 open (bias on), SW2 closed (speaker connected), SW3 open (C2 in)
+    const cache = {};
+    const solved = (s1 = sw.s1, s2 = sw.s2, s3 = sw.s3) => { const k = '' + s1 + s2 + s3; return cache[k] || (cache[k] = solve(s1, s2, s3)); };
+    let prev = null;
+
+    const neg = x => (x < 0 ? '−' : '');
+    const fV = x => (Math.abs(x) < 0.0005 ? '0.000' : neg(x) + Math.abs(x).toFixed(3)) + ' V';
+    const fV2 = x => (Math.abs(x) < 0.005 ? '0.00' : neg(x) + Math.abs(x).toFixed(2)) + ' V';
+    const fI = x => {
+      const a = Math.abs(x);
+      if (a < 0.5e-6) return '0 mA';
+      if (a < 1e-3) return neg(x) + (a * 1e6).toFixed(0) + ' µA';
+      if (a >= 1) return neg(x) + a.toFixed(2) + ' A';
+      return neg(x) + (a * 1000).toFixed(a < 0.01 ? 2 : 1) + ' mA';
+    };
+    const fVpk = x => (Math.abs(x) < 1 ? neg(x) + (Math.abs(x) * 1000).toFixed(0) + ' mV' : neg(x) + Math.abs(x).toFixed(2) + ' V');
+    const cv = s => `<span class="eq-var">${s}</span>`;
+    const vv = s => `<span class="eq-v">${s}</span>`;
+    // the quiz engine's format: a numerator over a denominator
+    const frac = (num, den) => `<span class="working-frac"><span class="num">${num}</span><span class="den">${den}</span></span>`;
+    const rv = s => `<span class="colour-resistor">${s}</span>`;      // a resistance value
+    // COLOUR CODING — every part name in the worked text in its component's colour (R / RE / Rf resistor, C
+    // capacitor, SW switch, Q transistor). Text already inside a colour span, or in a subscript (I<sub>Q7</sub> is a
+    // current), is left alone; the fraction spans are only layout.
+    const PART_CLASS = { R: 'colour-resistor', RE: 'colour-resistor', C: 'colour-cap', SW: 'colour-switch', Q: 'colour-bjt' };
+    const PART_RE = /(?<![\w.])(RE\d+|Rf\d+|R\d+|C\d+|SW\d+|Q\d+)(?!\w|\.\d)/g;
+    function cc(html) {
+      const spans = []; let sub = 0;
+      return html.split(/(<[^>]+>)/).map(p => {
+        if (p.startsWith('<')) {
+          if (/^<span\b/.test(p)) spans.push(!/class="(working-frac|num|den)"/.test(p));
+          else if (p === '</span>') spans.pop();
+          else if (p === '<sub>') sub++; else if (p === '</sub>') sub--;
+          return p;
+        }
+        if (spans.some(Boolean) || sub > 0) return p;
+        return p.replace(PART_RE, m => `<span class="${PART_CLASS[m.match(/^[A-Z]+/)[0]]}">${m}</span>`);
+      }).join('');
+    }
+    const n3 = x => neg(x) + Math.abs(x).toFixed(3);
+    const mA = x => (x * 1000).toFixed(x < 1e-3 ? 3 : 2) + ' mA';
+
+    // ── flow animation (same tiers as the other power-amp simulators) ──
+    const TIERS = [[20e-6, null], [0.5e-3, 2.6], [5e-3, 1.5], [20e-3, 0.85], [Infinity, 0.45]];
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    function applyFlow(id, value) {
+      const e = document.getElementById('flow-' + id); if (!e) return;
+      const old = e.querySelector('animate'); if (old) old.remove();
+      const dur = TIERS.find(t => Math.abs(value) < t[0])[1];
+      e.classList.toggle('flow-stopped', dur === null);
+      if (dur === null) return;
+      const anim = document.createElementNS(SVGNS, 'animate');
+      anim.setAttribute('attributeName', 'stroke-dashoffset');
+      anim.setAttribute('values', value >= 0 ? '0;-13' : '0;13');
+      anim.setAttribute('dur', dur + 's');
+      anim.setAttribute('repeatCount', 'indefinite');
+      e.appendChild(anim);
+    }
+    function flows(r) {
+      const Q = r.Q;
+      return {
+        railP1: r.Ip, railP2: r.Ip - Q.Q7.Ie, railP3: r.IR1 + r.ID + r.IR5, railP4: r.IR1 + r.ID, railP5: r.IR1,
+        r1: r.IR1, q1c: Q.Q1.Ic, tail2: Q.Q2.Ie, tail3: Q.Q3.Ie, q2c: Q.Q2.Ic, r2: r.IR2, q4b: Q.Q4.Ib, q3c: Q.Q3.Ic,
+        in: r.Iin || 0, q2b: Q.Q2.Ib, r4: r.IR4, q3b: Q.Q3.Ib, rf1: r.IRf1, rf2: r.IRf2, c2: r.IRf2 - r.Isw3, sw3: r.Isw3,
+        dd: r.ID, r6: r.IR6, q1b: Q.Q1.Ib, q5b: Q.Q5.Ib, r5: r.IR5, q5c: Q.Q5.Ic, q6b: Q.Q6.Ib,
+        ch1: r.Ich, vb: r.Ich - r.IS1, sw1: r.IS1, ch2: r.Ich, q8b: Q.Q8.Ib, q4c: Q.Q4.Ic, q4e: Q.Q4.Ie,
+        r7: r.IR7, q7b: Q.Q7.Ib, q6c: Q.Q6.Ic, q6e: Q.Q6.Ie, q7e: Q.Q7.Ie, q7c: Q.Q7.Ic, re1: r.Itop, re2: r.Ibot,
+        q8e: Q.Q8.Ie, q9c: Q.Q9.Ic, q8c: Q.Q8.Ic, q9b: Q.Q9.Ib, r8: r.IR8, q9e: Q.Q9.Ie, out: r.IRL, spk: r.IRL,
+        railN1: r.IR2, railN2: r.IR2 + Q.Q3.Ic, railN3: r.IR2 + Q.Q3.Ic + Q.Q4.Ie, railN4: r.IR2 + Q.Q3.Ic + Q.Q4.Ie + r.IR8, railN5: r.In,
+      };
+    }
+
+    function drawSwitches() {
+      const set = (id, x2, y2) => { const w = document.getElementById(id); w.setAttribute('x2', x2); w.setAttribute('y2', y2); };
+      if (sw.s1) set('s1Wiper', 560, 422); else set('s1Wiper', 538, 420);
+      if (sw.s2) set('s2Wiper', 900, 562); else set('s2Wiper', 924, 558);
+      if (sw.s3) set('s3Wiper', 480, 652); else set('s3Wiper', 500, 650);
+    }
+
+    // ── readings ──
+    const V_ROWS = [
+      ['DB', 'Current-source bases (Q1, Q5)'], ['W', 'Tail (Q2, Q3 emitters)'], ['Vb2', 'Q2 base (input side)'], ['Vb3', 'Q3 base (feedback side)'],
+      ['N1', 'Q4 base (top of R2)'], ['T', 'Top of V<sub>bias</sub> (Q6 base)'], ['Bn', 'Bottom of V<sub>bias</sub> (Q8 base, Q4 collector)'],
+      ['Vbias', 'Bias voltage'], ['Vout', 'Amplifier output'],
+    ];
+    const I_ROWS = [
+      ['ID', 'Reference diodes (into R6)'], ['IR1', 'Tail current (R1, Q1)'], ['Ic2', 'Q2 collector'], ['Ic3', 'Q3 collector'],
+      ['Ic5', 'Q5 collector (Q4\'s load)'], ['Ic4', 'Q4 collector (voltage amp)'], ['Itop', 'Top half (through RE1)'],
+      ['Ibot', 'Bottom half (through RE2)'], ['IRL', 'Speaker'], ['Ip', 'From the +30 V supply'], ['In', 'Into the −30 V supply'],
+    ];
+    function chg(key, isV, r) {
+      if (!prev) return '<td class="chg"></td>';
+      const d = r[key] - prev[key];
+      if (Math.abs(d) < (isV ? 0.0005 : 0.5e-6)) return '<td class="chg"></td>';
+      const up = d > 0;
+      return `<td class="chg ${up ? 'up' : 'down'}">${up ? '⬆' : '⬇'} ${isV ? Math.abs(d).toFixed(3) : fI(Math.abs(d)).replace(' ', '')}</td>`;
+    }
+    function tables(r) {
+      const meas = l => r.approx && /Top half|Bottom half/.test(l) ? l + ' <span class="sim">(simulator)</span>' : l;
+      document.getElementById('vTable').innerHTML = V_ROWS.map(([k, label]) =>
+        `<tr class="vrow"><td>${cc(label)}</td><td class="val">${fV(r[k])}</td>${chg(k, true, r)}</tr>`).join('');
+      document.getElementById('iTable').innerHTML = I_ROWS.map(([k, label]) =>
+        `<tr class="irow"><td>${cc(meas(label))}</td><td class="val">${fI(r[k])}</td>${chg(k, false, r)}</tr>`).join('');
+    }
+    function tags(r) {
+      const set = (id, t) => { document.getElementById('tag-' + id).textContent = t; };
+      set('IR1', fI(r.IR1)); set('ID', fI(r.ID)); set('Ic2', fI(r.Ic2)); set('Ic3', fI(r.Ic3)); set('Ic5', fI(r.Ic5));
+      set('Vbias', r.s1 ? '' : fV2(r.Vbias)); set('Ic4', fI(r.Ic4)); set('Itop', fI(r.Itop)); set('Ibot', fI(r.Ibot));
+      set('Vout', fV(r.Vout)); set('IRL', r.s2 ? fI(r.IRL) : ''); set('Ip', fI(r.Ip)); set('In', fI(r.In));
+    }
+
+    function caption(r) {
+      const iq = solved(r.s1, false, r.s3).Itop;          // the quiescent current: what flows straight through with no load
+      const offset = r.s2 && Math.abs(r.IRL) > 1e-3
+        ? ` With the speaker connected, the output's <b>${fV(r.Vout)}</b> DC offset also pulls ${fI(Math.abs(r.IRL))} through the speaker, so the ${r.IRL < 0 ? 'bottom' : 'top'} half carries more (top ${fI(r.Itop)}, bottom ${fI(r.Ibot)}).`
+        : '';
+      let t = r.s1
+        ? `<b>Class B</b> — SW1 shorts out V<sub>bias</sub>, so the two driver bases are joined: <b>0 V of bias</b>. Neither driver has a V<sub>BE</sub> of its own, so with no signal and no load the whole output stage is off. Q5's ${fI(r.Ic5)} still flows down through SW1 into Q4.${offset} Switch to the AC view to see the crossover gap.`
+        : `<b>Class AB</b> — the two diodes hold <b>${fV2(r.Vbias)}</b> between the driver bases: one V<sub>BE</sub> for Q6 and one for Q8, because in a composite pair only the drivers' junctions are in the bias path. That turns the drivers on, and Q6's current through R7 (and Q8's through R8) starts the power transistors conducting, so a small <b>quiescent current</b> (≈ ${fI(iq)}) flows from +30 V through Q7, RE1, RE2 and Q9 to −30 V with no signal.${offset}`;
+      if (r.s3) t += ` <b>SW3 shorts C2</b>, so the DC gain is 23 instead of 1: the input pair's small DC imbalance is multiplied by 23 and the output sits at <b>${fV(r.Vout)}</b> instead of ${fV(solved(r.s1, r.s2, false).Vout)}.`;
+      else t += ` The offset comes from the input pair: Q3's base current through Rf1, and the uneven split of the tail. There is no offset trim on this circuit.`;
+      return t;
+    }
+
+    const st = (title, html) => ({ title, html });
+    function stepsApprox(r) {
+      // the course method: V_BE = 0.6 V for every junction and diode, base currents ignored
+      const VBE = 0.6, V = P.VCC, out = [];
+      const DB = V - 2 * VBE, ID = DB / P.R6, IR1 = VBE / P.R1, IR5 = VBE / P.R5, IR2 = VBE / P.R2, Ic3 = IR1 - IR2;
+      const iq = solved(r.s1, false, r.s3).Itop;
+      out.push(st('The current-source reference (the two diodes)', `Two diodes from +30 V hold the bases of Q1 and Q5 two drops below the rail:<br>${vv('V<sub>B</sub>')} = 30 − 2 × 0.6 = <b>${DB.toFixed(1)} V</b><br>${cv('I<sub>R6</sub>')} = ${frac(vv('V<sub>B</sub>'), 'R6')} = ${frac(DB.toFixed(1), rv('47 kΩ'))} = <b>${mA(ID)}</b>`));
+      out.push(st('The tail current (R1, Q1)', `Q1's emitter is one ${vv('V<sub>EB</sub>')} above its base: ${DB.toFixed(1)} + 0.6 = 29.4 V, which leaves 0.6 V across R1:<br>${cv('I<sub>R1</sub>')} = ${frac('30 − 29.4', rv('500 Ω'))} = <b>${mA(IR1)}</b>`));
+      out.push(st('The voltage amplifier current (R5, Q5 → Q4)', `Q5 has the same base voltage, so R5 also has 0.6 V across it:<br>${cv('I<sub>R5</sub>')} = ${frac('0.6', rv('100 Ω'))} = <b>${mA(IR5)}</b><br>Q5 is a constant current source: all of it flows down through ${r.s1 ? 'SW1' : 'V<sub>bias</sub>'} into Q4's collector: ${cv('I<sub>C4</sub>')} = <b>${mA(IR5)}</b>`));
+      out.push(st('The output sits at 0 V', r.s3
+        ? `SW3 shorts C2, so Rf2 goes straight to 0 V and the DC gain is 23, not 1. With every ${vv('V<sub>BE</sub>')} = 0.6 V and the base currents ignored, the input pair is perfectly balanced and the method still gives ${vv('V<sub>out</sub>')} = <b>0 V</b>. A real input pair is never perfectly balanced, though: switch to Actual to see its small imbalance multiplied by 23.`
+        : `C2 blocks DC, so Rf2 carries no DC current and the DC gain is 1: the feedback makes Q3's base follow Q2's. With the base currents ignored,<br>${vv('V<sub>out</sub>')} = ${vv('V<sub>B3</sub>')} = ${vv('V<sub>B2</sub>')} = <b>0 V</b>`));
+      out.push(st('How the tail splits', `Q4 needs 0.6 V across R2 to turn on, so with Q4's base current ignored<br>${cv('I<sub>C2</sub>')} ≈ ${cv('I<sub>R2</sub>')} = ${frac('0.6', rv('2.2 kΩ'))} = <b>${mA(IR2)}</b><br>and the rest of the tail goes through Q3: ${cv('I<sub>C3</sub>')} = ${mA(IR1)} − ${mA(IR2)} = <b>${mA(Ic3)}</b>. The pair doesn't split evenly: the feedback loop settles on whatever split gives Q4 the current it needs.`));
+      if (r.s1) out.push(st('The bias', `SW1 is closed and shorts out V<sub>bias</sub>, so both driver bases sit together at 0 V. Q6 and Q8 each need 0.6 V to turn on, so neither does, and without them Q7 and Q9 are off too: ${cv('I<sub>Q</sub>')} = <b>0</b>.`));
+      else {
+        out.push(st('The bias (V<sub>bias</sub>)', `In a composite pair only the drivers' junctions are in the bias path (Q7 and Q9 hang off the rails):<br>needed = ${vv('V<sub>BE6</sub>')} + ${vv('V<sub>EB8</sub>')} = 0.6 + 0.6 = <b>1.2 V</b><br>The two diodes give 2 × 0.6 = <b>1.2 V</b>: exactly enough. So ${vv('V<sub>T</sub>')} = 0 + 0.6 = 0.6 V and ${vv('V<sub>Bn</sub>')} = 0 − 0.6 = −0.6 V.`));
+        out.push(st('The quiescent current', `With exactly 1.2 V available and exactly 1.2 V needed, the course method says the output stage is "just on", but it can't say how much current that is. Q7 only conducts once Q6's collector current drops about 0.6 V across R7 (0.6 ÷ ${rv('100 Ω')} = 6 mA), and every junction's real voltage depends on its current, so the quiescent current is measured, not calculated. The simulator gives <b>${fI(iq)}</b>.`));
+      }
+      out.push(st('Supply current', `${cv('I<sub>+30</sub>')} ≈ ${cv('I<sub>R6</sub>')} + ${cv('I<sub>R1</sub>')} + ${cv('I<sub>R5</sub>')} + the output stage = ${mA(ID)} + ${mA(IR1)} + ${mA(IR5)} + ${fI(r.IR7 + r.Q.Q7.Ie)} = <b>${mA(ID + IR1 + IR5 + r.IR7 + r.Q.Q7.Ie)}</b><br>(using the simulator's output-stage current, since the course method can't pin that down)`));
+      return out;
+    }
+
+    function stepsActual(r) {
+      const Q = r.Q, out = [];
+      out.push(st('The current-source reference (the two diodes)', `The diodes carry ${fI(r.ID)}, so each drops ${n3(vbeS(r.ID))} V: ${vv('V<sub>B</sub>')} = 30 − 2 × ${n3(vbeS(r.ID))} = <b>${fV(r.DB)}</b>. R6 carries that current plus the base currents of Q1 and Q5: ${frac(n3(r.DB), rv('47 kΩ'))} = <b>${fI(r.IR6)}</b>.`));
+      out.push(st('The tail current (R1, Q1)', `R1 and Q1's ${vv('V<sub>EB</sub>')} share the ${n3(30 - r.DB)} V across the diodes: ${vv('V<sub>EB1</sub>')} = ${n3(Q.Q1.Vbe)} V leaves ${n3(30 - r.DB - Q.Q1.Vbe)} V across R1, so<br>${cv('I<sub>R1</sub>')} = ${frac(n3(30 - r.DB - Q.Q1.Vbe), rv('500 Ω'))} = <b>${fI(r.IR1)}</b>`));
+      out.push(st('The voltage amplifier current (R5, Q5 → Q4)', `Q5 works harder (${fI(r.IR5)}), so its ${vv('V<sub>EB</sub>')} is bigger (${n3(Q.Q5.Vbe)} V) and R5 gets only ${n3(30 - r.DB - Q.Q5.Vbe)} V: ${cv('I<sub>R5</sub>')} = <b>${fI(r.IR5)}</b>. Almost all of it goes through ${r.s1 ? 'SW1' : 'the bias diodes'} into Q4: ${cv('I<sub>C4</sub>')} = <b>${fI(r.Ic4)}</b> (the rest is Q6's base current, less Q8's).`));
+      out.push(st('The output', r.s3
+        ? `SW3 shorts C2, so the DC gain is 23. The tail splits unevenly (Q2 ${fI(r.Ic2)}, Q3 ${fI(r.Ic3)}), so the two ${vv('V<sub>EB</sub>')}s differ by ${n3(Q.Q3.Vbe - Q.Q2.Vbe)} V, and Q3's base current flows through Rf1 ∥ Rf2. That small imbalance at the input is multiplied by 23: ${vv('V<sub>out</sub>')} = <b>${fV(r.Vout)}</b> (with C2 in circuit it would be ${fV(solved(r.s1, r.s2, false).Vout)}).`
+        : `C2 blocks DC, so the DC gain is 1. Q2's base sits at ${cv('I<sub>B2</sub>')} × R4 = ${fV(r.Vb2)}. The tail splits unevenly (Q2 ${fI(r.Ic2)}, Q3 ${fI(r.Ic3)}), so Q3's ${vv('V<sub>EB</sub>')} is ${n3(Q.Q3.Vbe - Q.Q2.Vbe)} V bigger and its base sits lower, at ${fV(r.Vb3)}; Q3's base current through Rf1 drops a little more, so ${vv('V<sub>out</sub>')} = ${vv('V<sub>B3</sub>')} − ${cv('I<sub>B3</sub>')} × Rf1 = <b>${fV(r.Vout)}</b>: the DC offset.`));
+      out.push(st('How the tail splits', `Q4 needs ${vv('V<sub>BE4</sub>')} = ${n3(Q.Q4.Vbe)} V across R2: ${cv('I<sub>R2</sub>')} = ${frac(n3(Q.Q4.Vbe), rv('2.2 kΩ'))} = ${fI(r.IR2)}, plus Q4's base current ${fI(Q.Q4.Ib)}, so ${cv('I<sub>C2</sub>')} = <b>${fI(r.Ic2)}</b> and ${cv('I<sub>C3</sub>')} = <b>${fI(r.Ic3)}</b>.`));
+      if (r.s1) out.push(st('The bias', `SW1 is closed, so ${vv('V<sub>bias</sub>')} = <b>0 V</b>. Both driver bases sit at ${fV(r.T)} and neither driver has enough voltage to conduct.`));
+      else {
+        out.push(st('The bias (V<sub>bias</sub>)', `The bias diodes carry Q5's current, ${fI(r.Ich)}, so ${vv('V<sub>bias</sub>')} = 2 × ${n3(r.Vbias / 2)} = <b>${fV2(r.Vbias)}</b>.`));
+        out.push(st('The quiescent current', `${fV2(r.Vbias)} is shared by ${vv('V<sub>BE6</sub>')} + ${vv('V<sub>EB8</sub>')} + the drops across RE1 and RE2 = ${n3(Q.Q6.Vbe)} + ${n3(Q.Q8.Vbe)} + ${n3((r.Itop + r.Ibot) * P.RE)} V. The drivers carry about ${fI(Q.Q6.Ie)}; Q6's collector current drops ${n3(Q.Q7.Vbe)} V across R7, which turns Q7 on to ${fI(Q.Q7.Ic)}. Top half: <b>${fI(r.Itop)}</b>, bottom half: <b>${fI(r.Ibot)}</b>${r.s2 ? ` (the difference, ${fI(r.Itop - r.Ibot)}, is the offset current in the speaker)` : ''}.`));
+      }
+      out.push(st('Supply current', `${cv('I<sub>+30</sub>')} = ${cv('I<sub>diodes</sub>')} + ${cv('I<sub>R1</sub>')} + ${cv('I<sub>R5</sub>')} + ${cv('I<sub>R7</sub>')} + ${cv('I<sub>E7</sub>')} = ${fI(r.ID)} + ${fI(r.IR1)} + ${fI(r.IR5)} + ${fI(r.IR7)} + ${fI(Q.Q7.Ie)} = <b>${fI(r.Ip)}</b>`));
+      return out;
+    }
+
+    function renderDC() {
+      const r = dcR(), act = solved(), ap = calcMode === 'approx';
+      r.Iin = 0;
+      const f = flows(r);
+      Object.keys(f).forEach(id => applyFlow(id, f[id]));
+      tags(r); tables(r);
+      document.getElementById('stateCaption').innerHTML = cc(caption(act) + (ap ? ' <i>The values on the circuit and in the tables are the course approximations (the output stage\'s currents are the simulator\'s); switch to Actual for all of the simulator\'s values.</i>' : ''));
+      document.getElementById('stepsMethod').innerHTML = ap
+        ? 'The course method: V<sub>BE</sub> = 0.6 V for every junction and diode, base currents ignored, rails at ±30 V. The quiescent current is measured.'
+        : 'The actual values: every junction follows the diode equation (V<sub>BE</sub> depends on its current), base currents included.';
+      document.getElementById('steps').innerHTML = (ap ? stepsApprox(act) : stepsActual(act)).map(x => `<li><span class="step-title">${x.title}</span>${cc(x.html)}</li>`).join('');
+      renderCards();
+      prev = r;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // TRANSISTOR POP-UPS — a card per transistor, on top of the drawing, draggable
+    // ══════════════════════════════════════════════════════════════════════
+    const QINFO = {
+      Q1: { part: 'PNP', role: 'current source (the tail)', at: [297, 200], pos: [60, 0] },
+      Q5: { part: 'PNP', role: 'current source (Q4\'s load)', at: [593, 200], pos: [400, 0] },
+      Q2: { part: 'PNP', role: 'input (signal side)', at: [223, 500], pos: [0, 700] },
+      Q3: { part: 'PNP', role: 'input (feedback side)', at: [357, 500], pos: [200, 230] },
+      Q4: { part: 'NPN', role: 'voltage amplifier (VAS)', at: [593, 800], pos: [400, 800] },
+      Q6: { part: 'NPN', role: 'top driver', at: [683, 300], pos: [420, 230] },
+      Q7: { part: 'PNP', role: 'top output (push)', at: [813, 200], pos: [810, 60] },
+      Q8: { part: 'PNP', role: 'bottom driver', at: [683, 700], pos: [420, 560] },
+      Q9: { part: 'NPN', role: 'bottom output (pull)', at: [813, 800], pos: [810, 780] },
+    };
+    const PNP = ['Q1', 'Q2', 'Q3', 'Q5', 'Q7', 'Q8'];
+    const CW = 186;
+    const cardH = () => (mode === 'ac' ? 168 : 190);
+    const openCards = {};                                 // which cards are showing
+    let cardScale = 1;
+    const svgEl = () => document.getElementById('circuitSvg');
+    function svgPoint(evt) {
+      const s = svgEl(), p = s.createSVGPoint();
+      p.x = evt.clientX; p.y = evt.clientY;
+      return p.matrixTransform(s.getScreenCTM().inverse());
+    }
+    const mk = (tag, attrs, parent, text) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; };
+    // keep a card inside the drawing (viewBox 0 0 1000 1000)
+    const keepIn = ([x, y], w, h) => [Math.max(0, Math.min(x, 1000 - w)), Math.max(0, Math.min(y, 1000 - h))];
+    const scaleFor = wpx => !wpx ? 1 : wpx < 450 ? 2 : wpx < 620 ? 1.6 : 1;
+    function toggleCard(id) { if (openCards[id]) delete openCards[id]; else openCards[id] = true; renderCards(); }
+    function showAllCards() { Object.keys(QINFO).forEach(id => { openCards[id] = true; }); renderCards(); }
+    function hideAllCards() { Object.keys(QINFO).forEach(id => { delete openCards[id]; }); renderCards(); }
+    // the region a transistor is in, from its readings
+    function region(q) {
+      if (q.Ic < 1e-6) return ['cut off', 'var(--colour-label)'];
+      if (q.Vce < 0.3) return ['saturated', 'var(--colour-ui-wrong, #dc2626)'];
+      return ['active', 'var(--colour-ui-correct)'];
+    }
+    function renderCards() {
+      const g = document.getElementById('cards'), lg = document.getElementById('leaders');
+      g.replaceChildren(); lg.replaceChildren();
+      cardScale = scaleFor(svgEl().clientWidth);
+      Object.keys(QINFO).forEach(id => document.getElementById('ring-' + id).classList.toggle('on', !!openCards[id]));
+      Object.keys(QINFO).forEach(id => { if (openCards[id]) drawCard(id, g, lg); });
+      if (mode === 'ac') positionCursors(currentInstant());
+    }
+    function drawCard(id, g, lg) {
+      const info = QINFO[id], s = cardScale, CH = cardH(), w = CW * s, h = CH * s;
+      const [x, y] = keepIn(info.pos, w, h);
+      // the leader line from the transistor to the nearest point of the card
+      const [tx, ty] = info.at, nx = Math.max(x, Math.min(tx, x + w)), ny = Math.max(y, Math.min(ty, y + h));
+      mk('line', { x1: tx, y1: ty, x2: nx, y2: ny, style: 'stroke: var(--colour-bjt)', 'stroke-width': 1.5, 'stroke-dasharray': '4,3', opacity: .8 }, lg);
+      const c = mk('g', { class: 'card', transform: `translate(${x},${y}) scale(${s})` }, g);
+      mk('rect', { x: 0, y: 0, width: CW, height: CH, rx: 7, style: 'fill: var(--colour-panel); stroke: var(--colour-bjt)', 'stroke-width': 1.5, opacity: .97 }, c);
+      mk('text', { x: 8, y: 16, class: 'card-title' }, c, `${id} · ${info.part}`);
+      mk('text', { x: 8, y: 29, class: 'card-sub' }, c, info.role);
+      const xb = mk('g', { class: 'card-x' }, c);
+      mk('rect', { x: CW - 24, y: 2, width: 22, height: 22, fill: 'transparent' }, xb);
+      mk('text', { x: CW - 13, y: 18, 'text-anchor': 'middle', 'font-size': 16, style: 'fill: var(--colour-label)' }, xb, '×');
+      xb.addEventListener('pointerdown', e => e.stopPropagation());
+      xb.addEventListener('click', e => { e.stopPropagation(); delete openCards[id]; renderCards(); });
+      if (mode === 'ac') cardWaves(id, c); else cardReadings(id, c);
+      // drag by the card itself
+      c.addEventListener('pointerdown', e => {
+        const p0 = svgPoint(e);
+        try { c.setPointerCapture(e.pointerId); } catch (err) { }
+        c.classList.add('dragging');
+        const move = ev => { const p = svgPoint(ev); info.pos = keepIn([x + p.x - p0.x, y + p.y - p0.y], w, h);
+          c.setAttribute('transform', `translate(${info.pos[0]},${info.pos[1]}) scale(${s})`); };
+        const up = () => { c.removeEventListener('pointermove', move); c.removeEventListener('pointerup', up); c.classList.remove('dragging'); renderCards(); };
+        c.addEventListener('pointermove', move); c.addEventListener('pointerup', up);
+      });
+    }
+    function cardReadings(id, c) {
+      const q = dcR().Q[id], [reg, col] = region(q), pnp = PNP.includes(id);
+      const rows = [['I_C', fI(q.Ic), 'var(--colour-current)'], ['I_B', fI(q.Ib), 'var(--colour-current)'],
+        ['V_B', fV2(q.B), 'var(--colour-voltage-label)'], ['V_E', fV2(q.E), 'var(--colour-voltage-label)'], ['V_C', fV2(q.C), 'var(--colour-voltage-label)'],
+        [pnp ? 'V_EB' : 'V_BE', fV(q.Vbe), 'var(--colour-voltage-label)'], [pnp ? 'V_EC' : 'V_CE', fV2(q.Vce), 'var(--colour-voltage-label)'], ['state', reg, col]];
+      rows.forEach(([k, v, colour], i) => {
+        const yy = 48 + i * 17;
+        const t = mk('text', { x: 10, y: yy, class: 'card-k' }, c);
+        const [a, b] = k.split('_'); t.textContent = a; if (b) mk('tspan', { 'baseline-shift': 'sub', 'font-size': 8.5 }, t, b);
+        mk('text', { x: CW - 10, y: yy, 'text-anchor': 'end', class: 'card-v', style: `fill: ${colour}` }, c, v);
+      });
+    }
+    // AC: I_C (top) and V_CE (bottom) over two cycles, each with its range; a moving dot follows the animation
+    const PX0 = 8, PX1 = CW - 8, PLOTS = [{ k: 'Ic', y0: 70, label: 'I_C', col: 'var(--colour-current)' }, { k: 'Vce', y0: 118, label: 'V_CE', col: 'var(--colour-voltage-label)' }];
+    const PH = 44;
+    const cardY = {};                                // each open card's own value → y mapping, per plot
+    function cardWaves(id, c) {
+      // live V_B / V_E / V_C (updated every frame by positionCursors) and the stage's A_v
+      [['B', 8, 45, 'start'], ['E', CW - 8, 45, 'end'], ['C', 8, 59, 'start']].forEach(([n, x, y, an]) =>
+        mk('text', { id: `cv-${id}-${n}`, x, y, 'text-anchor': an, class: 'card-k', style: 'fill: var(--colour-voltage-label); font-weight: bold' }, c));
+      const av = mk('text', { x: CW - 8, y: 59, 'text-anchor': 'end', class: 'card-k', style: 'fill: var(--colour-gain, var(--colour-text)); font-weight: bold' }, c);
+      if (!QOUT[id]) av.textContent = NOAV[id];
+      else { av.innerHTML = `A<tspan baseline-shift="sub" font-size="8">v</tspan> ${fAvS(avs[id])}`; }
+      PLOTS.forEach((pl, pi) => {
+        const vals = acSamples.map(r => r.Q[id][pl.k]);
+        let lo = Math.min(...vals), hi = Math.max(...vals);
+        const span = Math.max(hi - lo, pl.k === 'Ic' ? Math.max(Math.abs(hi) * 0.02, 2e-6) : 0.02);
+        const mid = (hi + lo) / 2; lo = mid - span / 2; hi = mid + span / 2;
+        const top = pl.y0 + 12, bot = pl.y0 + PH - 2;
+        const Y = v => bot - (v - lo) / (hi - lo) * (bot - top);
+        (cardY[id] = cardY[id] || [])[pi] = Y;
+        mk('rect', { x: PX0, y: top - 2, width: PX1 - PX0, height: bot - top + 4, rx: 3, style: 'fill: rgba(var(--colour-label-rgb), .06)' }, c);
+        const t = mk('text', { x: PX0 + 2, y: pl.y0 + 8, class: 'card-k', style: `fill: ${pl.col}` }, c);
+        const [a, b] = (PNP.includes(id) && pl.k === 'Vce' ? 'V_EC' : pl.label).split('_');
+        t.textContent = a; mk('tspan', { 'baseline-shift': 'sub', 'font-size': 8.5 }, t, b);
+        const rng = pl.k === 'Ic' ? `${fI(Math.min(...vals))} – ${fI(Math.max(...vals))}` : `${fV2(Math.min(...vals))} – ${fV2(Math.max(...vals))}`;
+        mk('text', { x: PX1, y: pl.y0 + 8, 'text-anchor': 'end', 'font-size': 10, style: 'fill: var(--colour-text)' }, c, rng);
+        const pts = [];
+        for (let j = 0; j <= 2 * AC_N; j++) pts.push((PX0 + j / (2 * AC_N) * (PX1 - PX0)).toFixed(1) + ',' + Y(vals[j % AC_N]).toFixed(1));
+        mk('polyline', { points: pts.join(' '), fill: 'none', style: `stroke: ${pl.col}`, 'stroke-width': 1.6, 'stroke-linejoin': 'round' }, c);
+        mk('circle', { id: `cd-${id}-${pi}`, r: 3, style: `fill: ${pl.col}` }, c);
+      });
+    }
+    function positionCursors(r) {
+      if (!r) return;
+      const j = cyc(acT, 2) * AC_N, x = PX0 + j / (2 * AC_N) * (PX1 - PX0);
+      Object.keys(openCards).forEach(id => {
+        PLOTS.forEach((pl, pi) => {
+          const d = document.getElementById(`cd-${id}-${pi}`), Y = cardY[id] && cardY[id][pi]; if (!d || !Y) return;
+          d.setAttribute('cx', x); d.setAttribute('cy', Y(r.Q[id][pl.k]));
+        });
+        ['B', 'E', 'C'].forEach(n => {
+          const e = document.getElementById(`cv-${id}-${n}`); if (!e) return;
+          const html = `V<tspan baseline-shift="sub" font-size="8">${n}</tspan> ${fV2(r.Q[id][n])}`;
+          if (e._h !== html) { e.innerHTML = html; e._h = html; }
+        });
+      });
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // AC DISPLAY — the CRO, readings, the moving current and the card cursors
+    // ══════════════════════════════════════════════════════════════════════
+    let mode = 'ac', playing = true, acSpeed = 'normal', acT = 0, lastFrame = null, rafId = null;
+    const CYCLE_S = { slow: 6, normal: 3 };
+    const dashOff = {};
+    const el = mk;
+    function buildCro() {
+      const cro = document.getElementById('croSvg');
+      el('rect', { x: 0, y: -18, width: 500, height: 336, fill: '#0b1220' }, cro);
+      el('rect', { x: 0, y: 0, width: 500, height: 300, fill: 'none', stroke: 'rgba(255,255,255,.18)' }, cro);
+      for (let i = 1; i < 10; i++) el('line', { x1: i * 50, y1: 0, x2: i * 50, y2: 300, stroke: 'rgba(255,255,255,' + (i === 5 ? .3 : .1) + ')' }, cro);
+      for (let j = 1; j < 8; j++) el('line', { x1: 0, y1: j * 37.5, x2: 500, y2: j * 37.5, stroke: 'rgba(255,255,255,' + (j === 4 ? .3 : .1) + ')' }, cro);
+      el('polyline', { id: 'croT1', fill: 'none', stroke: '#ffd400', 'stroke-width': 2 }, cro);
+      el('polyline', { id: 'croT2', fill: 'none', stroke: '#00e5ff', 'stroke-width': 2 }, cro);
+      el('line', { id: 'croCur', y1: 0, y2: 300, stroke: 'rgba(255,255,255,.35)', 'stroke-width': 1 }, cro);
+      el('circle', { id: 'croD1', r: 4, fill: '#ffd400' }, cro);
+      el('circle', { id: 'croD2', r: 4, fill: '#00e5ff' }, cro);
+      el('text', { x: 8, y: -4, fill: '#ffd400', 'font-size': 13 }, cro, 'CH1 in');
+      el('text', { x: 8, y: 313, fill: '#00e5ff', 'font-size': 13 }, cro, 'CH2 out');
+      ['#ffd400', '#00e5ff'].forEach((col, c) => {
+        const n = c + 1, g = el('g', {}, cro);
+        el('text', { id: 'croR' + n, x: 491, fill: col, 'font-size': 13, 'text-anchor': 'end' }, g, '◂' + n);
+        el('line', { id: 'croPkHi' + n, x1: 0, x2: 500, stroke: col, 'stroke-width': 1, 'stroke-dasharray': '4,4', opacity: .55 }, g);
+        el('line', { id: 'croPkLo' + n, x1: 0, x2: 500, stroke: col, 'stroke-width': 1, 'stroke-dasharray': '4,4', opacity: .55 }, g);
+        el('line', { id: 'croPkV' + n, x1: 446, x2: 446, stroke: col, 'stroke-width': 1.5 }, g);
+        el('polygon', { id: 'croPkA' + n, fill: col }, g);
+        el('polygon', { id: 'croPkB' + n, fill: col }, g);
+        el('text', { id: 'croPkT' + n, x: 492, y: c === 0 ? -4 : 313, fill: col, 'font-size': 13, 'text-anchor': 'end' }, g);
+      });
+    }
+    const VDIV = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10];
+    const fmtDiv = d => d < 1 ? (d * 1000) + ' mV/div' : d + ' V/div';
+    let croDiv = [1, 1];
+    const croCentre = [75, 225];
+    function drawCro() {
+      const room = 1.6, pick = pk => VDIV.find(d => pk / d <= room) || 10;
+      const pk1 = Math.max(...acSamples.map(r => Math.abs(r.vin))), pk2 = Math.max(...acSamples.map(r => Math.abs(r.Vout)));
+      croDiv = [pick(Math.max(pk1, 0.005)), pick(Math.max(pk2, 0.05))];
+      ['vin', 'Vout'].forEach((k, c) => {
+        const n = c + 1, pts = [];
+        for (let j = 0; j <= 2 * AC_N; j++) pts.push((j / (2 * AC_N) * 500).toFixed(1) + ',' + (croCentre[c] - acSamples[j % AC_N][k] / croDiv[c] * 37.5).toFixed(1));
+        document.getElementById('croT' + n).setAttribute('points', pts.join(' '));
+        const vals = acSamples.map(r => r[k]), hi = Math.max(...vals), lo = Math.min(...vals);
+        const yHi = croCentre[c] - hi / croDiv[c] * 37.5, yLo = croCentre[c] - lo / croDiv[c] * 37.5;
+        const setA = (id, a) => { const e = document.getElementById(id + n); for (const key in a) e.setAttribute(key, a[key]); };
+        setA('croPkHi', { y1: yHi, y2: yHi }); setA('croPkLo', { y1: yLo, y2: yLo });
+        const big = yLo - yHi > 14;
+        setA('croPkV', { y1: yHi + (big ? 5 : 0), y2: yLo - (big ? 5 : 0) });
+        setA('croPkA', { points: `446,${yHi} 442,${yHi + 6} 450,${yHi + 6}`, display: big ? 'inline' : 'none' });
+        setA('croPkB', { points: `446,${yLo} 442,${yLo - 6} 450,${yLo - 6}`, display: big ? 'inline' : 'none' });
+        document.getElementById('croPkT' + n).textContent = fVpk(hi - lo) + ' p-p';
+        document.getElementById('croR' + n).setAttribute('y', croCentre[c] + 4.5);
+      });
+      document.getElementById('croCh1').textContent = 'CH1 (input) ' + fmtDiv(croDiv[0]);
+      document.getElementById('croCh2').textContent = 'CH2 (output) ' + fmtDiv(croDiv[1]);
+    }
+    function acStats() {
+      const v = k => acSamples.map(r => r[k]);
+      const max = a => Math.max(...a), min = a => Math.min(...a);
+      const voutP = max(v('Vout')), voutN = min(v('Vout'));
+      return { vinPk: acAmp, voutP, voutN, itop: max(v('Itop')), ibot: max(v('Ibot')), i4lo: min(acSamples.map(r => r.Q.Q4.Ic)), i4hi: max(acSamples.map(r => r.Q.Q4.Ic)),
+        clipP: voutP > acInfo.vMax - 0.05, clipN: voutN < acInfo.vMin + 0.05 };
+    }
+    function acTable(s) {
+      const pp = s.voutP - s.voutN, gain = s.vinPk > 0 ? pp / (2 * s.vinPk) : 0;
+      const rows = [
+        ['Input', `${fVpk(s.vinPk)} peak · ${fVpk(2 * s.vinPk)} p-p`],
+        ['Output', `+${fVpk(s.voutP)} / ${fVpk(s.voutN)} · ${fVpk(pp)} p-p`],
+        ['Gain = V<sub>out</sub> p-p ÷ V<sub>in</sub> p-p', s.vinPk > 0 ? gain.toFixed(1) : '—'],
+        ['Expected gain 1 + Rf1/Rf2', GAIN.toFixed(0)],
+        ['Peak output current', `top ${fI(s.itop)} · bottom ${fI(s.ibot)}`],
+        ['Q4 (voltage amp) current', `${fI(s.i4lo)} to ${fI(s.i4hi)}`],
+      ];
+      document.getElementById('acTable').innerHTML = rows.map(([a, b]) => `<tr class="vrow"><td>${cc(a)}</td><td class="val">${b}</td></tr>`).join('');
+    }
+    function acCaption(s) {
+      let t;
+      if (!sw.s2) t = `<b>No load</b> — SW2 is open, so the output only has to drive Rf1 (22k): the output transistors pass little more than their quiescent current. Tap SW2 closed to connect the speaker and see the push-pull pair work.`;
+      else if (sw.s1) t = `<b>Class B — crossover.</b> SW1 shorts out the bias, so near every zero crossing both halves are off for a moment (open the Q7 and Q9 pop-ups and watch both currents sit at 0). The feedback largely hides it on the output: Q4 has to swing quickly through the dead band (look at its current), so only a small kink is left.`;
+      else t = `<b>Class AB.</b> The top composite pair pushes current into the speaker on the positive half and the bottom pair pulls it back on the negative half; the bias keeps both just conducting at the crossover, so the handover is smooth. In each pair the small driver (Q6, Q8) does the controlling and the power transistor (Q7, Q9) supplies the current. Q2 and Q3 share the tail current in antiphase, Q4's current swings around its resting value while Q5 holds its ${fI(solved().Ic5)} steady.`;
+      if (sw.s3) t += ` <b>SW3 shorts C2:</b> the AC gain is still 23, but the whole wave is shifted by the ${fV(solved().Vout)} DC offset.`;
+      if (s.clipP || s.clipN) t += ` <b>Clipping:</b> ${GAIN} × ${fVpk(s.vinPk)} is more than the output can swing, so it flattens at +${fVpk(s.voutP)} / ${fVpk(s.voutN)}: a few volts short of each ±30 V rail (the drive, the driver's V<sub>BE</sub> and the RE resistors all take some).`;
+      return t;
+    }
+    function renderAC() {
+      sampleCycle();
+      drawCro();
+      drawMinis();
+      computeAvs();
+      const s = acStats();
+      acTable(s);
+      document.getElementById('stateCaption').innerHTML = cc(acCaption(s));
+      renderCards();
+      frame(performance.now(), true);
+    }
+    const currentInstant = () => {
+      if (!acSamples) return null;
+      const pos = cyc(acT, 1) * AC_N, k = Math.min(AC_N - 1, Math.floor(pos));
+      return lerpDeep(acSamples[k], acSamples[(k + 1) % AC_N], pos - k);
+    };
+    const cyc = (t, n) => ((t % n) + n) % n;   // t mod n, never negative
+    const flowSpeed = I => Math.abs(I) < 20e-6 ? 0 : 4 + 9 * Math.log10(Math.abs(I) / 20e-6);
+    function frame(now, still) {
+      if (mode !== 'ac') { rafId = null; return; }
+      const dt = lastFrame === null || still ? 0 : Math.max(0, Math.min(0.1, (now - lastFrame) / 1000));
+      lastFrame = now;
+      if (playing) acT += dt / CYCLE_S[acSpeed];
+      const r = currentInstant();
+      const f = flows(r);
+      Object.keys(f).forEach(id => {
+        const e = document.getElementById('flow-' + id); if (!e) return;
+        const sp = flowSpeed(f[id]);
+        e.classList.toggle('flow-stopped', sp === 0);
+        if (playing) dashOff[id] = ((dashOff[id] || 0) - Math.sign(f[id]) * sp * dt) % 13;
+        e.setAttribute('stroke-dashoffset', (dashOff[id] || 0).toFixed(2));
+      });
+      document.getElementById('acVout').textContent = 'V out ' + fV2(r.Vout);
+      positionCursors(r);
+      positionMinis(r);
+      const j = cyc(acT, 2) * AC_N, cx = j / (2 * AC_N) * 500;
+      document.getElementById('croCur').setAttribute('x1', cx); document.getElementById('croCur').setAttribute('x2', cx);
+      document.getElementById('croD1').setAttribute('cx', cx); document.getElementById('croD1').setAttribute('cy', croCentre[0] - r.vin / croDiv[0] * 37.5);
+      document.getElementById('croD2').setAttribute('cx', cx); document.getElementById('croD2').setAttribute('cy', croCentre[1] - r.Vout / croDiv[1] * 37.5);
+      if (!still && rafId !== null) rafId = requestAnimationFrame(frame);
+    }
+
+    const INTRO_AC = 'A 1 kHz sine wave on the input, slowed right down so you can follow it. <b>Tap any transistor</b> to pop up its own current and voltage waves (drag the card anywhere; × or another tap closes it). Turn the input up until the CRO shows clipping, tap SW1 to remove the bias and see the crossover, and tap SW3 to short C2.';
+    const INTRO_DC = 'No input signal, just the DC conditions. Tap SW1, SW2 or SW3 on the circuit to flip it and the circuit is re-solved: the animated current shows where current flows and how much. <b>Tap any transistor</b> for its readings (I<sub>C</sub>, V<sub>BE</sub>, V<sub>CE</sub> and whether it is on).';
+    function render() {
+      drawSwitches();
+      document.querySelectorAll('#seg-mode button').forEach(b => b.classList.toggle('active', b.dataset.v === mode));
+      document.querySelectorAll('#seg-calc button').forEach(b => b.classList.toggle('active', b.dataset.v === calcMode));
+      document.getElementById('seg-calc').hidden = mode !== 'dc';
+      document.querySelectorAll('#seg-speed button').forEach(b => b.classList.toggle('active', b.dataset.v === acSpeed));
+      const ac = mode === 'ac';
+      document.getElementById('acControls').hidden = !ac;
+      document.getElementById('acPanel').hidden = !ac;
+      document.getElementById('dcPanel').hidden = ac;
+      document.getElementById('dcTags').setAttribute('display', ac ? 'none' : 'inline');
+      document.getElementById('acTags').setAttribute('display', ac ? 'inline' : 'none');
+      document.getElementById('miniLayer').setAttribute('display', ac ? 'inline' : 'none');
+      document.getElementById('introText').innerHTML = cc(ac ? INTRO_AC : INTRO_DC);
+      if (ac) {
+        document.querySelectorAll('.flow-line animate').forEach(a => a.remove());
+        renderAC();
+        if (rafId === null) { lastFrame = null; rafId = requestAnimationFrame(frame); }
+      } else {
+        document.querySelectorAll('.flow-line').forEach(e => e.removeAttribute('stroke-dashoffset'));
+        renderDC();
+      }
+    }
+    // building the AC table for a new switch setting takes a moment: show "Solving…" over the drawing first
+    function withBusy(fn) {
+      const key = '' + sw.s1 + sw.s2 + sw.s3;
+      if (mode !== 'ac' || acCache[key]) { fn(); return; }
+      const p = document.getElementById('circuitPanel');
+      p.classList.add('busy');
+      setTimeout(() => { fn(); p.classList.remove('busy'); }, 30);
+    }
+    function setMode(m) { if (mode === m) return; mode = m; withBusy(render); }
+    function setAmp(mv) {
+      acAmp = mv / 1000;
+      document.getElementById('ampRead').textContent = `${mv} mV peak · ${2 * mv} mV p-p · 1 kHz`;
+      if (mode === 'ac' && acSamples) renderAC();
+    }
+    function setSpeed(v) { acSpeed = v; render(); }
+    function togglePlay() { playing = !playing; document.getElementById('playBtn').textContent = playing ? '⏸ Pause' : '▶ Play'; }
+    function flipSw(k) { sw[k] = !sw[k]; withBusy(render); }
+    window.addEventListener('resize', () => { if (scaleFor(svgEl().clientWidth) !== cardScale) renderCards(); });
+
+
+    // ══════════════════════════════════════════════════════════════════════
+    // V IN, FEEDBACK and V OUT — small scopes always on the drawing in the AC view (as on the other power-amp
+    // simulators). V out is coloured by whichever half is supplying the speaker at that instant: the top half's
+    // colour while it pushes, the bottom's while it pulls, grey where neither does (the crossover gap).
+    // ══════════════════════════════════════════════════════════════════════
+    const MINI_W = 122, MINI_H = 88;
+    const MINIS = [
+      // the feedback arriving at Q3's base (its AC part), on V in's scale, with V in faint behind: while the loop is in
+      // control the two lie on top of each other
+      { id: 'mFb', x: 15, y: 375, label: [['Q3 base (feedback)', 'var(--colour-voltage-label)']], k: 'fb', col: 'var(--colour-voltage-label)', ghost: 'vin', share: 'in', floor: 0.05 },
+      { id: 'mVin', x: 15, y: 280, label: [['V in', 'var(--colour-signal)']], k: 'vin', col: 'var(--colour-signal)', share: 'in', floor: 0.05 },
+      { id: 'mVout', x: 866, y: 250, label: [['V out = ', 'var(--colour-series)'], ['top', 'var(--colour-current)'], [' + ', 'var(--colour-series)'], ['bot', 'var(--colour-bjt-labels)']], k: 'Vout', split: true, floor: 0.5 },
+    ];
+    const supplyCol = r => { const d = r.Itop - r.Ibot; return Math.abs(d) < 0.5e-3 ? 'var(--colour-label)' : d > 0 ? 'var(--colour-current)' : 'var(--colour-bjt-labels)'; };
+    const miniY = (v, sc) => MINI_H / 2 + 2 - (v / sc) * (MINI_H / 2 - 18);
+    const miniX = j => 6 + (j / (2 * AC_N)) * (MINI_W - 12);
+    function buildMinis() {
+      const layer = document.getElementById('miniLayer');
+      MINIS.forEach(m => {
+        const g = mk('g', { transform: `translate(${m.x},${m.y})` }, layer);
+        mk('rect', { x: 0, y: 0, width: MINI_W, height: MINI_H, rx: 5, style: 'fill: var(--colour-panel); stroke: var(--colour-border)', 'stroke-width': 1.5, opacity: .96 }, g);
+        mk('line', { x1: 5, y1: MINI_H / 2 + 2, x2: MINI_W - 5, y2: MINI_H / 2 + 2, style: 'stroke: var(--colour-label)', 'stroke-width': .7, 'stroke-dasharray': '3,3' }, g);
+        const t = mk('text', { x: 6, y: 13, class: 'mini-label' }, g);
+        m.label.forEach(([txt, col]) => mk('tspan', { style: `fill: ${col}` }, t, txt));
+        mk('text', { x: MINI_W - 5, y: MINI_H - 4, class: 'mini-scale', 'text-anchor': 'end', id: m.id + 'Scale' }, g);
+        mk('g', { id: m.id + 'T' }, g);
+        mk('line', { id: m.id + 'Cur', y1: 18, y2: MINI_H - 16, style: 'stroke: var(--colour-text)', 'stroke-width': .8, opacity: .5 }, g);
+        mk('circle', { id: m.id + 'D', r: 3.5, style: `fill: ${m.col || 'var(--colour-series)'}` }, g);
+      });
+    }
+    const fmtScale = x => x < 1 ? (x * 1000).toFixed(0) + ' mV' : x.toFixed(x < 10 ? 1 : 0) + ' V';
+    function drawMinis() {
+      const peak = m => { let mx = m.floor; acSamples.forEach(r => { mx = Math.max(mx, Math.abs(r[m.k])); }); return mx; };
+      const shared = {};
+      MINIS.forEach(m => { if (m.share) shared[m.share] = Math.max(shared[m.share] || 0, peak(m)); });
+      MINIS.forEach(m => {
+        const mx = m.share ? shared[m.share] : peak(m);
+        m.scale = mx * 1.05;
+        document.getElementById(m.id + 'Scale').textContent = '±' + fmtScale(mx);
+        const target = document.getElementById(m.id + 'T'), pt = j => miniX(j).toFixed(1) + ',' + miniY(acSamples[j % AC_N][m.k], m.scale).toFixed(1);
+        target.replaceChildren();
+        if (m.ghost) {                           // the comparison wave, faint and dashed underneath
+          const gp = []; for (let j = 0; j <= 2 * AC_N; j++) gp.push(miniX(j).toFixed(1) + ',' + miniY(acSamples[j % AC_N][m.ghost], m.scale).toFixed(1));
+          mk('polyline', { points: gp.join(' '), fill: 'none', style: 'stroke: var(--colour-signal)', 'stroke-width': 1.8, 'stroke-dasharray': '3,3', opacity: .45 }, target);
+        }
+        // one polyline per run of the same colour (each run starts at the last point of the one before)
+        let runCol = null, pts = [];
+        const flush = () => { if (pts.length > 1) mk('polyline', { points: pts.join(' '), fill: 'none', style: `stroke: ${runCol}`, 'stroke-width': 1.9, 'stroke-linejoin': 'round' }, target); };
+        for (let j = 0; j <= 2 * AC_N; j++) {
+          const col = m.split ? supplyCol(acSamples[j % AC_N]) : m.col;
+          if (col !== runCol) { flush(); pts = pts.length ? [pts[pts.length - 1]] : []; runCol = col; }
+          pts.push(pt(j));
+        }
+        flush();
+      });
+    }
+    function positionMinis(r) {
+      const x = miniX(cyc(acT, 2) * AC_N);
+      MINIS.forEach(m => {
+        const c = document.getElementById(m.id + 'Cur'), d = document.getElementById(m.id + 'D');
+        c.setAttribute('x1', x); c.setAttribute('x2', x);
+        d.setAttribute('cx', x); d.setAttribute('cy', miniY(r[m.k], m.scale));
+        if (m.split) d.style.fill = supplyCol(r);
+      });
+    }
+
+
+    // ══════════════════════════════════════════════════════════════════════
+    // A_v — each transistor's signed voltage gain, shown on its card: the terminal the stage uses as its output
+    // ÷ its input. Q2 and Q4 are common-emitter (output at the collector, so negative); Q2's input is the DIFFERENCE
+    // between the two bases. Q3 drives the tail from its emitter; the drivers Q6 and Q8 are followers. Q1 and Q5 are
+    // current sources and Q7 / Q9 boost their driver's current, so they have none. Fitted (least squares) over the
+    // part of the cycle where the transistor conducts.
+    // ══════════════════════════════════════════════════════════════════════
+    const QOUT = { Q1: null, Q5: null, Q2: 'C', Q3: 'E', Q4: 'C', Q6: 'E', Q8: 'E', Q7: null, Q9: null };
+    const NOAV = { Q1: 'current source', Q5: 'current source', Q7: 'current boost', Q9: 'current boost' };
+    let avs = {};
+    const fAvS = a => a == null ? '—' : (a < 0 ? '−' : '') + Math.abs(a).toFixed(Math.abs(a) < 10 ? 2 : 0);
+    function stageAv(id) {
+      const out = QOUT[id]; if (!out) return null;
+      const ics = acSamples.map(r => r.Q[id].Ic), lim = Math.max(10e-6, 0.05 * Math.max(...ics));
+      const on = acSamples.filter(r => r.Q[id].Ic > lim);
+      if (on.length < 4) return null;
+      const xs = on.map(r => id === 'Q2' ? r.Q.Q2.B - r.Q.Q3.B : r.Q[id].B), ys = on.map(r => r.Q[id][out]);
+      const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+      let sxy = 0, sxx = 0; xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) * (x - mx); });
+      return sxx > 1e-12 ? sxy / sxx : null;
+    }
+    function computeAvs() { avs = {}; Object.keys(QOUT).forEach(id => { avs[id] = stageAv(id); }); }
+
+    buildBias(); buildComp(); buildCro(); buildMinis();
+    document.getElementById('ampRead').textContent = '300 mV peak · 600 mV p-p · 1 kHz';
+    acAmp = 0.3;
+    withBusy(render);
+
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { document.getElementById('backLink').style.display = ''; }
+  </script>
+</body>
+
+</html>
