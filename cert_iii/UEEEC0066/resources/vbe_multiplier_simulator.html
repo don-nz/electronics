@@ -1,0 +1,460 @@
+<!--
+  UEEEC0066 — V_BE multiplier simulator (built 2026-12-02).
+  Circuit: a bias current (from the +30 V side, as R6 / a current source does in the walkthrough amplifiers) flows down
+  through the V_BE multiplier (Q1 with R1 collector→base and R2 base→emitter) into the VAS (drawn as a current sink to
+  −30 V). The multiplier's top and bottom ends drive the bases of a complementary emitter-follower output pair
+  (Q2 NPN, Q3 PNP) with 0.47 Ω emitter resistors. No signal: the output sits at 0 V.
+  Course method: Q1 holds V_BE = 0.6 V across R2; base current ignored, so the same current flows in R1:
+    V_bias = V_BE × (1 + R1 ÷ R2).
+  MODEL: every junction follows the diode equation, V_BE = 0.6 V + V_T·ln(I ÷ I_ref) − 2.1 mV/°C × (T − 25 °C),
+  with I_ref = 3 mA for Q1 (small transistor, β = 200) and 50 mA for Q2/Q3 (power transistors, β = 40).
+  Q2/Q3's base currents come out of the bias current. Q1 sits at 25 °C unless it is mounted on the heatsink.
+  Faults: R1 open (Q1 gets no base drive and switches off; the whole bias current goes into Q2's base);
+  R2 open (Q1's base is fed through R1 with nothing to set the ratio, so the multiplier drops to one V_BE).
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <title>V_BE Multiplier Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .sim-wrap { width: 100%; max-width: 980px; margin: 0 auto; }
+    .circuit-panel { cursor: default; position: relative; }
+    .back-link-row { width: 100%; max-width: 980px; margin: 0 auto .5rem; text-align: right; }
+    .intro { color: var(--colour-label); font-size: .85rem; line-height: 1.5; text-align: center; margin: 0 auto 1rem; max-width: 760px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem 1.2rem; max-width: 860px; margin: 0 auto .9rem; }
+    .ctl { font-size: .8rem; color: var(--colour-label); }
+    .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
+    .ctl input[type=range] { width: 100%; }
+    .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
+    .ctl.i input[type=range] { accent-color: var(--colour-current); }
+    .ctl.t input[type=range] { accent-color: var(--colour-red); }
+    .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
+    .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
+    .mode-row button { font-size: .75rem; }
+    .flow-line { fill: none; stroke: var(--colour-flow); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2, 11; opacity: .9; animation: flowmove 1s linear infinite; }
+    .flow-line.off { opacity: 0; animation: none; }
+    @keyframes flowmove { to { stroke-dashoffset: -26; } }
+    @media (prefers-reduced-motion: reduce) { .flow-line { animation: none; } }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 14px; font-weight: 700; }
+    .ckt-bjt-label { fill: var(--colour-bjt-labels); font-size: 16px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 16px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 13px; font-weight: 700; }
+    .i-tag { fill: var(--colour-current); font-size: 13px; font-weight: bold; }
+    .v-tag { fill: var(--colour-voltage-label); font-size: 14px; font-weight: bold; }
+    .open-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .state-caption { text-align: center; font-size: .88rem; line-height: 1.55; color: var(--colour-text); margin: .7rem auto 0; max-width: 760px; min-height: 3em; }
+    .state-caption b { color: var(--colour-ui-primary); }
+    .state-caption .warn { color: var(--colour-ui-wrong); font-weight: bold; }
+    .readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: .8rem; margin: 1rem auto 0; max-width: 760px; }
+    .readings table { width: 100%; border-collapse: collapse; font-family: 'Share Tech Mono', monospace; font-size: .8rem; }
+    .readings caption { font-family: 'Orbitron', sans-serif; font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); text-align: left; padding-bottom: .3rem; }
+    .readings td { padding: .2rem .35rem; border-bottom: 1px solid var(--colour-border); }
+    .readings td.val { text-align: right; font-weight: bold; white-space: nowrap; }
+    .readings .vrow td.val { color: var(--colour-voltage-label); }
+    .readings .irow td.val { color: var(--colour-current); }
+    .readings sub, .current-equations sub, .state-caption sub, .model-note sub, .ctl sub { font-size: .7em; }
+    .current-equations { max-width: 760px; margin: 1rem auto 0; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); font-family: 'Share Tech Mono', monospace; font-size: .78rem; line-height: 1.8; color: var(--colour-text); }
+    .steps-title { font-family: 'Orbitron', sans-serif; font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .4rem; }
+    .steps { margin: 0; padding-left: 1.5rem; }
+    .steps li { margin: 0 0 .45rem; }
+    .steps .step-title { display: block; font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--colour-label); }
+    .eq-i { color: var(--colour-current); }
+    .eq-v { color: var(--colour-voltage-label); }
+    .eq-r { color: var(--colour-resistor-labels); }
+    .sim { color: var(--colour-label); font-size: .92em; white-space: nowrap; }
+    .model-note { max-width: 760px; margin: .8rem auto 0; font-size: .75rem; line-height: 1.5; color: var(--colour-label); text-align: center; }
+  </style>
+</head>
+
+<body>
+  <script>Shapes.use('circuit-components', 'bjt-symbols');</script>
+
+  <div class="crumb" id="crumb" data-current="V_BE Multiplier"></div>
+  <header>
+    <h1>V<sub>BE</sub> Multiplier</h1>
+    <p>Class AB Bias · V<sub>bias</sub> = V<sub>BE</sub> × (1 + R1 ÷ R2) · Temperature Tracking · Faults · Interactive Simulator</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <p class="intro">Q1, R1 and R2 make a "transistor that behaves like an adjustable string of diodes". Change R1 and R2 to set the bias, change the bias current to see how little V<sub>bias</sub> moves, and heat the heatsink to see why Q1 is bolted to it.</p>
+
+  <div class="sim-wrap">
+    <div class="controls">
+      <div class="ctl r"><div class="ctl-head"><label for="sR1">R1 (collector → base)</label><span class="ctl-val" id="vR1"></span></div>
+        <input type="range" id="sR1" min="0" max="470" step="1" value="100" oninput="render()"></div>
+      <div class="ctl r"><div class="ctl-head"><label for="sR2">R2 (base → emitter)</label><span class="ctl-val" id="vR2"></span></div>
+        <input type="range" id="sR2" min="47" max="470" step="1" value="100" oninput="render()"></div>
+      <div class="ctl i"><div class="ctl-head"><label for="sI">Bias current</label><span class="ctl-val" id="vI"></span></div>
+        <input type="range" id="sI" min="10" max="100" step="1" value="50" oninput="render()"></div>
+      <div class="ctl t"><div class="ctl-head"><label for="sT">Heatsink temperature</label><span class="ctl-val" id="vT"></span></div>
+        <input type="range" id="sT" min="25" max="100" step="1" value="25" oninput="render()"></div>
+    </div>
+    <div class="mode-row">
+      <div class="grp">Q1
+        <div class="mode-seg" id="seg-mount">
+          <button data-v="on" onclick="setMount('on')">On the heatsink</button>
+          <button data-v="off" onclick="setMount('off')">On the board (25 °C)</button>
+        </div>
+      </div>
+      <div class="grp">Fault
+        <div class="mode-seg" id="seg-fault">
+          <button data-v="none" onclick="setFault('none')">None</button>
+          <button data-v="r1" onclick="setFault('r1')">R1 open</button>
+          <button data-v="r2" onclick="setFault('r2')">R2 open</button>
+        </div>
+      </div>
+      <div class="mode-seg"><button type="button" onclick="resetAll()">↺ Reset</button></div>
+    </div>
+
+    <div class="circuit-panel" id="circuitPanel">
+      <svg id="circuitSvg" viewBox="-100 10 760 600" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace">
+        <!-- ════════════════════ HEATSINK (behind everything) ════════════════════ -->
+        <rect id="heatsink" x="420" y="120" width="130" height="380" rx="10" style="stroke: var(--colour-red)" stroke-width="1.5" stroke-dasharray="7 5" />
+        <text class="ckt-note" x="412" y="135" text-anchor="end" id="hsLabel">heatsink</text>
+        <path id="thermalLink" d="M 262,330 C 330,330 360,330 420,330" fill="none" style="stroke: var(--colour-red)" stroke-width="1.5" stroke-dasharray="4 4" />
+        <text class="ckt-note" id="thermalText" x="350" y="322" text-anchor="middle">bolted on</text>
+
+        <!-- ════════════════════ WIRES — full length first; components layered on top ════════════════════ -->
+        <g fill="none" style="stroke: var(--colour-series)" stroke-width="2">
+          <!-- ── +30 V RAIL ── -->
+          <line x1="230" y1="40" x2="600" y2="40" />
+          <!-- ── −30 V RAIL ── -->
+          <line x1="230" y1="580" x2="600" y2="580" />
+          <!-- ── BIAS COLUMN (+30 V down through the bias current, Q1 and the VAS to −30 V) ── -->
+          <line x1="230" y1="40" x2="230" y2="580" />
+          <!-- ── R1 R2 VERTICAL (top of the multiplier down to the bottom) ── -->
+          <polyline points="230,180 150,180 150,440 230,440" />
+          <!-- ── Q1 BASE HORIZONTAL ── -->
+          <line x1="150" y1="310" x2="199" y2="310" />
+          <!-- ── OUTPUT COLUMN (+30 V down through Q2, RE1, RE2, Q3 to −30 V) ── -->
+          <line x1="480" y1="40" x2="480" y2="580" />
+          <!-- ── Q2 BASE / Q3 BASE (from the top / bottom of the multiplier) ── -->
+          <line x1="230" y1="180" x2="449" y2="180" />
+          <line x1="230" y1="440" x2="449" y2="440" />
+          <!-- ── OUTPUT HORIZONTAL ── -->
+          <line x1="480" y1="310" x2="600" y2="310" />
+        </g>
+        <g style="fill: var(--colour-series)">
+          <circle cx="230" cy="180" r="5" /><circle cx="230" cy="440" r="5" /><circle cx="150" cy="310" r="5" />
+          <circle cx="480" cy="310" r="5" /><circle cx="230" cy="40" r="5" /><circle cx="230" cy="580" r="5" />
+          <circle cx="480" cy="40" r="5" /><circle cx="480" cy="580" r="5" />
+        </g>
+        <circle cx="600" cy="310" r="6" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="600" cy="40" r="6" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="600" cy="580" r="6" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="612" y="45" text-anchor="start">+30 V</text>
+        <text class="ckt-rail-label" x="612" y="585" text-anchor="start">−30 V</text>
+        <text class="ckt-note" x="612" y="306" text-anchor="start">OUT</text>
+        <text class="v-tag" x="612" y="324" text-anchor="start">0 V</text>
+
+        <!-- ════════════════════ FLOWS (conventional current) ════════════════════ -->
+        <path id="f-src" class="flow-line" d="M 230,40 L 230,180" />
+        <path id="f-r1" class="flow-line" d="M 230,180 L 150,180 L 150,310" />
+        <path id="f-r2" class="flow-line" d="M 150,310 L 150,440 L 230,440" />
+        <path id="f-b1" class="flow-line" d="M 150,310 L 199,310" />
+        <path id="f-c1" class="flow-line" d="M 230,180 L 230,440" />
+        <path id="f-vas" class="flow-line" d="M 230,440 L 230,580" />
+        <path id="f-b2" class="flow-line" d="M 230,180 L 449,180" />
+        <path id="f-b3" class="flow-line" d="M 449,440 L 230,440" />
+        <path id="f-top" class="flow-line" d="M 480,40 L 480,310" />
+        <path id="f-bot" class="flow-line" d="M 480,310 L 480,580" />
+
+        <!-- ════════════════════ BIAS CURRENT SOURCE & VAS SINK ════════════════════ -->
+        <g transform="translate(230,105)">  <!-- ══ bias current source ══ -->
+          <circle r="22" style="fill: var(--colour-panel); stroke: var(--colour-label)" stroke-width="2" />
+          <line x1="0" y1="-12" x2="0" y2="8" style="stroke: var(--colour-label)" stroke-width="2.5" />
+          <polygon points="-6,6 6,6 0,15" style="fill: var(--colour-label)" />
+          <text class="ckt-note" x="-30" y="-2" text-anchor="end">constant-current</text>
+          <text class="ckt-note" x="-30" y="14" text-anchor="end">source (bias)</text>
+        </g>
+        <g transform="translate(230,510)">  <!-- ══ VAS current sink ══ -->
+          <circle r="22" style="fill: var(--colour-panel); stroke: var(--colour-label)" stroke-width="2" />
+          <line x1="0" y1="-12" x2="0" y2="8" style="stroke: var(--colour-label)" stroke-width="2.5" />
+          <polygon points="-6,6 6,6 0,15" style="fill: var(--colour-label)" />
+          <text class="ckt-note" x="-30" y="-2" text-anchor="end">VAS (Q4) —</text>
+          <text class="ckt-note" x="-30" y="14" text-anchor="end">constant-current sink</text>
+        </g>
+
+        <!-- ════════════════════ RESISTORS ════════════════════ -->
+        <g transform="translate(150,205)">  <!-- ══ R1 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R1</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start" id="lblR1"></text>
+          <g id="xR1"><line class="open-x" x1="-12" y1="28" x2="12" y2="52" /><line class="open-x" x1="12" y1="28" x2="-12" y2="52" /></g>
+        </g>
+        <g transform="translate(150,335)">  <!-- ══ R2 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R2</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start" id="lblR2"></text>
+          <g id="xR2"><line class="open-x" x1="-12" y1="28" x2="12" y2="52" /><line class="open-x" x1="12" y1="28" x2="-12" y2="52" /></g>
+        </g>
+        <g transform="translate(480,222)">  <!-- ══ RE1 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">RE1</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">0.47 Ω</text>
+        </g>
+        <g transform="translate(480,318)">  <!-- ══ RE2 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">RE2</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">0.47 Ω</text>
+        </g>
+
+        <!-- ════════════════════ TRANSISTORS ════════════════════ -->
+        <g transform="translate(230,310)">  <!-- ══ Q1 — the V_BE multiplier ══ -->
+          <use href="#bjt-npn-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="28" y="-14" text-anchor="start">Q1</text>
+          <text class="ckt-note" x="28" y="4" text-anchor="start" id="lblT1"></text>
+        </g>
+        <g transform="translate(480,180)">  <!-- ══ Q2 — NPN output ══ -->
+          <use href="#bjt-npn-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="28" y="-14" text-anchor="start">Q2</text>
+        </g>
+        <g transform="translate(480,440)">  <!-- ══ Q3 — PNP output ══ -->
+          <use href="#bjt-pnp-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="28" y="24" text-anchor="start">Q3</text>
+        </g>
+
+        <!-- ════════════════════ LIVE TAGS ════════════════════ -->
+        <text class="i-tag" x="262" y="110" text-anchor="start" id="tI"></text>
+        <text class="i-tag" x="172" y="265" text-anchor="start" id="tR1"></text>
+        <text class="i-tag" x="172" y="395" text-anchor="start" id="tR2"></text>
+        <text class="i-tag" x="242" y="250" text-anchor="start" id="tC1"></text>
+        <text class="v-tag" x="242" y="400" text-anchor="start" id="tVbe"></text>
+        <text class="i-tag" x="494" y="105" text-anchor="start" id="tQ2"></text>
+        <text class="i-tag" x="494" y="530" text-anchor="start" id="tQ3"></text>
+        <text class="i-tag" x="300" y="172" text-anchor="middle" id="tB2"></text>
+        <text class="i-tag" x="300" y="460" text-anchor="middle" id="tB3"></text>
+        <!-- V_bias bracket -->
+        <g style="stroke: var(--colour-voltage-label)" stroke-width="1.5" fill="none">
+          <line x1="70" y1="180" x2="70" y2="440" />
+          <line x1="62" y1="180" x2="78" y2="180" /><line x1="62" y1="440" x2="78" y2="440" />
+        </g>
+        <text class="v-tag" x="58" y="300" text-anchor="end">V<tspan baseline-shift="sub" font-size="10">bias</tspan></text>
+        <text class="v-tag" x="58" y="322" text-anchor="end" id="tVbias"></text>
+      </svg>
+    </div>
+
+    <div class="state-caption" id="stateCaption"></div>
+
+    <div class="readings">
+      <table>
+        <caption>Voltages</caption>
+        <tbody id="vTable"></tbody>
+      </table>
+      <table>
+        <caption>Currents</caption>
+        <tbody id="iTable"></tbody>
+      </table>
+    </div>
+
+    <div class="current-equations">
+      <div class="steps-title">Working it out — course method (V<sub>BE</sub> = 0.6 V, base current ignored)</div>
+      <ol class="steps" id="steps"></ol>
+    </div>
+    <p class="model-note">The course method uses V<sub>BE</sub> = 0.6 V; the "(simulator: …)" values come from a model in which every junction follows the diode equation (V<sub>BE</sub> rises about 18 mV for each doubling of current and falls about 2.1 mV for each °C), with β = 200 for Q1 and β = 40 for the output transistors.</p>
+  </div>
+
+  <footer>Electronics // Cert III // UEEEC0066 // Resources</footer>
+
+  <script>
+    addEventListener('DOMContentLoaded', () => {
+      InPlaceZoom.attach(document.getElementById('circuitSvg'), { wrap: true });
+    });
+  </script>
+  <script>
+    // ══════════════════════════════════════════════════════════════════════
+    // MODEL
+    // ══════════════════════════════════════════════════════════════════════
+    const VT = 0.0257, TC = 0.0021, B1 = 200, BO = 40, RE = 0.47;
+    const vbe1 = (i, t) => 0.6 + VT * Math.log(i / 3e-3) - TC * (t - 25);     // Q1, small-signal transistor
+    const vbeO = (i, t) => 0.6 + VT * Math.log(i / 50e-3) - TC * (t - 25);    // Q2 / Q3, power transistors
+
+    function bisect(f, lo, hi, logScale) {
+      for (let k = 0; k < 200; k++) {
+        const m = logScale ? Math.sqrt(lo * hi) : (lo + hi) / 2;
+        if (f(m) > 0) hi = m; else lo = m;
+      }
+      return logScale ? Math.sqrt(lo * hi) : (lo + hi) / 2;
+    }
+
+    // The multiplier with Im flowing into its top: returns its voltage and the currents inside it.
+    function multiplier(Im, s) {
+      const t = s.t1;
+      if (s.fault === 'r1' || Im <= 0) return { Vbias: 0, Ic: 0, Ib: 0, IR1: 0, IR2: 0, Vbe: 0, on: false };
+      if (s.fault === 'r2') {
+        const Ic = Im * B1 / (B1 + 1), Ib = Im - Ic, Vbe = vbe1(Ic, t);
+        return { Vbias: Vbe + Ib * s.R1, Ic, Ib, IR1: Ib, IR2: 0, Vbe, on: true };
+      }
+      // Q1 off if Im × R2 can't reach the turn-on voltage at a tiny current
+      if (Im * s.R2 < vbe1(1e-12, t)) return { Vbias: Im * (s.R1 + s.R2), Ic: 0, Ib: 0, IR1: Im, IR2: Im, Vbe: Im * s.R2, on: false };
+      const Ic = bisect(ic => ic * (1 + 1 / B1) + vbe1(ic, t) / s.R2 - Im, 1e-15, Im, true);
+      const Vbe = vbe1(Ic, t), Ib = Ic / B1, IR2 = Vbe / s.R2, IR1 = IR2 + Ib;
+      return { Vbias: Vbe + IR1 * s.R1, Ic, Ib, IR1, IR2, Vbe, on: true };
+    }
+
+    function solve(s) {
+      const Imax = BO * s.I;
+      let Iq;
+      if (s.fault === 'r1') Iq = Imax;          // nothing flows through the multiplier: all the bias current is Q2's base current
+      else Iq = bisect(iq => 2 * (vbeO(iq, s.t) + iq * RE) - multiplier(s.I - iq / BO, s).Vbias, 1e-15, Imax * (1 - 1e-12), true);
+      const Ibo = Iq / BO, m = multiplier(s.I - Ibo, s);
+      const VbeO = vbeO(Iq, s.t), Vbias = 2 * (VbeO + Iq * RE);
+      return { ...m, Vbias, Iq, Ibo, Im: s.I - Ibo, VbeO, VA: Vbias / 2, VB: -Vbias / 2 };
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // STATE & FORMATTING
+    // ══════════════════════════════════════════════════════════════════════
+    let mount = 'on', fault = 'none';
+    const $ = id => document.getElementById(id);
+    function fI(a) {
+      const x = Math.abs(a);
+      if (x < 1e-6) return x < 1e-9 ? '0 A' : (x * 1e6).toFixed(2) + ' µA';
+      if (x < 1e-3) return (x * 1e6).toFixed(0) + ' µA';
+      if (x < 1) return (x * 1e3).toFixed(x < 10e-3 ? 2 : 1) + ' mA';
+      return x.toFixed(2) + ' A';
+    }
+    const fV = (v, d = 3) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + ' V';
+    const fR = r => r >= 1000 ? (r / 1000).toFixed(r % 1000 ? 2 : 1).replace(/\.?0+$/, '') + 'k' : r.toFixed(0) + ' Ω';
+    const fRk = r => r >= 1000 ? (r / 1000).toFixed(2).replace(/\.?0+$/, '') + ' kΩ' : r.toFixed(0) + ' Ω';
+    const n2 = x => x.toFixed(2), n3 = x => x.toFixed(3);
+    const I_ = s => `<span class="eq-i">${s}</span>`, V_ = s => `<span class="eq-v">${s}</span>`, R_ = s => `<span class="eq-r">${s}</span>`;
+
+    function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === v)); }
+    function setMount(v) { mount = v; render(); }
+    function setFault(v) { fault = v; render(); }
+    function resetAll() { $('sR1').value = 100; $('sR2').value = 100; $('sI').value = 50; $('sT').value = 25; mount = 'on'; fault = 'none'; render(); }
+
+    function flow(id, i) {
+      const el = $(id);
+      if (!(i > 1e-6)) { el.classList.add('off'); return; }
+      el.classList.remove('off');
+      // faster for bigger currents: 1 µA → 4 s per cycle, 1 A → 0.25 s
+      const d = Math.max(0.25, Math.min(4, 4 - 0.6 * Math.log10(i / 1e-6)));
+      el.style.animationDuration = d.toFixed(2) + 's';
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // RENDER
+    // ══════════════════════════════════════════════════════════════════════
+    function render() {
+      const R1 = +$('sR1').value * 10, R2 = +$('sR2').value * 10, I = +$('sI').value * 1e-4, T = +$('sT').value;
+      const t1 = mount === 'on' ? T : 25;
+      const s = { R1, R2, I, t: T, t1, fault };
+      const r = solve(s);
+      setSeg('seg-mount', mount); setSeg('seg-fault', fault);
+
+      $('vR1').textContent = fRk(R1); $('vR2').textContent = fRk(R2);
+      $('vI').textContent = fI(I); $('vT').textContent = T + ' °C';
+      $('lblR1').textContent = fR(R1); $('lblR2').textContent = fR(R2);
+      $('xR1').style.display = fault === 'r1' ? '' : 'none';
+      $('xR2').style.display = fault === 'r2' ? '' : 'none';
+      $('lblT1').textContent = t1 + ' °C';
+
+      // heatsink tint and the thermal link
+      const heat = (T - 25) / 75;
+      $('heatsink').style.fill = `rgba(220, 38, 38, ${(0.03 + 0.17 * heat).toFixed(3)})`;
+      $('hsLabel').textContent = `heatsink ${T} °C`;
+      $('thermalLink').style.display = $('thermalText').style.display = mount === 'on' ? '' : 'none';
+
+      // tags
+      $('tI').textContent = fI(I);
+      $('tR1').textContent = fault === 'r1' ? 'open' : fI(r.IR1);
+      $('tR2').textContent = fault === 'r2' ? 'open' : fI(r.IR2);
+      $('tVbe').innerHTML = fault === 'r1' ? '' : `V<tspan baseline-shift="sub" font-size="10">BE</tspan> ${n3(r.Vbe)} V`;
+      $('tC1').innerHTML = `I<tspan baseline-shift="sub" font-size="10">C</tspan> ${fI(r.Ic)}`;
+      $('tQ2').innerHTML = `I<tspan baseline-shift="sub" font-size="10">Q</tspan> ${fI(r.Iq)}`;
+      $('tQ3').innerHTML = `I<tspan baseline-shift="sub" font-size="10">Q</tspan> ${fI(r.Iq)}`;
+      $('tB2').textContent = fI(r.Ibo);
+      $('tB3').textContent = fI(r.Ibo);
+      $('tVbias').textContent = n3(r.Vbias) + ' V';
+
+      // flows
+      flow('f-src', I); flow('f-vas', I);
+      flow('f-r1', fault === 'r1' ? 0 : r.IR1); flow('f-r2', fault === 'r2' ? 0 : r.IR2);
+      flow('f-b1', r.Ib); flow('f-c1', r.Ic);
+      flow('f-b2', r.Ibo); flow('f-b3', r.Ibo);
+      flow('f-top', r.Iq); flow('f-bot', r.Iq);
+
+      // tables
+      const vrow = (k, v) => `<tr class="vrow"><td>${k}</td><td class="val">${v}</td></tr>`;
+      const irow = (k, v) => `<tr class="irow"><td>${k}</td><td class="val">${v}</td></tr>`;
+      $('vTable').innerHTML =
+        vrow('V<sub>bias</sub> (across Q1)', fV(r.Vbias)) +
+        vrow('Q2 base (top of Q1)', fV(r.VA)) +
+        vrow('Q3 base (bottom of Q1)', fV(r.VB)) +
+        vrow('V<sub>BE</sub> of Q1 (across R2)', fault === 'r1' ? '0.000 V (off)' : fV(r.Vbe)) +
+        vrow('V<sub>BE</sub> of Q2 / Q3', fV(r.VbeO)) +
+        vrow('Across RE1 / RE2', fV(r.Iq * RE));
+      $('iTable').innerHTML =
+        irow('Bias current', fI(I)) +
+        irow('Into Q2 base / out of Q3 base', fI(r.Ibo)) +
+        irow('Through the multiplier', fI(r.Im)) +
+        irow('R1', fault === 'r1' ? 'open' : fI(r.IR1)) +
+        irow('R2', fault === 'r2' ? 'open' : fI(r.IR2)) +
+        irow('Q1 collector', fI(r.Ic)) +
+        irow('Quiescent current I<sub>Q</sub>', fI(r.Iq));
+
+      $('stateCaption').innerHTML = caption(s, r);
+      $('steps').innerHTML = steps(s, r);
+    }
+
+    function caption(s, r) {
+      const q = fI(r.Iq);
+      if (s.fault === 'r1') return `<b>R1 open</b> — Q1's base has no drive, so Q1 switches <b>off</b> and the multiplier carries nothing. The whole ${fI(s.I)} bias current goes into Q2's base, Q2 and Q3 turn hard on and the quiescent current jumps to <span class="warn">${q}</span>, limited only by β and RE. With Darlington drivers it would be far worse: the output transistors overheat and fail.`;
+      if (s.fault === 'r2') return `<b>R2 open</b> — nothing sets the ratio. Q1's base is fed through R1, so Q1 turns on hard and the multiplier drops to <b>one V<sub>BE</sub></b> (${fV(r.Vbias)}). That is not enough to turn on two output junctions: I<sub>Q</sub> = <span class="warn">${q}</span>, the output stage runs as class B and the sound has <b>crossover distortion</b>.`;
+      const k = 1 + s.R1 / s.R2;
+      if (r.Ic < 1e-6) return `<span class="warn">Q1 is off.</span> R1 ÷ R2 asks for 0.6 × ${n2(k)} = <b>${fV(0.6 * k, 2)}</b>, but long before V<sub>bias</sub> gets there the output transistors turn hard on and their base current takes nearly all of the bias current. Only ${fI(r.Im)} is left for R1 and R2, Q1 never turns on, and I<sub>Q</sub> = <span class="warn">${q}</span> is set by the output transistors' β. Bring R1 down.`;
+      let msg = `Q1 turns on just enough to hold <b>V<sub>BE</sub> ≈ ${n2(r.Vbe)} V</b> across R2. The same current flows up through R1, so V<sub>bias</sub> ≈ V<sub>BE</sub> × (1 + R1 ÷ R2) = V<sub>BE</sub> × ${n2(k)} = <b>${fV(r.Vbias, 2)}</b>. The rest of the bias current (${fI(r.Ic)}) goes through Q1's collector.`;
+      if (r.Iq < 2e-3) msg += ` <span class="warn">I<sub>Q</sub> is only ${q}: the output transistors are barely on — expect crossover distortion. Raise R1 (or lower R2).</span>`;
+      else if (r.Iq > 150e-3) msg += ` <span class="warn">I<sub>Q</sub> is ${q}: far too much — the output transistors run hot with no signal. Lower R1 (or raise R2).</span>`;
+      else msg += ` The output pair idles at I<sub>Q</sub> = <b>${q}</b>.`;
+      if (s.t > 25) msg += mount === 'on'
+        ? ` The heatsink is at ${s.t} °C: every V<sub>BE</sub> has dropped by ${n3(TC * (s.t - 25))} V, but Q1 is on the same heatsink, so V<sub>bias</sub> has dropped by ${n2(k)} times that — about what the output transistors need — and I<sub>Q</sub> stays steady.`
+        : ` <span class="warn">The heatsink is at ${s.t} °C but Q1 is on the board at 25 °C: the output transistors' V<sub>BE</sub> has fallen while V<sub>bias</sub> hasn't, so I<sub>Q</sub> climbs — more heat, more current: <b>thermal runaway</b>.</span>`;
+      return msg;
+    }
+
+    function steps(s, r) {
+      const st = (t, b) => `<li><span class="step-title">${t}</span>${b}</li>`;
+      const sim = x => ` <span class="sim">(simulator: ${x})</span>`;
+      if (s.fault === 'r1') return st('R1 open', `No path from Q1's collector to its base: ${I_('I<sub>B</sub>')} = 0, so Q1 is off and ${I_('I<sub>C</sub>')} = 0.`) +
+        st('Where the bias current goes', `It can only go into Q2's base: ${I_('I<sub>B2</sub>')} = ${fI(s.I)}. With β = 40, ${I_('I<sub>Q</sub>')} = 40 × ${fI(s.I)} = <b>${fI(BO * s.I)}</b>.`) +
+        st('What you would measure', `V<sub>bias</sub> rises to ${fV(r.Vbias, 2)}, about 0 V across R2, and both output transistors far too hot.`);
+      if (s.fault === 'r2') return st('R2 open', `Nothing between Q1's base and emitter, so nothing sets the ratio: Q1 turns on until only ${V_('V<sub>BE</sub>')} is left across it.`) +
+        st('The bias', `${V_('V<sub>bias</sub>')} ≈ ${V_('V<sub>BE</sub>')} = <b>0.6 V</b>${sim(fV(r.Vbias))}. The output stage needs 2 × 0.6 = 1.2 V before it conducts.`) +
+        st('Result', `Q2 and Q3 are off at rest (${fI(r.Iq)}): class B, crossover distortion.`);
+      const IR2 = 0.6 / s.R2, VR1 = IR2 * s.R1, Vb = 0.6 * (1 + s.R1 / s.R2);
+      return st('Q1 holds 0.6 V across R2', `Q1 conducts just enough to keep its base–emitter at ${V_('V<sub>BE</sub>')} = 0.6 V, and R2 is connected straight across that junction:<br>${I_('I<sub>R2</sub>')} = ${frac(V_('V<sub>BE</sub>'), R_('R2'))} = ${frac('0.6 V', fRk(s.R2))} = <b>${fI(IR2)}</b>${sim(fI(r.IR2))}`) +
+        st('The same current flows through R1', `Q1's base current is tiny, so R1 carries the same current:<br>${V_('V<sub>R1</sub>')} = ${I_('I<sub>R2</sub>')} × ${R_('R1')} = ${fI(IR2)} × ${fRk(s.R1)} = <b>${n3(VR1)} V</b>`) +
+        st('Add them up', `${V_('V<sub>bias</sub>')} = ${V_('V<sub>BE</sub>')} + ${V_('V<sub>R1</sub>')} = ${V_('V<sub>BE</sub>')} × (1 + ${frac(R_('R1'), R_('R2'))}) = 0.6 × (1 + ${frac(fRk(s.R1), fRk(s.R2))}) = <b>${n3(Vb)} V</b>${sim(fV(r.Vbias))}<br>R1 ÷ R2 sets the "multiplication": ${n2(1 + s.R1 / s.R2)} × V<sub>BE</sub>.`) +
+        st('Q1 takes the rest', `${I_('I<sub>C</sub>')} = ${I_('I<sub>bias</sub>')} − ${I_('I<sub>R2</sub>')} = ${fI(s.I)} − ${fI(IR2)} = <b>${fI(Math.max(0, s.I - IR2))}</b>${sim(fI(r.Ic))}<br>The simulator's figure is lower because Q2's base current (${fI(r.Ibo)}) also comes out of the bias current.<br>Change the bias current: ${I_('I<sub>C</sub>')} soaks up the difference while ${V_('V<sub>bias</sub>')} changes only a little, like a zener whose voltage you can set. (R1 and R2 on their own, without Q1, would change in proportion.)`) +
+        st('What the output stage needs', `Q2 and Q3 need 2 × 0.6 = <b>1.2 V</b> between their bases to start conducting. ${Vb > 1.2 ? `${V_('V<sub>bias</sub>')} is a little more, so a small quiescent current flows: I<sub>Q</sub> = ${fI(r.Iq)} (simulator).` : `${V_('V<sub>bias</sub>')} is less than this, so the output transistors are (almost) off: I<sub>Q</sub> = ${fI(r.Iq)} (simulator) — crossover distortion.`}`);
+    }
+
+    function frac(n, d) { return `<span class="working-frac"><span class="num">${n}</span><span class="den">${d}</span></span>`; }
+
+    render();
+
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { $('backLink').style.display = ''; }
+  </script>
+</body>
+
+</html>
