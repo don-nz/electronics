@@ -1,0 +1,600 @@
+<!--
+  UEEEC0075 — Power supply fault finder (built 2026-12-04).
+  The lesson 4 quiz's 12 V supply (F1, S1, T1 230:15 V, bridge D1–D4, C1 2200 µF, IC1 7812, C2, R1 + LED1) with a
+  switchable 24 Ω load (0.5 A), carrying ONE hidden fault. The student works it like the bench: mains plug, S1 and
+  load switches, fit-a-new-fuse, a visual inspection, a multimeter (DC V / AC V / Ω / diode test, red and black probes
+  placed on test points) and a CRO showing the voltage between the probes. Then they choose a diagnosis.
+
+  MODEL (secondary side, 0 V = the bridge −): the transformer gives 16.5 V RMS off load, falling 3 V per amp of DC
+  drawn (15 V at 0.5 A). C1 is stepped through time (50 µs steps): it charges to the rectified peak (secondary peak −
+  1.2 V for the two bridge diodes) when the rectifier is above it, otherwise discharges by the load + IC1 current.
+  IC1 gives 12 V while its input is ≥ 14 V (2 V dropout), follows input − 2 V below that, and current-limits at 1.5 A.
+  Close to the quizzes (which use the ideal I ÷ fC): TP2 ≈ 19 V average (20 V peaks) with about 2 V p-p 100 Hz ripple at 0.5 A; an open
+  bridge diode gives about 4.2 V p-p at 50 Hz; a dried C1 (560 µF) about 6.5 V p-p at 100 Hz, with dips at TP3.
+  Mains side (referenced to N) and secondary side (referenced to 0 V) are isolated: a reading across the two reads ~0.
+  Ω mode: nodal analysis of the resistive parts (diodes and capacitors open unless shorted). Diode test: the lowest
+  "voltage" path at 1 mA (diodes 0.55 V forward, LED 1.8 V, resistors R × 1 mA), OL above 2.5 V — so in-circuit
+  readings through the load can mislead, as they do on the bench. Both need the plug pulled (C1 then discharges
+  through R1/LED1 and IC1). A diode or C1 short blows F1 at switch-on; fitting a new fuse with the short still there
+  blows it again.
+  ?fault=<id> picks a fault (for testing).
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../../assets/theme-init.js"></script>
+  <script src="../../../assets/shapes.js"></script>
+  <script src="../../../assets/inplace-zoom.js"></script>
+  <title>Power Supply Fault Finder</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../../assets/quiz-common.css">
+  <script src="../../../assets/breadcrumb.js" defer></script>
+  <style>
+    .wrap { width: 100%; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: .9rem; }
+    .back-link-row { width: 100%; max-width: 1100px; margin: 0 auto .5rem; text-align: right; }
+    .panel { border: 1px solid var(--colour-border); border-radius: 10px; background: var(--colour-panel); padding: .8rem 1rem; }
+    .panel-title { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; color: var(--colour-label); margin-bottom: .5rem; }
+    .intro { font-size: .85rem; line-height: 1.6; color: var(--colour-text); }
+    .intro ol { margin: .4rem 0 0; padding-left: 1.3rem; }
+    .intro li { margin-bottom: .2rem; }
+    .ctl-row { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; align-items: center; font-size: .8rem; color: var(--colour-label); }
+    .ctl-row .grp { display: flex; align-items: center; gap: .4rem; }
+    .ctl-row button { font-size: .75rem; }
+    .msg { margin-top: .5rem; font-size: .85rem; min-height: 1.3em; color: var(--colour-text); }
+    .msg.warn { color: var(--colour-ui-wrong); font-weight: 700; }
+    .obs { margin-top: .5rem; font-size: .85rem; line-height: 1.6; }
+    .obs:empty { display: none; }
+    #ckt { width: 100%; display: block; font-family: 'Share Tech Mono', monospace; }
+    .hot { fill: transparent; stroke: var(--colour-ui-primary); stroke-width: 1.5; stroke-dasharray: 3 3; cursor: pointer; }
+    .hot:hover { fill: rgba(var(--colour-ui-primary-rgb), .15); stroke-dasharray: none; }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 15px; font-weight: 700; }
+    .ckt-l-label { fill: var(--colour-inductor-labels); font-size: 15px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 15px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 14px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 13px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 15px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .tp-label { fill: var(--colour-ui-primary); font-size: 14px; font-weight: 700; }
+    .exp-row { fill: var(--colour-ui-correct); font-size: 14px; font-weight: 700; }
+    .inst { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: .9rem; }
+    .meter-disp { font-family: 'Share Tech Mono', monospace; font-size: 2.4rem; font-weight: 700; text-align: right; padding: .3rem .8rem; border-radius: 8px; background: #1a2a1a; color: #9be89b; letter-spacing: .04em; margin: .5rem 0; min-height: 3.2rem; }
+    .meter-disp.warn { color: #ff8a80; font-size: 1.1rem; display: flex; align-items: center; justify-content: flex-end; }
+    .probe-info { font-size: .8rem; line-height: 1.7; color: var(--colour-text); }
+    .probe-info .red { color: #e53935; font-weight: 700; } .probe-info .blk { color: var(--colour-text); font-weight: 700; }
+    .cro-svg { width: 100%; display: block; border-radius: 8px; }
+    .cro-read { font-family: 'Share Tech Mono', monospace; font-size: .8rem; color: var(--colour-label); margin-top: .35rem; }
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-label); flex: 1 1 280px; }
+    .diag-row select { font: inherit; font-size: .85rem; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .diag-result .why { color: var(--colour-text); display: block; margin-top: .3rem; }
+    .diag-stats { margin-top: .5rem; font-size: .78rem; color: var(--colour-label); }
+    .diag-btns { margin-top: .7rem; display: flex; gap: .6rem; flex-wrap: wrap; }
+    .sw-lbl { font-size: .75rem; }
+  </style>
+</head>
+
+<body>
+  <script>Shapes.use('circuit-components', 'diodes-led');</script>
+
+  <div class="crumb" id="crumb" data-current="Power Supply Fault Finder"></div>
+  <header>
+    <h1>Power Supply Fault Finder</h1>
+    <p>One Hidden Fault · Multimeter &amp; CRO · Split-Half Testing · Diagnose &amp; Check</p>
+  </header>
+  <div class="back-link-row"><a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a></div>
+
+  <div class="wrap">
+    <div class="panel intro">
+      This 12 V supply has <b>one fault</b>. Find it the way you would on the bench:
+      <ol>
+        <li>Note the symptoms: is LED1 lit? Use <b>Visual inspection</b> to look at the fuse, C1 and how hot IC1 is.</li>
+        <li>Choose a meter range, then tap a test point to place the <b>red</b> probe; switch to <b>black</b> to move the black probe (it starts on 0 V). The <b>CRO</b> shows the voltage between the same two points.</li>
+        <li>Compare with the <b>normal readings</b> along the bottom of the drawing. Start at <b>TP2</b>, the split-half point.</li>
+        <li>For <b>Ω</b> and <b>diode</b> tests, pull the plug first. In circuit, everything connected in parallel shows up in the reading too (the load, for one), so think about what else you are measuring.</li>
+        <li>Choose your diagnosis and press <b>Check</b>. <b>New Fault</b> gives another.</li>
+      </ol>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Bench controls</div>
+      <div class="ctl-row">
+        <div class="grp">Mains plug <div class="mode-seg" id="seg-plug"><button data-v="in" onclick="setPlug(true)">Plugged in</button><button data-v="out" onclick="setPlug(false)">Unplugged</button></div></div>
+        <div class="grp">S1 <div class="mode-seg" id="seg-s1"><button data-v="on" onclick="setS1(true)">On</button><button data-v="off" onclick="setS1(false)">Off</button></div></div>
+        <div class="grp">Load <div class="mode-seg" id="seg-load"><button data-v="on" onclick="setLoad(true)">Connected</button><button data-v="off" onclick="setLoad(false)">Disconnected</button></div></div>
+        <div class="mode-seg"><button type="button" onclick="newFuse()">Fit a new fuse</button></div>
+        <div class="mode-seg"><button type="button" onclick="inspect()">Visual inspection</button></div>
+        <label class="grp"><input type="checkbox" id="showExp" checked onchange="render()"> Show normal readings</label>
+      </div>
+      <div class="msg" id="msg"></div>
+      <div class="obs" id="obs"></div>
+    </div>
+
+    <div class="panel">
+      <svg id="ckt" viewBox="0 0 900 290" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <g id="xfmr-sym">
+            <path d="M -30,-40 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20" fill="none" style="stroke: var(--colour-inductor)" stroke-width="2.5" />
+            <path d="M 30,-40 a 10,10 0 0 0 0,20 a 10,10 0 0 0 0,20 a 10,10 0 0 0 0,20 a 10,10 0 0 0 0,20" fill="none" style="stroke: var(--colour-inductor)" stroke-width="2.5" />
+            <line x1="-6" y1="-50" x2="-6" y2="50" style="stroke: var(--colour-label)" stroke-width="2.5" />
+            <line x1="6" y1="-50" x2="6" y2="50" style="stroke: var(--colour-label)" stroke-width="2.5" />
+          </g>
+        </defs>
+        <g id="gReveal"></g>
+        <!-- ════════════════════ WIRES — full length first; components layered on top ════════════════════ -->
+        <g fill="none" style="stroke: var(--colour-series)" stroke-width="2">
+          <!-- ── ACTIVE through F1 and S1 / NEUTRAL ── -->
+          <line x1="30" y1="80" x2="190" y2="80" />
+          <line x1="30" y1="160" x2="190" y2="160" />
+          <!-- ── SECONDARY TOP to the bridge / SECONDARY BOTTOM under it ── -->
+          <polyline points="250,80 300,80 300,120 330,120" />
+          <polyline points="250,160 270,160 270,230 460,230 460,120 430,120" />
+          <!-- ── THE BRIDGE ── -->
+          <polygon points="380,70 430,120 380,170 330,120" />
+          <!-- ── + RAIL / 0 V RAIL (hops the right-node riser) ── -->
+          <polyline points="380,70 380,40 540,40" />
+          <line x1="620" y1="40" x2="860" y2="40" />
+          <path d="M 380,170 L 380,200 L 452,200 A 8 8 0 0 1 468,200 L 860,200" />
+          <!-- ── C1, IC1 GND, C2, R1 + LED1, load columns ── -->
+          <line x1="500" y1="40" x2="500" y2="200" />
+          <line x1="580" y1="64" x2="580" y2="200" />
+          <line x1="650" y1="40" x2="650" y2="200" />
+          <line x1="710" y1="40" x2="710" y2="200" />
+          <line x1="860" y1="40" x2="860" y2="200" />
+        </g>
+        <g style="fill: var(--colour-series)">
+          <circle cx="330" cy="120" r="4" /><circle cx="430" cy="120" r="4" /><circle cx="380" cy="70" r="4" /><circle cx="380" cy="170" r="4" />
+          <circle cx="500" cy="40" r="4" /><circle cx="500" cy="200" r="4" /><circle cx="580" cy="200" r="4" />
+          <circle cx="650" cy="40" r="4" /><circle cx="650" cy="200" r="4" /><circle cx="710" cy="40" r="4" /><circle cx="710" cy="200" r="4" />
+          <circle cx="760" cy="40" r="4" /><circle cx="760" cy="200" r="4" />
+        </g>
+        <circle cx="30" cy="80" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="30" cy="160" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="64" text-anchor="middle">A</text>
+        <text class="ckt-rail-label" x="30" y="186" text-anchor="middle">N</text>
+        <text class="ckt-pin" x="30" y="204" text-anchor="middle">230 V</text>
+        <text class="ckt-rail-label" x="760" y="26" text-anchor="middle">OUT</text>
+        <!-- F1 (the element is redrawn by render(): intact / broken / blackened) -->
+        <g transform="translate(80,80)">
+          <rect id="f1Body" x="-22" y="-8" width="44" height="16" rx="3" style="fill: var(--colour-panel); stroke: var(--colour-resistor)" stroke-width="2" />
+          <line id="f1Wire" x1="-22" y1="0" x2="22" y2="0" style="stroke: var(--colour-resistor)" stroke-width="1.5" />
+          <text class="ckt-r-label" x="0" y="-16" text-anchor="middle">F1</text>
+        </g>
+        <!-- S1 -->
+        <g transform="translate(145,80)">
+          <rect x="-19" y="-16" width="38" height="18" style="fill: var(--colour-panel)" />
+          <circle cx="-18" cy="0" r="2.5" style="fill: var(--colour-switch)" /><circle cx="18" cy="0" r="2.5" style="fill: var(--colour-switch)" />
+          <line id="s1Blade" x1="-18" y1="0" x2="18" y2="0" style="stroke: var(--colour-switch)" stroke-width="2" stroke-linecap="round" />
+          <text class="ckt-pin" x="0" y="-20" text-anchor="middle">S1</text>
+        </g>
+        <use href="#xfmr-sym" transform="translate(220,120)" />
+        <text class="ckt-l-label" x="220" y="58" text-anchor="middle">T1</text>
+        <text class="ckt-pin" x="220" y="196" text-anchor="middle">230 V : 15 V</text>
+        <use href="#diode-right" transform="translate(355,95) rotate(-45)" />
+        <use href="#diode-right" transform="translate(405,95) rotate(-135)" />
+        <use href="#diode-right" transform="translate(355,145) rotate(-135)" />
+        <use href="#diode-right" transform="translate(405,145) rotate(-45)" />
+        <text class="ckt-diode-label" x="340" y="84" text-anchor="end">D1</text>
+        <text class="ckt-diode-label" x="420" y="84" text-anchor="start">D2</text>
+        <text class="ckt-diode-label" x="340" y="166" text-anchor="end">D3</text>
+        <text class="ckt-diode-label" x="420" y="166" text-anchor="start">D4</text>
+        <g transform="translate(500,120)"><use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="-16" y="-8" text-anchor="middle">+</text>
+          <text class="ckt-cap-label" x="-20" y="5" text-anchor="end">C1</text>
+          <text class="ckt-value" x="16" y="24" text-anchor="start">2200µ</text></g>
+        <rect x="540" y="18" width="80" height="46" rx="5" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="ckt-block" x="580" y="38" text-anchor="middle">IC1</text>
+        <text class="ckt-pin" x="580" y="54" text-anchor="middle">7812</text>
+        <g transform="translate(650,120)"><use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="-18" y="5" text-anchor="end">C2</text></g>
+        <g transform="translate(710,52)"><use href="#resistor-vertical" transform="scale(1,0.75)" />
+          <text class="ckt-r-label" x="20" y="34" text-anchor="start">R1</text></g>
+        <circle id="ledGlow" cx="710" cy="160" r="20" style="fill: #ef4444" opacity="0" />
+        <g transform="translate(710,160)"><use href="#led-down" />
+          <text class="ckt-diode-label" x="20" y="5" text-anchor="start">LED1</text></g>
+        <!-- load switch + 24 Ω load -->
+        <g transform="translate(805,40)">
+          <rect x="-19" y="-16" width="38" height="18" style="fill: var(--colour-panel)" />
+          <circle cx="-18" cy="0" r="2.5" style="fill: var(--colour-switch)" /><circle cx="18" cy="0" r="2.5" style="fill: var(--colour-switch)" />
+          <line id="swlBlade" x1="-18" y1="0" x2="18" y2="0" style="stroke: var(--colour-switch)" stroke-width="2" stroke-linecap="round" />
+        </g>
+        <g transform="translate(860,80)"><use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-20" y="40" text-anchor="end">LOAD</text>
+          <text class="ckt-value" x="-20" y="57" text-anchor="end">24 Ω</text></g>
+        <!-- test-point labels -->
+        <text class="tp-label" x="286" y="64" text-anchor="middle">TP1</text>
+        <text class="tp-label" x="470" y="24" text-anchor="middle">TP2</text>
+        <text class="tp-label" x="680" y="24" text-anchor="middle">TP3</text>
+        <text class="exp-row" id="expRow" x="450" y="268" text-anchor="middle">Normal (load connected): TP1 15 V AC · TP2 ≈ 19 V DC, about 2 V p-p ripple at 100 Hz · TP3 12 V DC</text>
+        <g id="gProbes"></g>
+        <g id="gHot"></g>
+      </svg>
+    </div>
+
+    <div class="inst">
+      <div class="panel">
+        <div class="panel-title">Multimeter</div>
+        <div class="ctl-row">
+          <div class="mode-seg" id="seg-mode">
+            <button data-v="dcv" onclick="setMode('dcv')">DC V</button><button data-v="acv" onclick="setMode('acv')">AC V</button>
+            <button data-v="ohm" onclick="setMode('ohm')">Ω</button><button data-v="diode" onclick="setMode('diode')">Diode</button>
+          </div>
+          <div class="grp">Placing <div class="mode-seg" id="seg-probe"><button data-v="red" onclick="setActive('red')" style="color:#e53935">Red</button><button data-v="black" onclick="setActive('black')">Black</button></div></div>
+        </div>
+        <div class="meter-disp" id="meter"></div>
+        <div class="probe-info" id="probeInfo"></div>
+        <div class="cro-read" id="measCount"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">CRO (red probe to black probe)</div>
+        <div class="ctl-row"><div class="grp">Coupling <div class="mode-seg" id="seg-cpl"><button data-v="dc" onclick="setCpl('dc')">DC</button><button data-v="ac" onclick="setCpl('ac')">AC</button></div></div></div>
+        <svg class="cro-svg" id="cro" viewBox="0 0 400 250" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace"></svg>
+        <div class="cro-read" id="croRead"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Your diagnosis</div>
+      <div class="diag-row">
+        <label>The fault is
+          <select id="dSel" onchange="document.getElementById('dCheck').disabled = !this.value || done"></select>
+        </label>
+        <button class="btn btn-check" id="dCheck" disabled onclick="checkDiag()">Check</button>
+      </div>
+      <div class="diag-result" id="dResult" aria-live="polite"></div>
+      <div class="diag-stats" id="dStats"></div>
+      <div class="diag-btns">
+        <button class="btn btn-next" onclick="newFault()">New Fault</button>
+        <button class="btn btn-shuffle" onclick="showFault()">Show the Fault</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ══════════════════════════════════════════════════════════════════════
+    // FAULTS
+    // ══════════════════════════════════════════════════════════════════════
+    const FAULTS = [
+      { id: 'f1', group: 'Mains side', label: 'F1 open (failed with age)', mark: [80, 80],
+        why: 'F1 had failed on its own (an aged fuse: the element is broken but the glass is clean). Mains reached F1 but not S1 or T1: 230 V across F1, nothing on the secondary. A new fuse cures it, and with no short present it holds.' },
+      { id: 's1', group: 'Mains side', label: 'S1 contacts not making', mark: [145, 80],
+        why: 'S1\'s contacts weren\'t closing. With S1 "on", 230 V still appeared across its terminals (a closed switch reads ~0 V across it), so T1 got nothing.' },
+      { id: 'tp', group: 'Mains side', label: 'T1 primary winding open', mark: [190, 120],
+        why: 'T1\'s primary was open (often its built-in thermal fuse). 230 V reached the primary terminals but nothing came out of the secondary. Unplugged, the primary read OL instead of about 42 Ω.' },
+      { id: 'ts', group: 'Mains side', label: 'T1 secondary winding open', mark: [250, 120],
+        why: 'T1\'s secondary was open. The primary was energised (and read 42 Ω) but TP1 read 0 V AC; unplugged, the secondary read OL instead of about 0.6 Ω.' },
+      { id: 'd1o', group: 'Rectifier', label: 'D1 open', mark: [355, 95] }, { id: 'd2o', group: 'Rectifier', label: 'D2 open', mark: [405, 95] },
+      { id: 'd3o', group: 'Rectifier', label: 'D3 open', mark: [355, 145] }, { id: 'd4o', group: 'Rectifier', label: 'D4 open', mark: [405, 145] },
+      { id: 'd1s', group: 'Rectifier', label: 'D1 short circuit', mark: [355, 95] }, { id: 'd2s', group: 'Rectifier', label: 'D2 short circuit', mark: [405, 95] },
+      { id: 'd3s', group: 'Rectifier', label: 'D3 short circuit', mark: [355, 145] }, { id: 'd4s', group: 'Rectifier', label: 'D4 short circuit', mark: [405, 145] },
+      { id: 'c1d', group: 'Filter & regulator', label: 'C1 dried out (low capacitance)', mark: [500, 120],
+        why: 'C1 had dried out to about 560 µF. The bridge still gave 100 Hz pulses, but C1 couldn\'t hold up between them: about 6.5 V p-p ripple at TP2 under load, its troughs below IC1\'s 14 V dropout, so TP3 dipped 100 times a second. Off load it looked almost normal.' },
+      { id: 'c1s', group: 'Filter & regulator', label: 'C1 short circuit', mark: [500, 120],
+        why: 'C1 was short circuit. At switch-on it shorted the rectifier output, putting a short across the secondary through two diodes, and F1 blew (blackened). Unplugged, C1 read near 0 Ω both ways; it reads OL (after charging) when good.' },
+      { id: 'ico', group: 'Filter & regulator', label: 'IC1 open (no output)', mark: [580, 40],
+        why: 'IC1 had failed open. TP2 was healthy (a little high, since nothing was being drawn), but TP3 was 0 V and IC1 stayed cold.' },
+      { id: 'ics', group: 'Filter & regulator', label: 'IC1 shorted input to output', mark: [580, 40],
+        why: 'IC1 had failed with its input shorted to its output: TP3 followed TP2 (about 19 V with ripple) instead of a clean 12 V. The load would be damaged. Note how LED1 still lit, brighter.' },
+      { id: 'r1o', group: 'Output', label: 'R1 open', mark: [710, 75],
+        why: 'R1 was open, so LED1 got no current. TP3 was a correct 12 V and the load worked: the fault was only in the indicator. The R1/LED1 junction read about 0 V.' },
+      { id: 'led', group: 'Output', label: 'LED1 failed (open)', mark: [710, 160],
+        why: 'LED1 had failed open. TP3 was a correct 12 V, but the R1/LED1 junction read the full 12 V (no current through R1, so no drop across it).' },
+      { id: 'ls', group: 'Output', label: 'The load is short circuit', mark: [860, 120],
+        why: 'The fault was in the load: it was short circuit. With it connected, IC1 current-limited at about 1.5 A, TP3 fell to almost 0 V and IC1 ran very hot. Disconnected, the supply gave a perfect 12 V.' },
+    ];
+    FAULTS.forEach(f => {
+      const m = f.id.match(/^d(\d)([os])$/);
+      if (!m) return;
+      const n = m[1], pair = { 1: 4, 2: 3, 3: 2, 4: 1 }[n], half = (n === '1' || n === '4') ? 'the half-cycles when the top of the secondary is positive' : 'the half-cycles when the bottom of the secondary is positive';
+      f.why = m[2] === 'o'
+        ? `D${n} was open, so the D${n}–D${pair} path couldn't conduct and ${half} were lost: the bridge worked as a half-wave rectifier. TP2 showed about 4 V p-p ripple at <b>50 Hz</b> under load (normally about 2 V at 100 Hz). TP3 still held 12 V at this load, but with less headroom: a heavier load would make it dip. Unplugged, with the load disconnected, D${n} read OL both ways on the diode test.`
+        : `D${n} was short circuit. At switch-on, on the half-cycles when it should have blocked, it and the other conducting diode put a short straight across the secondary, and F1 blew (blackened). Unplugged, D${n} read about 0 V both ways on the diode test. Fitting a new fuse without replacing D${n} just blew it again.`;
+    });
+    const SHORT = id => /^d\ds$/.test(id) || id === 'c1s';
+
+    // ══════════════════════════════════════════════════════════════════════
+    // STATE
+    // ══════════════════════════════════════════════════════════════════════
+    let fault, plugged, s1on, loadOn, fuseBlown, fuseLook, mode = 'dcv', cpl = 'dc', active = 'red';
+    let probes = { red: 'P', black: 'G' }, meas = 0, wrong = 0, done = false, lastSim = null, icTemp = 'cold';
+    const NODES = {
+      AIN: { name: 'Active in (before F1)', at: [44, 80], side: 'm' }, AF: { name: 'between F1 and S1', at: [114, 80], side: 'm' },
+      AS: { name: 'T1 primary (top)', at: [178, 80], side: 'm' }, N: { name: 'Neutral (T1 primary bottom)', at: [110, 160], side: 'm' },
+      ST: { name: 'TP1 (secondary top)', at: [286, 80], side: 's' }, SB: { name: 'secondary bottom', at: [270, 214], side: 's' },
+      P: { name: 'TP2 (C1 +, IC1 IN)', at: [470, 40], side: 's' }, G: { name: '0 V', at: [540, 200], side: 's' },
+      O: { name: 'TP3 (IC1 OUT)', at: [680, 40], side: 's' }, L: { name: 'R1 / LED1 junction', at: [710, 122], side: 's' },
+    };
+
+    // ══════════════════════════════════════════════════════════════════════
+    // POWERED MODEL — two cycles (40 ms) of every node's voltage
+    // ══════════════════════════════════════════════════════════════════════
+    const DT = 5e-5, W = 2 * Math.PI * 50, NS = 800;
+    function powered() {
+      const f = fault.id;
+      const s1Closed = s1on && f !== 's1';
+      const live = plugged && !fuseBlown, energised = live && s1Closed && f !== 'tp';
+      const secOK = energised && f !== 'ts';
+      return { live, s1Closed, energised, secOK };
+    }
+    function simulate() {
+      const f = fault.id, pw = powered();
+      const C = f === 'c1d' ? 560e-6 : 2200e-6;
+      const posOK = !['d1o', 'd4o'].includes(f), negOK = !['d2o', 'd3o'].includes(f);
+      const RL = f === 'ls' ? 0.05 : 24;
+      const outLoad = vo => (loadOn ? vo / RL : 0) + (f !== 'r1o' && f !== 'led' && vo > 2 ? (vo - 2) / 1000 : 0);
+      let Vs = 16.5, vC = 0, out = null;
+      for (let pass = 0; pass < 3; pass++) {
+        const Vpk = pw.secOK ? Vs * Math.SQRT2 : 0;
+        vC = pass === 0 ? Math.max(0, Vpk - 1.2) : vC;
+        const rec = { P: [], O: [], vs: [], I: [], Iout: [] };
+        for (let k = 0; k < 3 * NS; k++) {
+          const t = k * DT, s = Math.sin(W * t);
+          const rect = (s > 0 && posOK) ? Vpk * s - 1.2 : (s < 0 && negOK) ? -Vpk * s - 1.2 : 0;
+          // regulator output for this C1 voltage
+          let vo, Iin;
+          if (f === 'ico') { vo = 0; Iin = 0.005; }
+          else if (f === 'ics') { vo = vC; Iin = outLoad(vo); }
+          else {
+            vo = Math.max(0, Math.min(12, vC - 2));
+            if (outLoad(vo) > 1.5) {               // current limit: find vo where the load takes 1.5 A
+              let lo = 0, hi = vo;
+              for (let j = 0; j < 40; j++) { const m = (lo + hi) / 2; if (outLoad(m) > 1.5) hi = m; else lo = m; }
+              vo = lo;
+            }
+            Iin = outLoad(vo) + (vC > 1 ? 0.005 : 0);
+          }
+          vC = Math.max(rect, vC - Iin * DT / C, 0);
+          if (k >= 2 * NS) { rec.P.push(vC); rec.O.push(vo); rec.vs.push(Vpk * s); rec.I.push(Iin); rec.Iout.push(outLoad(vo)); }
+        }
+        const Idc = rec.I.reduce((a, b) => a + b, 0) / rec.I.length;
+        Vs = 16.5 - 3 * Idc;
+        out = rec;
+      }
+      const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+      // node waveforms
+      const mains = [], z = new Array(NS).fill(0);
+      for (let k = 0; k < NS; k++) mains.push(plugged ? 325.3 * Math.sin(W * (k + 2 * NS) * DT) : 0);
+      const AF = pw.live ? mains : z, AS = (pw.live && pw.s1Closed) ? mains : z;
+      const ST = [], SB = [], L = [];
+      for (let k = 0; k < NS; k++) {
+        const v = out.vs[k];
+        if (v >= 0) { SB.push(v ? -0.6 : 0); ST.push(v ? v - 0.6 : 0); } else { ST.push(-0.6); SB.push(-v - 0.6); }
+        const vo = out.O[k];
+        L.push(f === 'r1o' ? 0 : f === 'led' ? vo : Math.min(vo, 2.0));
+      }
+      const Pdis = f === 'ico' || f === 'ics' ? 0 : (mean(out.P) - mean(out.O)) * mean(out.Iout);
+      icTemp = !pw.energised ? icTemp : Pdis > 12 ? 'very hot: too hot to touch' : Pdis > 1 ? 'warm (normal on its heatsink)' : 'cold';
+      return { AIN: mains, AF, AS, N: z, ST, SB, P: out.P, G: z, O: out.O, L, ledOn: f !== 'r1o' && f !== 'led' && mean(out.O) > 2.5, ledBright: f === 'ics' };
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // UNPOWERED TESTS — Ω (nodal analysis) and diode test (lowest-voltage path)
+    // ══════════════════════════════════════════════════════════════════════
+    function parts() {
+      const f = fault.id, E = [];
+      const R = (a, b, r) => E.push({ a, b, r });
+      if (!fuseBlown) R('AIN', 'AF', 0.01);
+      if (s1on && f !== 's1') R('AF', 'AS', 0.01);
+      if (f !== 'tp') R('AS', 'N', 42);
+      if (f !== 'ts') R('ST', 'SB', 0.6);
+      const dShort = { d1s: ['ST', 'P'], d2s: ['SB', 'P'], d3s: ['G', 'ST'], d4s: ['G', 'SB'] }[f];
+      if (dShort) R(dShort[0], dShort[1], 0.3);
+      if (f === 'c1s') R('P', 'G', 0.2);
+      R('P', 'G', 150000);                                      // IC1 input to ground (internal, high)
+      if (f === 'ics') R('P', 'O', 0.1);
+      R('O', 'G', 8000);                                        // IC1 output to ground (internal)
+      if (f !== 'r1o') R('O', 'L', 1000);
+      if (loadOn) R('O', 'G', f === 'ls' ? 0.05 : 24);
+      return E;
+    }
+    function ohms(a, b) {
+      if (a === b) return 0;
+      const E = parts(), ids = Object.keys(NODES).filter(n => n !== b), idx = {};
+      ids.forEach((n, i) => idx[n] = i);
+      const n = ids.length, M = Array.from({ length: n }, () => new Array(n + 1).fill(0));
+      E.forEach(({ a: p, b: q, r }) => {
+        const g = 1 / r, i = idx[p], j = idx[q];
+        if (i !== undefined) M[i][i] += g;
+        if (j !== undefined) M[j][j] += g;
+        if (i !== undefined && j !== undefined) { M[i][j] -= g; M[j][i] -= g; }
+      });
+      ids.forEach((_, i) => M[i][i] += 1e-9);                   // tiny leak so isolated nodes don't make it singular
+      M[idx[a]][n] = 1;                                         // inject 1 A at the red probe
+      for (let c = 0; c < n; c++) {
+        let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+        [M[c], M[p]] = [M[p], M[c]];
+        for (let r = 0; r < n; r++) if (r !== c) { const k = M[r][c] / M[c][c]; for (let q = c; q <= n; q++) M[r][q] -= k * M[c][q]; }
+      }
+      const v = M[idx[a]][n] / M[idx[a]][idx[a]];
+      return v > 2e7 ? Infinity : v;
+    }
+    function diodeTest(a, b) {
+      const f = fault.id, adj = {};
+      const add = (p, q, c) => (adj[p] = adj[p] || []).push([q, c]);
+      parts().forEach(({ a: p, b: q, r }) => { add(p, q, r * 0.001); add(q, p, r * 0.001); });
+      const D = { 1: ['ST', 'P'], 2: ['SB', 'P'], 3: ['G', 'ST'], 4: ['G', 'SB'] };
+      Object.entries(D).forEach(([k, [an, ca]]) => { if (f !== `d${k}o` && f !== `d${k}s`) add(an, ca, 0.55); });
+      if (f !== 'led') add('L', 'G', 1.8);
+      const dist = { [a]: 0 }, seen = new Set();
+      while (true) {
+        let u = null; Object.keys(dist).forEach(k => { if (!seen.has(k) && (u === null || dist[k] < dist[u])) u = k; });
+        if (u === null) break; seen.add(u);
+        (adj[u] || []).forEach(([w, c]) => { if (dist[u] + c < (dist[w] ?? Infinity)) dist[w] = dist[u] + c; });
+      }
+      const d = dist[b];
+      return d === undefined || d > 2.5 ? Infinity : d;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // CONTROLS
+    // ══════════════════════════════════════════════════════════════════════
+    const $ = id => document.getElementById(id);
+    function say(t, warn) { $('msg').textContent = t; $('msg').className = 'msg' + (warn ? ' warn' : ''); }
+    function checkBlow() {
+      const pw = powered();
+      if (pw.energised && fault.id !== 'ts' && SHORT(fault.id) && !fuseBlown) {
+        fuseBlown = true; fuseLook = 'black';
+        say('Bang! F1 blew the moment the supply was switched on.', true);
+      }
+    }
+    function setPlug(v) { plugged = v; say(v ? '' : 'Unplugged. C1 has discharged through R1/LED1 and IC1.'); checkBlow(); render(); }
+    function setS1(v) { s1on = v; say(''); checkBlow(); render(); }
+    function setLoad(v) { loadOn = v; say(''); render(); }
+    function newFuse() {
+      if (plugged) { say('Unplug the supply before changing the fuse.', true); return; }
+      fuseBlown = false; fuseLook = 'ok'; say('A new fuse of the correct rating and type is fitted.'); render();
+    }
+    function inspect() {
+      const f = fault.id;
+      const fuse = fuseLook === 'black' ? 'blown: the glass is <b>blackened</b>, a sign of a heavy short' : fuseLook === 'broken' ? 'blown: the element is broken but the glass is clean' : 'intact';
+      const c1 = f === 'c1d' ? 'the top is <b>slightly domed</b>' : 'looks normal';
+      $('obs').innerHTML = `<b>Visual inspection:</b> F1 ${fuse}. C1 ${c1}. IC1 is ${icTemp}. LED1 is ${lastSim && lastSim.ledOn && powered().energised ? 'lit' : 'off'}. No burn marks or obvious dry joints.`;
+    }
+    function setMode(m) { mode = m; render(); }
+    function setActive(p) { active = p; render(); }
+    function setCpl(c) { cpl = c; render(); }
+    function place(node) { probes[active] = node; meas++; if (active === 'red') {} render(); }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // RENDER
+    // ══════════════════════════════════════════════════════════════════════
+    const setSeg = (id, v) => document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === v));
+    function fmtV(v) { const a = Math.abs(v); return (v < 0 ? '−' : '') + (a >= 100 ? a.toFixed(0) : a >= 10 ? a.toFixed(1) : a.toFixed(2)) + ' V'; }
+    function render() {
+      setSeg('seg-plug', plugged ? 'in' : 'out'); setSeg('seg-s1', s1on ? 'on' : 'off'); setSeg('seg-load', loadOn ? 'on' : 'off');
+      setSeg('seg-mode', mode); setSeg('seg-probe', active); setSeg('seg-cpl', cpl);
+      lastSim = simulate();
+      // drawing
+      $('s1Blade').setAttribute('y2', s1on ? -12 * 0 : -12); $('s1Blade').setAttribute('x2', s1on ? 18 : 13);
+      $('swlBlade').setAttribute('y2', loadOn ? 0 : -12); $('swlBlade').setAttribute('x2', loadOn ? 18 : 13);
+      $('f1Wire').style.display = fuseBlown ? 'none' : '';
+      $('f1Body').style.fill = fuseLook === 'black' ? '#3f3f46' : 'var(--colour-panel)';
+      const lit = lastSim.ledOn && powered().energised;
+      $('ledGlow').setAttribute('opacity', lit ? (lastSim.ledBright ? .6 : .35) : 0);
+      $('expRow').style.display = $('showExp').checked ? '' : 'none';
+      // hotspots and probes
+      const gh = $('gHot'), gp = $('gProbes'); gh.innerHTML = ''; gp.innerHTML = '';
+      Object.entries(NODES).forEach(([k, n]) => {
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c.setAttribute('cx', n.at[0]); c.setAttribute('cy', n.at[1]); c.setAttribute('r', 11); c.setAttribute('class', 'hot');
+        c.addEventListener('click', () => place(k));
+        const t = document.createElementNS('http://www.w3.org/2000/svg', 'title'); t.textContent = n.name; c.appendChild(t);
+        gh.appendChild(c);
+      });
+      [['red', '#e53935', -1], ['black', 'var(--colour-text)', 1]].forEach(([p, col, side]) => {
+        const n = NODES[probes[p]]; if (!n) return;
+        const x = n.at[0] + side * 6, y = n.at[1];
+        gp.insertAdjacentHTML('beforeend', `<line x1="${x}" y1="${y}" x2="${x + side * 10}" y2="${y + 26}" style="stroke:${col}" stroke-width="4" stroke-linecap="round" /><circle cx="${x}" cy="${y}" r="4" style="fill:${col}" />`);
+      });
+      renderMeter(); renderCro(); renderStats();
+    }
+    function wave(node) { return lastSim[node]; }
+    function diffWave() {
+      const r = NODES[probes.red], b = NODES[probes.black];
+      if (r.side !== b.side) return null;                     // mains side and secondary side are isolated
+      const a = wave(probes.red), c = wave(probes.black);
+      return a.map((v, i) => v - c[i]);
+    }
+    function renderMeter() {
+      const m = $('meter'); m.className = 'meter-disp';
+      const r = probes.red, b = probes.black;
+      $('probeInfo').innerHTML = `<span class="red">Red:</span> ${NODES[r].name}<br><span class="blk">Black:</span> ${NODES[b].name}`;
+      if (mode === 'ohm' || mode === 'diode') {
+        if (plugged) { m.className = 'meter-disp warn'; m.textContent = 'Unplug the supply before resistance or diode tests'; return; }
+        if (mode === 'ohm') {
+          const v = ohms(r, b);
+          m.textContent = !isFinite(v) ? 'OL' : v < 1 ? v.toFixed(2) + ' Ω' : v < 1000 ? v.toFixed(1) + ' Ω' : (v / 1000).toFixed(2) + ' kΩ';
+        } else {
+          const v = diodeTest(r, b);
+          m.textContent = !isFinite(v) ? 'OL' : v.toFixed(3) + ' V';
+        }
+        return;
+      }
+      const d = diffWave();
+      if (!d) { m.textContent = '0.00 V'; $('probeInfo').insertAdjacentHTML('beforeend', '<br><i>(The mains side and the secondary are isolated by T1, so there is no reading across them.)</i>'); return; }
+      const mean = d.reduce((a, c) => a + c, 0) / d.length;
+      if (mode === 'dcv') m.textContent = fmtV(mean);
+      else m.textContent = fmtV(Math.sqrt(d.reduce((a, c) => a + (c - mean) * (c - mean), 0) / d.length)).replace('−', '');
+    }
+    function renderCro() {
+      const svg = $('cro'), d = diffWave();
+      const X0 = 20, Y0 = 15, WD = 360, HT = 200, DIVS = 8;
+      let h = `<rect x="0" y="0" width="400" height="250" rx="8" style="fill: #0f1a12" />`;
+      for (let i = 0; i <= 10; i++) h += `<line x1="${X0 + i * WD / 10}" y1="${Y0}" x2="${X0 + i * WD / 10}" y2="${Y0 + HT}" stroke="#2e4a36" stroke-width="${i === 5 ? 1.2 : .6}" />`;
+      for (let i = 0; i <= DIVS; i++) h += `<line x1="${X0}" y1="${Y0 + i * HT / DIVS}" x2="${X0 + WD}" y2="${Y0 + i * HT / DIVS}" stroke="#2e4a36" stroke-width="${i === 4 ? 1.2 : .6}" />`;
+      if (!d) { svg.innerHTML = h + `<text x="200" y="120" text-anchor="middle" fill="#9be89b" font-size="13">probes on isolated circuits</text>`; $('croRead').textContent = ''; return; }
+      const mean = d.reduce((a, c) => a + c, 0) / d.length;
+      const w = cpl === 'ac' ? d.map(v => v - mean) : d;
+      const mx = Math.max(...w.map(Math.abs), 1e-3);
+      const STEPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100];
+      const vdiv = STEPS.find(s => s * 3.8 >= mx) || 100;
+      const pts = w.map((v, i) => `${(X0 + i * WD / (w.length - 1)).toFixed(1)},${(Y0 + HT / 2 - v / vdiv * HT / DIVS).toFixed(1)}`);
+      h += `<polyline points="${pts.join(' ')}" fill="none" stroke="#e0b100" stroke-width="2" />`;
+      svg.innerHTML = h;
+      const pp = Math.max(...d) - Math.min(...d);
+      let cross = 0; for (let i = 1; i < d.length; i++) if (d[i - 1] < mean - pp * 0.1 && d[i] >= mean - pp * 0.1) cross++;
+      const freq = pp > 0.05 ? cross * 25 : 0;
+      $('croRead').textContent = `${cpl.toUpperCase()} coupled · ${vdiv >= 1 ? vdiv : vdiv * 1000 + ' m'}V/div · 4 ms/div · ${fmtV(pp).replace('−', '')} p-p` + (freq ? ` · ${freq} Hz` : '');
+    }
+    function renderStats() { $('measCount').textContent = `Probe placements: ${meas}`; $('dStats').textContent = `Wrong diagnoses this fault: ${wrong}`; }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // DIAGNOSIS
+    // ══════════════════════════════════════════════════════════════════════
+    function fillSelect() {
+      const groups = [...new Set(FAULTS.map(f => f.group))];
+      $('dSel').innerHTML = '<option value="">Choose…</option>' + groups.map(g => `<optgroup label="${g}">${FAULTS.filter(f => f.group === g).map(f => `<option value="${f.id}">${f.label}</option>`).join('')}</optgroup>`).join('');
+      $('dSel').disabled = done; $('dCheck').disabled = true;
+    }
+    function markFault() {
+      const [x, y] = fault.mark;
+      $('gReveal').innerHTML = `<circle cx="${x}" cy="${y}" r="30" style="fill: var(--colour-highlight); stroke: var(--colour-ui-primary)" stroke-width="2" stroke-dasharray="6 4" />`;
+    }
+    function checkDiag() {
+      const v = $('dSel').value, res = $('dResult');
+      if (v === fault.id) {
+        done = true; res.className = 'diag-result ok';
+        res.innerHTML = `<b>✓ Correct — fault found.</b><span class="why">${fault.why}</span>`;
+        markFault(); fillSelect();
+      } else {
+        wrong++; res.className = 'diag-result bad';
+        const g = FAULTS.find(f => f.id === v);
+        res.innerHTML = g && g.group === fault.group
+          ? '<b>✗ Right area, wrong part.</b> Keep measuring: which reading in this area disagrees with normal?'
+          : '<b>✗ Not that.</b> Go back to the split-half point (TP2) and compare with the normal readings.';
+      }
+      renderStats();
+    }
+    function showFault() {
+      if (done) return;
+      done = true; const res = $('dResult'); res.className = 'diag-result';
+      res.innerHTML = `<b>The fault: ${fault.label}.</b><span class="why">${fault.why}</span>`;
+      markFault(); fillSelect();
+    }
+    function newFault(id) {
+      const pool = FAULTS.filter(f => !fault || f.id !== fault.id);
+      fault = (id && FAULTS.find(f => f.id === id)) || pool[Math.floor(Math.random() * pool.length)];
+      plugged = true; s1on = true; loadOn = true;
+      fuseBlown = fault.id === 'f1' || SHORT(fault.id); fuseLook = fault.id === 'f1' ? 'broken' : fuseBlown ? 'black' : 'ok';
+      probes = { red: 'P', black: 'G' }; active = 'red'; meas = 0; wrong = 0; done = false; icTemp = 'cold';
+      $('gReveal').innerHTML = ''; $('dResult').textContent = ''; $('dResult').className = 'diag-result'; $('obs').innerHTML = '';
+      say(fuseBlown ? 'The supply is dead: no output and LED1 is off.' : '');
+      fillSelect(); render();
+    }
+
+    newFault(new URLSearchParams(location.search).get('fault'));
+    addEventListener('DOMContentLoaded', () => { if (window.InPlaceZoom) InPlaceZoom.attach($('ckt'), { wrap: true }); });
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { $('backLink').style.display = ''; }
+  </script>
+</body>
+</html>
