@@ -22,6 +22,7 @@
         'prior-learning': 'Prior Learning',
         UEEEC0066: 'UEEEC0066',
         UEEEC0069: 'UEEEC0069',
+        UEEEC0075: 'UEEEC0075',
         bjt: 'BJT'
     };
 
