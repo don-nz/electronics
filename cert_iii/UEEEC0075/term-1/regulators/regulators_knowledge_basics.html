@@ -1,0 +1,795 @@
+<!--
+  UEEEC0075 (Troubleshoot single phase input d.c. power supplies) — Voltage regulators & protection knowledge basics
+  (lesson 3 of the sample plan: zener shunt, series-pass, three-terminal fixed / adjustable regulators, line & load
+  regulation, efficiency, current limiting / foldback, crowbar, thermal shutdown, remote sensing, faults). Built 2026-12-04.
+  Conventions: VBE = 0.6 V; regulator dissipation P = (Vin − Vout) × I; LM317 Vout = 1.25 × (1 + R2 ÷ R1) (I_ADJ ignored);
+  load regulation % = (V_NL − V_FL) ÷ V_FL × 100.
+  Q3–Q7 are a calculation chain on the zener shunt regulator (15 V, Rs 100 Ω, 5.6 V zener, RL 280 Ω), revealed on the
+  drawing as each is answered. Fault questions give their measurements in a readings table (readings: [...]).
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../../assets/theme-init.js"></script>
+  <script src="../../../assets/shapes.js"></script>
+  <script src="../../../assets/quiz-engine.js"></script>
+  <title>Voltage Regulators Knowledge Quiz</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../../assets/quiz-common.css">
+  <script src="../../../assets/breadcrumb.js" defer></script>
+  <style>
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 15px; font-weight: 700; }
+    .ckt-bjt-label { fill: var(--colour-bjt-labels); font-size: 16px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 14px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 15px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-text); font-size: 13px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .rv-text { font-size: 16px; font-weight: 700; }
+    #circuitSvg { font-family: 'Share Tech Mono', monospace; }
+    .q-readings { margin: .2rem 0 .9rem; }
+    .q-readings table { min-width: 14rem; border-collapse: collapse; font-family: 'Share Tech Mono', monospace; font-size: .9rem; }
+    .q-readings caption { white-space: nowrap; text-align: left; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--colour-label); padding-bottom: .25rem; }
+    .q-readings td { padding: .25rem .9rem .25rem 0; border-bottom: 1px solid var(--colour-border); }
+    .q-readings td.val { font-weight: bold; color: var(--colour-voltage-label); padding-right: 0; }
+    .q-readings td.norm { color: var(--colour-label); font-size: .8rem; padding-left: .6rem; }
+  </style>
+</head>
+
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <!-- ── input terminals used by most drawings: + at (40,y1), 0 V at (40,y2) — drawn per figure ── -->
+
+      <!-- ════════════════════ FIG-BLOCKS — the power supply block diagram ════════════════════ -->
+      <g id="fig-blocks">
+        <g style="stroke: var(--colour-series)" stroke-width="2">
+          <line x1="20" y1="110" x2="620" y2="110" />
+        </g>
+        <g style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2">
+          <rect x="40" y="88" width="96" height="44" rx="6" /><rect x="160" y="88" width="96" height="44" rx="6" />
+          <rect x="280" y="88" width="96" height="44" rx="6" /><rect x="400" y="88" width="96" height="44" rx="6" />
+          <rect x="520" y="88" width="80" height="44" rx="6" style="stroke: var(--colour-resistor)" />
+        </g>
+        <text class="ckt-block" x="88" y="115" text-anchor="middle">transformer</text>
+        <text class="ckt-block" x="208" y="115" text-anchor="middle">rectifier</text>
+        <text class="ckt-block" x="328" y="115" text-anchor="middle">filter</text>
+        <text class="ckt-block" x="448" y="115" text-anchor="middle">regulator</text>
+        <text class="ckt-r-label" x="560" y="116" text-anchor="middle">load</text>
+        <text class="ckt-pin" x="20" y="160" text-anchor="start">230 V AC</text>
+        <!-- waveforms between the blocks -->
+        <g fill="none" style="stroke: var(--colour-signal)" stroke-width="2">
+          <path d="M 138,60 C 141,44 145,44 148,60 S 155,76 158,60" />
+          <path d="M 258,70 C 261,46 265,46 268,70 C 271,46 275,46 278,70" />
+          <path d="M 378,52 L 382,52 L 387,58 L 390,52 L 395,58 L 398,52" />
+          <path d="M 498,55 L 518,55" />
+        </g>
+        <text class="ckt-pin" x="148" y="38" text-anchor="middle">AC</text>
+        <text class="ckt-pin" x="268" y="38" text-anchor="middle">pulses</text>
+        <text class="ckt-pin" x="388" y="38" text-anchor="middle">ripple</text>
+        <text class="ckt-pin" x="508" y="38" text-anchor="middle">steady</text>
+      </g>
+
+      <!-- ════════════════════ FIG-ZENER — zener shunt regulator (calculation chain Q3–Q7) ════════════════════ -->
+      <g id="fig-zener">
+        <!-- ── + RAIL / 0 V RAIL ── -->
+        <line x1="40" y1="60" x2="420" y2="60" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="40" y1="200" x2="420" y2="200" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── ZD1 and RL across the rails ── -->
+        <line x1="280" y1="60" x2="280" y2="200" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="420" y1="60" x2="420" y2="200" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="280" cy="60" r="4" style="fill: var(--colour-series)" /><circle cx="280" cy="200" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="60" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="40" cy="200" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="40" y="44" text-anchor="middle">+15 V</text>
+        <text class="ckt-rail-label" x="40" y="226" text-anchor="middle">0 V</text>
+        <g transform="translate(160,60)"><use href="#resistor-horizontal" />
+          <text class="ckt-r-label" x="0" y="-22" text-anchor="middle">R<tspan baseline-shift="sub" font-size="11">S</tspan></text>
+          <text class="ckt-value" x="0" y="34" text-anchor="middle">100 Ω</text></g>
+        <g transform="translate(280,130)"><use href="#zener-up" />
+          <text class="ckt-diode-label" x="-20" y="5" text-anchor="end">ZD1</text>
+          <text class="ckt-value" x="20" y="5" text-anchor="start">5.6 V</text></g>
+        <g transform="translate(420,90)"><use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R<tspan baseline-shift="sub" font-size="11">L</tspan></text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">280 Ω</text></g>
+        <!-- ── KNOWN VALUES — revealed as Q3–Q7 are answered ── -->
+        <line x1="20" y1="250" x2="480" y2="250" style="stroke: var(--colour-border)" stroke-width="1" />
+        <g id="rvVrs" display="none"><rect rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="20" y="278"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">RS</tspan></tspan><tspan style="fill: var(--colour-text)"> = 9.4 V</tspan></text></g>
+        <g id="rvIs" display="none"><rect rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="250" y="278"><tspan style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">S</tspan></tspan><tspan style="fill: var(--colour-text)"> = 94 mA</tspan></text></g>
+        <g id="rvIl" display="none"><rect rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="20" y="306"><tspan style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">L</tspan></tspan><tspan style="fill: var(--colour-text)"> = 20 mA</tspan></text></g>
+        <g id="rvIz" display="none"><rect rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="250" y="306"><tspan style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">Z</tspan></tspan><tspan style="fill: var(--colour-text)"> = 74 mA</tspan></text></g>
+        <g id="rvPz" display="none"><rect rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="20" y="334"><tspan style="fill: var(--colour-power)">P<tspan baseline-shift="sub" font-size="10">Z</tspan></tspan><tspan style="fill: var(--colour-text)"> = 0.414 W</tspan></text></g>
+      </g>
+
+      <!-- ════════════════════ FIG-SERIES — zener + series-pass transistor ════════════════════ -->
+      <g id="fig-series">
+        <!-- ── + IN RAIL to R1 and Q1's collector ── -->
+        <line x1="40" y1="50" x2="320" y2="50" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="320" y1="50" x2="320" y2="116" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── R1 ZD1 VERTICAL (+ rail down through the base node to 0 V) ── -->
+        <line x1="200" y1="50" x2="200" y2="300" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── BASE / EMITTER / OUTPUT ── -->
+        <line x1="200" y1="150" x2="289" y2="150" style="stroke: var(--colour-series)" stroke-width="2" />
+        <polyline points="320,184 320,210 520,210" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="440" y1="210" x2="440" y2="300" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── 0 V RAIL ── -->
+        <line x1="40" y1="300" x2="520" y2="300" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="200" cy="50" r="4" style="fill: var(--colour-series)" /><circle cx="200" cy="150" r="4" style="fill: var(--colour-series)" />
+        <circle cx="200" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="440" cy="210" r="4" style="fill: var(--colour-series)" /><circle cx="440" cy="300" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="50" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="40" cy="300" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="520" cy="210" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="520" cy="300" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="40" y="34" text-anchor="middle">+18 V</text>
+        <text class="ckt-pin" x="40" y="74" text-anchor="middle">(unregulated)</text>
+        <text class="ckt-rail-label" x="40" y="326" text-anchor="middle">0 V</text>
+        <text class="ckt-rail-label" x="520" y="194" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <g transform="translate(200,60)"><use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R1</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">1k</text></g>
+        <g transform="translate(200,230)"><use href="#zener-up" />
+          <text class="ckt-diode-label" x="-20" y="5" text-anchor="end">ZD1</text>
+          <text class="ckt-value" x="20" y="5" text-anchor="start">6.2 V</text></g>
+        <g transform="translate(320,150)"><use href="#bjt-npn-shape" transform="translate(-14,0)" />
+          <text class="ckt-bjt-label" x="28" y="-14" text-anchor="start">Q1</text>
+          <text class="ckt-pin" x="28" y="4" text-anchor="start">(pass</text>
+          <text class="ckt-pin" x="28" y="18" text-anchor="start">transistor)</text></g>
+        <g transform="translate(440,215)"><use href="#resistor-vertical" transform="scale(1,0.95)" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R<tspan baseline-shift="sub" font-size="11">L</tspan></text></g>
+        <text class="ckt-note" x="462" y="262" text-anchor="start" style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">L</tspan> = 1 A</text>
+      </g>
+
+      <!-- ════════════════════ three-terminal regulator block (IN at 240,90 · OUT at 340,90 · GND/ADJ at 290,130) ════════════════════ -->
+      <g id="reg-block">
+        <rect x="240" y="66" width="100" height="64" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="ckt-pin" x="246" y="94" text-anchor="start">IN</text>
+        <text class="ckt-pin" x="334" y="94" text-anchor="end">OUT</text>
+      </g>
+
+      <!-- ════════════════════ FIG-7805 ════════════════════ -->
+      <g id="fig-7805">
+        <line x1="40" y1="90" x2="240" y2="90" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="340" y1="90" x2="520" y2="90" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="40" y1="200" x2="520" y2="200" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="290" y1="130" x2="290" y2="200" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="160" y1="90" x2="160" y2="200" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="400" y1="90" x2="400" y2="200" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="490" y1="90" x2="490" y2="200" style="stroke: var(--colour-series)" stroke-width="2" />
+        <g style="fill: var(--colour-series)"><circle cx="160" cy="90" r="4" /><circle cx="160" cy="200" r="4" /><circle cx="290" cy="200" r="4" /><circle cx="400" cy="90" r="4" /><circle cx="400" cy="200" r="4" /><circle cx="490" cy="90" r="4" /><circle cx="490" cy="200" r="4" /></g>
+        <circle cx="40" cy="90" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="40" cy="200" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="520" cy="90" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="520" cy="200" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <use href="#reg-block" />
+        <text class="ckt-pin" x="290" y="124" text-anchor="middle">GND</text>
+        <text class="ckt-block" x="290" y="56" text-anchor="middle">IC1 7805</text>
+        <text class="ckt-rail-label" x="40" y="74" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">in</tspan></text>
+        <text class="ckt-pin" x="30" y="226" text-anchor="start">from the filter</text>
+        <text class="ckt-rail-label" x="520" y="74" text-anchor="middle">+5 V</text>
+        <g transform="translate(160,145)"><use href="#cap-shape-vertical" /><text class="ckt-cap-label" x="-16" y="-8" text-anchor="middle">+</text>
+          <text class="ckt-cap-label" x="-20" y="6" text-anchor="end">C1</text></g>
+        <g transform="translate(400,145)"><use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="-20" y="6" text-anchor="end">C2</text></g>
+        <g transform="translate(490,105)"><use href="#resistor-vertical" transform="scale(1,0.9)" />
+          <text class="ckt-r-label" x="-22" y="40" text-anchor="end">R<tspan baseline-shift="sub" font-size="11">L</tspan></text></g>
+      </g>
+      <!-- a 7805 drawing with the operating values for the dissipation question -->
+      <g id="fig-7805-vals">
+        <use href="#fig-7805" />
+        <text class="ckt-rail-label" x="90" y="80" text-anchor="middle">12 V</text>
+        <text class="ckt-note" x="490" y="224" text-anchor="middle" style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">L</tspan> = 1 A</text>
+      </g>
+
+      <!-- ════════════════════ FIG-7912 — just the part, no voltages ════════════════════ -->
+      <g id="fig-7912">
+        <line x1="160" y1="90" x2="240" y2="90" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="340" y1="90" x2="420" y2="90" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="290" y1="130" x2="290" y2="180" style="stroke: var(--colour-series)" stroke-width="2" />
+        <use href="#reg-block" />
+        <text class="ckt-pin" x="290" y="124" text-anchor="middle">GND</text>
+        <text class="ckt-block" x="290" y="56" text-anchor="middle">IC1 7912</text>
+        <circle cx="160" cy="90" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="420" cy="90" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <use href="#ground-shape" transform="translate(290,180)" />
+      </g>
+
+      <!-- ════════════════════ FIG-317 — LM317 adjustable regulator ════════════════════ -->
+      <g id="fig-317">
+        <line x1="40" y1="90" x2="240" y2="90" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="340" y1="90" x2="540" y2="90" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="40" y1="310" x2="540" y2="310" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── R1 R2 VERTICAL (OUT down through the ADJ node to 0 V) ── -->
+        <line x1="400" y1="90" x2="400" y2="310" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── ADJ to the R1/R2 junction ── -->
+        <polyline points="290,130 290,200 400,200" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="500" y1="90" x2="500" y2="310" style="stroke: var(--colour-series)" stroke-width="2" />
+        <g style="fill: var(--colour-series)"><circle cx="400" cy="90" r="4" /><circle cx="400" cy="200" r="4" /><circle cx="400" cy="310" r="4" /><circle cx="500" cy="90" r="4" /><circle cx="500" cy="310" r="4" /></g>
+        <circle cx="40" cy="90" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="40" cy="310" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="540" cy="90" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="540" cy="310" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <use href="#reg-block" />
+        <text class="ckt-pin" x="290" y="124" text-anchor="middle">ADJ</text>
+        <text class="ckt-block" x="290" y="56" text-anchor="middle">IC1 LM317</text>
+        <text class="ckt-rail-label" x="40" y="74" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">in</tspan></text>
+        <text class="ckt-rail-label" x="540" y="74" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <g transform="translate(400,105)"><use href="#resistor-vertical" transform="scale(1,0.9)" />
+          <text class="ckt-r-label" x="-22" y="40" text-anchor="end">R1</text>
+          <text class="ckt-value" x="22" y="40" text-anchor="start">240 Ω</text></g>
+        <g transform="translate(400,220)"><use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R2</text>
+          <text class="ckt-value" x="22" y="45" text-anchor="start">720 Ω</text></g>
+        <g transform="translate(500,160)"><use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="22" y="45" text-anchor="start">R<tspan baseline-shift="sub" font-size="11">L</tspan></text></g>
+      </g>
+
+      <!-- ════════════════════ FIG-FOLDBACK — output characteristic ════════════════════ -->
+      <g id="fig-foldback">
+        <line x1="60" y1="220" x2="420" y2="220" style="stroke: var(--colour-label)" stroke-width="1.5" />
+        <line x1="60" y1="220" x2="60" y2="30" style="stroke: var(--colour-label)" stroke-width="1.5" />
+        <polyline points="60,70 320,70 340,90 140,220" fill="none" style="stroke: var(--colour-signal)" stroke-width="3" stroke-linejoin="round" />
+        <polyline points="320,70 340,90 340,220" fill="none" style="stroke: var(--colour-label)" stroke-width="1.5" stroke-dasharray="5 4" />
+        <text class="ckt-rail-label" x="52" y="74" text-anchor="end">12 V</text>
+        <text class="ckt-rail-label" x="44" y="40" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <text class="ckt-note" x="430" y="225" text-anchor="start" style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <text class="ckt-pin" x="140" y="240" text-anchor="middle">0.3 A</text>
+        <text class="ckt-pin" x="340" y="240" text-anchor="middle">1 A</text>
+        <text class="ckt-pin" x="348" y="150" text-anchor="start">simple current limit</text>
+        <text class="ckt-pin" x="190" y="168" text-anchor="end" style="fill: var(--colour-signal)">this supply</text>
+      </g>
+
+      <!-- ════════════════════ FIG-CROWBAR — fuse, regulator, SCR crowbar across the output ════════════════════ -->
+      <g id="fig-crowbar">
+        <line x1="40" y1="90" x2="240" y2="90" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="340" y1="90" x2="560" y2="90" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="40" y1="290" x2="560" y2="290" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="290" y1="130" x2="290" y2="290" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── SCR column / zener + gate resistor column ── -->
+        <line x1="420" y1="90" x2="420" y2="290" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="500" y1="90" x2="500" y2="290" style="stroke: var(--colour-series)" stroke-width="2" />
+        <polyline points="500,200 440,200 440,196" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <g style="fill: var(--colour-series)"><circle cx="290" cy="290" r="4" /><circle cx="420" cy="90" r="4" /><circle cx="420" cy="290" r="4" /><circle cx="500" cy="90" r="4" /><circle cx="500" cy="200" r="4" /><circle cx="500" cy="290" r="4" /></g>
+        <circle cx="40" cy="90" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="40" cy="290" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="560" cy="90" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="560" cy="290" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <!-- fuse -->
+        <g transform="translate(130,90)">
+          <rect x="-24" y="-8" width="48" height="16" rx="3" style="fill: var(--colour-panel); stroke: var(--colour-resistor)" stroke-width="2" />
+          <line x1="-24" y1="0" x2="24" y2="0" style="stroke: var(--colour-resistor)" stroke-width="1.5" />
+          <text class="ckt-r-label" x="0" y="-16" text-anchor="middle">F1</text>
+        </g>
+        <use href="#reg-block" />
+        <text class="ckt-pin" x="290" y="124" text-anchor="middle">GND</text>
+        <text class="ckt-block" x="290" y="56" text-anchor="middle">regulator</text>
+        <!-- SCR: anode at the top, cathode at 0 V, gate from the zener/resistor junction -->
+        <g transform="translate(420,190)"><use href="#diode-down" />
+          <line x1="10" y1="10" x2="20" y2="6" style="stroke: var(--colour-diode)" stroke-width="2" />
+          <text class="ckt-diode-label" x="-20" y="5" text-anchor="end">SCR1</text></g>
+        <g transform="translate(500,140)"><use href="#zener-up" />
+          <text class="ckt-diode-label" x="20" y="5" text-anchor="start">ZD1</text>
+          <text class="ckt-value" x="20" y="22" text-anchor="start">13 V</text></g>
+        <g transform="translate(500,215)"><use href="#resistor-vertical" transform="scale(1,0.7)" />
+          <text class="ckt-r-label" x="22" y="35" text-anchor="start">R1</text></g>
+        <text class="ckt-rail-label" x="560" y="74" text-anchor="middle">+12 V</text>
+        <text class="ckt-pin" x="40" y="74" text-anchor="middle">in</text>
+      </g>
+
+      <!-- ════════════════════ FIG-SENSE — remote sensing ════════════════════ -->
+      <g id="fig-sense">
+        <rect x="40" y="60" width="130" height="150" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="ckt-block" x="105" y="40" text-anchor="middle">regulated supply</text>
+        <text class="ckt-pin" x="164" y="84" text-anchor="end">+OUT</text>
+        <text class="ckt-pin" x="164" y="114" text-anchor="end">+SENSE</text>
+        <text class="ckt-pin" x="164" y="164" text-anchor="end">−SENSE</text>
+        <text class="ckt-pin" x="164" y="194" text-anchor="end">−OUT</text>
+        <!-- heavy output leads (with their resistance) -->
+        <line x1="170" y1="80" x2="460" y2="80" style="stroke: var(--colour-series)" stroke-width="4" />
+        <line x1="170" y1="190" x2="460" y2="190" style="stroke: var(--colour-series)" stroke-width="4" />
+        <g transform="translate(290,80)"><use href="#resistor-box-shape-small" transform="rotate(90)" /></g>
+        <g transform="translate(290,190)"><use href="#resistor-box-shape-small" transform="rotate(90)" /></g>
+        <text class="ckt-pin" x="290" y="66" text-anchor="middle">lead resistance</text>
+        <!-- thin sense leads -->
+        <polyline points="170,110 420,110 420,80" fill="none" style="stroke: var(--colour-signal)" stroke-width="1.5" stroke-dasharray="6 3" />
+        <polyline points="170,160 420,160 420,190" fill="none" style="stroke: var(--colour-signal)" stroke-width="1.5" stroke-dasharray="6 3" />
+        <circle cx="420" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="420" cy="190" r="4" style="fill: var(--colour-series)" />
+        <g transform="translate(460,95)"><use href="#resistor-vertical" /><text class="ckt-r-label" x="22" y="45" text-anchor="start">load</text></g>
+        <line x1="460" y1="80" x2="460" y2="95" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="460" y1="175" x2="460" y2="190" style="stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-pin" x="300" y="140" text-anchor="middle" style="fill: var(--colour-signal)">sense leads</text>
+        <text class="ckt-note" x="300" y="236" text-anchor="middle">a long cable carrying 5 A to the load</text>
+      </g>
+    </defs>
+  </svg>
+
+  <div class="crumb" id="crumb" data-current="Voltage Regulators"></div>
+  <header>
+    <h1>Voltage Regulators</h1>
+    <p>Zener Shunt · Series Pass · 78xx / 79xx / LM317 · Line &amp; Load Regulation · Dissipation · Protection · Remote Sensing · Faults</p>
+  </header>
+
+  <div class="quiz-wrap" id="quizWrap">
+
+    <div class="circuit-col">
+      <div class="circuit-panel">
+        <div class="panel-label" id="circuitRefLabel">Reference circuit</div>
+        <svg id="circuitSvg" viewBox="0 0 480 345" xmlns="http://www.w3.org/2000/svg">
+          <use id="circuitRefUse" href="#fig-zener" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="questions-col">
+      <div class="card">
+        <div class="progress-wrap">
+          <div id="progressDots" style="display:contents"></div>
+          <span class="progress-label" id="progressLabel"></span>
+          <a id="menuLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+        </div>
+
+        <div class="q-panel" id="qPanel">
+          <div class="q-header">
+            <div class="q-num" id="qNum"></div>
+            <div>
+              <div class="q-text" id="qText"></div>
+              <div class="q-hint" id="qHint"></div>
+            </div>
+          </div>
+
+          <div class="options" id="qOptions"></div>
+          <div class="match-wrap" id="qMatch" style="display:none">
+            <div class="match-pool-row" id="matchPoolRow">
+              <div class="match-pool-arrow">▶</div>
+              <div class="match-pool" id="matchPool"></div>
+            </div>
+            <div class="match-columns" id="matchColumns"></div>
+          </div>
+          <div class="selected-list" id="qSelectedList" style="display:none"></div>
+          <div class="result-banner" id="qBanner"><span id="qIcon"></span>&nbsp;<span id="qBannerText"></span></div>
+          <div class="working-box" id="qWorking">
+            <div class="working-title">Worked Solution</div>
+            <div id="qWorkingContent"></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-prev" id="qBack" onclick="backQuestion()" style="display:none">← Prev</button>
+            <button class="btn btn-check" id="qCheck" onclick="checkAnswer()" disabled>Check</button>
+            <button class="btn btn-next" id="qNext" onclick="nextQuestion()" style="display:none">Next →</button>
+            <button class="btn btn-summary" id="qSummary" onclick="showSummary()" style="display:none">See Summary →</button>
+            <button class="btn btn-shuffle" onclick="resetQuiz()">↺ Restart</button>
+          </div>
+        </div>
+
+        <div id="summaryPanel" style="display:none">
+          <div class="summary-head">
+            <div class="summary-title">Quiz Summary</div>
+            <button class="btn btn-shuffle" onclick="resetQuiz()">↺ Restart</button>
+          </div>
+          <div id="summaryContent"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>Shapes.use('circuit-components', 'diodes-led', 'bjt-symbols');</script>
+  <script>
+    const V = s => `<span class="colour-voltage">${s}</span>`, I = s => `<span class="colour-current">${s}</span>`;
+    const R = s => `<span class="colour-resistor">${s}</span>`, P = s => `<span class="colour-power">${s}</span>`;
+    const Vin = V('V<sub>in</sub>'), Vout = V('V<sub>out</sub>'), Vz = V('V<sub>Z</sub>'), Vrs = V('V<sub>RS</sub>');
+    const Is = I('I<sub>S</sub>'), IL = I('I<sub>L</sub>'), Iz = I('I<sub>Z</sub>'), Rs = R('R<sub>S</sub>'), RL = R('R<sub>L</sub>');
+
+    const ZEN = { leftPanel: 'circuit', circuitId: 'fig-zener', circuitLabel: 'Zener shunt regulator', circuitViewBox: '0 0 480 345' };
+    const SER = { leftPanel: 'circuit', circuitId: 'fig-series', circuitLabel: 'Series-pass regulator', circuitViewBox: '0 0 600 340' };
+    const R78 = { leftPanel: 'circuit', circuitId: 'fig-7805', circuitLabel: 'Three-terminal regulator', circuitViewBox: '0 0 580 240' };
+
+    const QUESTIONS = [
+      {
+        leftPanel: 'circuit', circuitId: 'fig-blocks', circuitLabel: 'Power supply block diagram', circuitViewBox: '0 0 630 175',
+        text: () => `What job does the <b>regulator</b> do in a DC power supply?`,
+        hint: () => `Look at the waveform going into the regulator and the one coming out. What else could change the output of a filter alone?`,
+        options: () => shuffle([
+          { label: 'It holds the output voltage <b>steady</b> despite changes in the mains voltage and the load current, and removes most of the remaining ripple', type: 'correct' },
+          { label: 'It converts the AC to DC', type: 'wrong' },
+          { label: 'It steps the mains voltage down', type: 'wrong' },
+          { label: 'It raises the output voltage above the filter voltage', type: 'wrong' },
+        ]),
+        correctExplain: () => `Keeps the output <b>constant</b> as the input and load change`,
+        working: () => `
+    <div class="working-line">The filter output still has ripple, sags when the load draws more current (lesson 2), and moves up and down with the mains. The regulator takes that rough DC and delivers a fixed voltage regardless.</div>
+    <div class="working-total">It can only work if its input stays <b>above</b> the output it is making: a regulator can't create voltage, only drop the excess. Every regulator on this page throws that excess away as heat.</div>`
+      },
+      {
+        ...ZEN,
+        text: () => `ZD1 is connected with its cathode to the + rail. How does it hold the output steady?`,
+        hint: () => `A zener is designed to be used <b>reverse</b> biased. What happens to the voltage across it once it breaks down?`,
+        options: () => shuffle([
+          { label: 'In reverse <b>breakdown</b> it keeps close to 5.6 V across itself over a wide range of current, taking whatever current the load doesn\'t need', type: 'correct' },
+          { label: 'It is forward biased and drops 0.6 V like a normal diode', type: 'wrong' },
+          { label: 'It blocks all current until the input reaches 15 V', type: 'wrong' },
+          { label: 'It stores charge like a capacitor to smooth the output', type: 'wrong' },
+        ]),
+        correctExplain: () => `Reverse breakdown: about <b>5.6 V</b> at any current in its range`,
+        working: () => `
+    <div class="working-line">Reverse biased past its breakdown voltage (V<sub>Z</sub>), a zener conducts while its voltage stays almost constant. R<sub>S</sub> drops the difference between the input and V<sub>Z</sub>. The current through R<sub>S</sub> splits: some to the load, the rest through the zener.</div>
+    <div class="working-total">It's called a <b>shunt</b> regulator because the zener sits across (in shunt with) the load. If the load takes less, the zener takes more, and the other way round, so the output barely moves.</div>`
+      },
+      {
+        ...ZEN, reveal: 'rvVrs',
+        text: () => `What is the voltage across R<sub>S</sub>?`,
+        hint: () => `The input is 15 V and the zener holds the output at 5.6 V. R<sub>S</sub> drops the rest.`,
+        options: () => shuffle([
+          { label: `${Vrs} = ${Vin} − ${Vz} = 15 − 5.6 = <b>9.4 V</b>`, type: 'correct' },
+          { label: `${Vrs} = ${Vin} = <b>15 V</b>`, type: 'wrong' },
+          { label: `${Vrs} = ${Vz} = <b>5.6 V</b>`, type: 'wrong' },
+          { label: `${Vrs} = ${Vin} + ${Vz} = 15 + 5.6 = <b>20.6 V</b>`, type: 'wrong' },
+        ]),
+        correctExplain: () => `${Vrs} = 15 − 5.6 = <b>9.4 V</b>`,
+        working: () => `
+    <div class="working-line">${Vrs} = ${Vin} − ${Vz} = 15 − 5.6 = <b style="color:var(--colour-ui-correct)">9.4 V</b></div>
+    <div class="working-total">Kirchhoff's voltage law: the input splits between R<sub>S</sub> and the zener (the output).</div>`
+      },
+      {
+        ...ZEN, reveal: 'rvIs',
+        text: () => `What current ${Is} flows through R<sub>S</sub>?`,
+        hint: () => `Ohm's law on R<sub>S</sub>, using the voltage across it from Q3 (it's on the drawing).`,
+        options: () => shuffle([
+          { label: `${Is} = ${frac(Vrs, Rs)} = ${frac('9.4', '100')} = <b>94 mA</b>`, type: 'correct' },
+          { label: `${Is} = ${frac(Vin, Rs)} = ${frac('15', '100')} = <b>150 mA</b>`, type: 'wrong' },
+          { label: `${Is} = ${frac(Vz, Rs)} = ${frac('5.6', '100')} = <b>56 mA</b>`, type: 'wrong' },
+          { label: `${Is} = ${frac(Vrs, `${Rs} + ${RL}`)} = ${frac('9.4', '380')} = <b>24.7 mA</b>`, type: 'wrong' },
+        ]),
+        correctExplain: () => `${Is} = 9.4 ÷ 100 = <b>94 mA</b>`,
+        working: () => `
+    <div class="working-line">${Is} = ${frac(Vrs, Rs)} = ${frac('9.4 V', '100 Ω')} = <b style="color:var(--colour-ui-correct)">94 mA</b></div>
+    <div class="working-total">Because both ends of R<sub>S</sub> are held (15 V and 5.6 V), this current is fixed by R<sub>S</sub> alone. It doesn't depend on the load.</div>`
+      },
+      {
+        ...ZEN, reveal: 'rvIl',
+        text: () => `What current ${IL} flows through the 280 Ω load?`,
+        hint: () => `The load is connected straight across the zener.`,
+        options: () => shuffle([
+          { label: `${IL} = ${frac(Vz, RL)} = ${frac('5.6', '280')} = <b>20 mA</b>`, type: 'correct' },
+          { label: `${IL} = ${frac(Vin, RL)} = ${frac('15', '280')} = <b>53.6 mA</b>`, type: 'wrong' },
+          { label: `${IL} = ${frac(Vrs, RL)} = ${frac('9.4', '280')} = <b>33.6 mA</b>`, type: 'wrong' },
+          { label: `${IL} = ${frac(Vin, `${Rs} + ${RL}`)} = ${frac('15', '380')} = <b>39.5 mA</b>`, type: 'wrong' },
+        ]),
+        correctExplain: () => `${IL} = 5.6 ÷ 280 = <b>20 mA</b>`,
+        working: () => `
+    <div class="working-line">${IL} = ${frac(Vz, RL)} = ${frac('5.6 V', '280 Ω')} = <b style="color:var(--colour-ui-correct)">20 mA</b></div>
+    <div class="working-total">15 ÷ 380 would be right only if the zener weren't there, with R<sub>S</sub> and R<sub>L</sub> as a plain divider.</div>`
+      },
+      {
+        ...ZEN, reveal: 'rvIz',
+        text: () => `What current ${Iz} flows through the zener?`,
+        hint: () => `${Is} (Q4) splits between the load and the zener. Both are on the drawing.`,
+        options: () => shuffle([
+          { label: `${Iz} = ${Is} − ${IL} = 94 − 20 = <b>74 mA</b>`, type: 'correct' },
+          { label: `${Iz} = ${Is} + ${IL} = 94 + 20 = <b>114 mA</b>`, type: 'wrong' },
+          { label: `${Iz} = ${Is} = <b>94 mA</b>`, type: 'wrong' },
+          { label: `${Iz} = ${IL} = <b>20 mA</b>`, type: 'wrong' },
+        ]),
+        correctExplain: () => `${Iz} = 94 − 20 = <b>74 mA</b>`,
+        working: () => `
+    <div class="working-line">Kirchhoff's current law at the output node: ${Is} = ${IL} + ${Iz} → ${Iz} = 94 − 20 = <b style="color:var(--colour-ui-correct)">74 mA</b></div>
+    <div class="working-total">The zener takes whatever the load doesn't. Raise the load current to 60 mA and the zener drops to 34 mA; the output stays at 5.6 V.</div>`
+      },
+      {
+        ...ZEN, reveal: 'rvPz',
+        text: () => `How much power does the zener dissipate?`,
+        hint: () => `Use the voltage across the zener and the current through it (Q6, on the drawing).`,
+        options: () => shuffle([
+          { label: `${P('P<sub>Z</sub>')} = ${Vz} × ${Iz} = 5.6 × 0.074 = <b>0.414 W</b>`, type: 'correct' },
+          { label: `${P('P<sub>Z</sub>')} = ${Vin} × ${Iz} = 15 × 0.074 = <b>1.11 W</b>`, type: 'wrong' },
+          { label: `${P('P<sub>Z</sub>')} = ${Vrs} × ${Iz} = 9.4 × 0.074 = <b>0.696 W</b>`, type: 'wrong' },
+          { label: `${P('P<sub>Z</sub>')} = ${Vz} × ${IL} = 5.6 × 0.02 = <b>0.112 W</b>`, type: 'wrong' },
+        ]),
+        correctExplain: () => `${P('P<sub>Z</sub>')} = 5.6 × 0.074 = <b>0.414 W</b>`,
+        working: () => `
+    <div class="working-line">${P('P<sub>Z</sub>')} = ${Vz} × ${Iz} = 5.6 × 0.074 = <b style="color:var(--colour-ui-correct)">0.414 W</b></div>
+    <div class="working-total">A 0.5 W zener would be running close to its limit. The next question shows the worst case is <b>higher</b> still, so this circuit needs a 1 W zener.</div>`
+      },
+      {
+        ...ZEN,
+        text: () => `The load is unplugged. What happens to the zener?`,
+        hint: () => `${Is} is set by R<sub>S</sub> alone (Q4). If the load takes none of it, where does it all go?`,
+        options: () => shuffle([
+          { label: `All 94 mA now flows through the zener: ${P('P<sub>Z</sub>')} = 5.6 × 0.094 = <b>0.53 W</b>, its <b>worst case</b>`, type: 'correct' },
+          { label: 'The zener current falls to zero because there is no load', type: 'wrong' },
+          { label: 'The output rises to 15 V', type: 'wrong' },
+          { label: 'Nothing changes for the zener', type: 'wrong' },
+        ]),
+        correctExplain: () => `${Iz} rises to 94 mA: <b>0.53 W</b>, the worst case`,
+        working: () => `
+    <div class="working-line">The output is still 5.6 V, so ${Is} is still 94 mA, and with no load it all goes through the zener: ${P('P<sub>Z</sub>')} = 5.6 × 0.094 = <b>0.53 W</b>. A 0.5 W zener would overheat.</div>
+    <div class="working-total">A zener shunt regulator is least efficient and hardest on the zener at <b>no load</b>. It wastes power all the time, so it only suits small currents (references, a few tens of mA).</div>`
+      },
+      {
+        ...SER,
+        text: () => `What is the output voltage of this series-pass regulator?`,
+        hint: () => `Q1 is an emitter follower: its emitter sits one V<sub>BE</sub> below its base, and the zener holds the base.`,
+        options: () => shuffle([
+          { label: `${Vout} = ${Vz} − V<sub>BE</sub> = 6.2 − 0.6 = <b>5.6 V</b>`, type: 'correct' },
+          { label: `${Vout} = ${Vz} = <b>6.2 V</b>`, type: 'wrong' },
+          { label: `${Vout} = ${Vz} + V<sub>BE</sub> = 6.2 + 0.6 = <b>6.8 V</b>`, type: 'wrong' },
+          { label: `${Vout} = ${Vin} − ${Vz} = 18 − 6.2 = <b>11.8 V</b>`, type: 'wrong' },
+        ]),
+        correctExplain: () => `${Vout} = 6.2 − 0.6 = <b>5.6 V</b>`,
+        working: () => `
+    <div class="working-line">R1 feeds the zener, which holds Q1's base at 6.2 V. Q1 is an <b>emitter follower</b> (common collector, UEEEC0066): its emitter follows the base, 0.6 V lower: ${Vout} = 6.2 − 0.6 = <b style="color:var(--colour-ui-correct)">5.6 V</b>.</div>
+    <div class="working-total">To get a particular output, pick a zener 0.6 V higher. The pass transistor drops the rest of the input: 18 − 5.6 = 12.4 V across its collector–emitter.</div>`
+      },
+      {
+        ...SER,
+        text: () => `Why does a series-pass regulator handle a 1 A load when a plain zener shunt regulator could not?`,
+        hint: () => `What current does the zener have to supply here: the load current, or Q1's base current?`,
+        options: () => shuffle([
+          { label: 'The load current flows through Q1; the zener only supplies Q1\'s small <b>base current</b> (about I<sub>L</sub> ÷ β), so it stays cool and steady', type: 'correct' },
+          { label: 'The zener in a series-pass regulator is a higher-power type', type: 'wrong' },
+          { label: 'Q1 increases the input voltage so less current is needed', type: 'wrong' },
+          { label: 'R1 limits the load current to a safe value', type: 'wrong' },
+        ]),
+        correctExplain: () => `The zener supplies only <b>base current</b>`,
+        working: () => `
+    <div class="working-line">With β = 50, a 1 A load needs only 1 ÷ 50 = 20 mA of base current. The zener's current barely changes between no load and full load, so its voltage stays put, and it no longer burns the full supply current at no load.</div>
+    <div class="working-total">Q1 does the heavy work: it is in <b>series</b> with the load and drops the excess voltage. Inside a 7805 is the same idea, plus an error amplifier and protection.</div>`
+      },
+      {
+        ...SER,
+        text: () => `How much power does the pass transistor Q1 dissipate with the 1 A load?`,
+        hint: () => `Power = the voltage across Q1 × the current through it. The current through Q1 is the load current.`,
+        options: () => shuffle([
+          { label: `${P('P<sub>Q1</sub>')} = (${Vin} − ${Vout}) × ${IL} = (18 − 5.6) × 1 = <b>12.4 W</b>`, type: 'correct' },
+          { label: `${P('P<sub>Q1</sub>')} = ${Vout} × ${IL} = 5.6 × 1 = <b>5.6 W</b>`, type: 'wrong' },
+          { label: `${P('P<sub>Q1</sub>')} = ${Vin} × ${IL} = 18 × 1 = <b>18 W</b>`, type: 'wrong' },
+          { label: `${P('P<sub>Q1</sub>')} = V<sub>BE</sub> × ${IL} = 0.6 × 1 = <b>0.6 W</b>`, type: 'wrong' },
+        ]),
+        correctExplain: () => `(18 − 5.6) × 1 = <b>12.4 W</b>`,
+        working: () => `
+    <div class="working-line">${P('P<sub>Q1</sub>')} = V<sub>CE</sub> × I<sub>C</sub> = (18 − 5.6) × 1 = <b style="color:var(--colour-ui-correct)">12.4 W</b>: it needs a heatsink.</div>
+    <div class="working-total">The load gets 5.6 W and the regulator wastes 12.4 W: an efficiency of 5.6 ÷ 18 = 31%. That is the weakness of every <b>linear</b> regulator: keep the input only as far above the output as the regulator needs.</div>`
+      },
+      {
+        leftPanel: 'circuit', circuitId: 'fig-7912', circuitLabel: 'Three-terminal regulator', circuitViewBox: '120 20 340 200',
+        text: () => `What does the part number <b>7912</b> tell you about this regulator?`,
+        hint: () => `In the 78xx / 79xx families, the first two digits give the type and the last two give the voltage.`,
+        options: () => shuffle([
+          { label: 'It is a fixed <b>negative</b> regulator with a <b>−12 V</b> output (79 = negative, 12 = volts)', type: 'correct' },
+          { label: 'It is a fixed positive regulator with a +12 V output', type: 'wrong' },
+          { label: 'It is an adjustable regulator, from 7.9 V to 12 V', type: 'wrong' },
+          { label: 'It needs a 79 V input to give 12 V out', type: 'wrong' },
+        ]),
+        correctExplain: () => `A fixed <b>−12 V</b> regulator`,
+        working: () => `
+    <div class="working-line"><b>78xx</b> = fixed positive (7805 = +5 V, 7812 = +12 V, 7815 = +15 V). <b>79xx</b> = fixed negative (7905 = −5 V, 7912 = −12 V). A 7812 and a 7912 together make a ±12 V dual-rail supply from the lesson 2 dual-rail rectifier.</div>
+    <div class="working-total">Careful when replacing one: the <b>pinouts differ</b>. A 7812 is IN–GND–OUT, but a 7912 is GND–IN–OUT. Always check the data sheet.</div>`
+      },
+      {
+        ...R78, circuitId: 'fig-7805-vals',
+        text: () => `IC1 is fed from 12 V and supplies 1 A. How much power does it dissipate?`,
+        hint: () => `Like the pass transistor, it drops the difference between input and output, and the whole load current flows through it.`,
+        options: () => shuffle([
+          { label: `${P('P<sub>IC1</sub>')} = (${Vin} − ${Vout}) × ${IL} = (12 − 5) × 1 = <b>7 W</b>`, type: 'correct' },
+          { label: `${P('P<sub>IC1</sub>')} = ${Vout} × ${IL} = 5 × 1 = <b>5 W</b>`, type: 'wrong' },
+          { label: `${P('P<sub>IC1</sub>')} = ${Vin} × ${IL} = 12 × 1 = <b>12 W</b>`, type: 'wrong' },
+          { label: `${P('P<sub>IC1</sub>')} = (${Vin} + ${Vout}) × ${IL} = 17 × 1 = <b>17 W</b>`, type: 'wrong' },
+        ]),
+        correctExplain: () => `(12 − 5) × 1 = <b>7 W</b>`,
+        working: () => `
+    <div class="working-line">${P('P<sub>IC1</sub>')} = (12 − 5) × 1 = <b style="color:var(--colour-ui-correct)">7 W</b>. Efficiency = 5 W out ÷ 12 W in = 42%.</div>
+    <div class="working-total">7 W is far too much for a TO-220 with no heatsink (about 1–2 W): it needs a proper heatsink, or a lower input voltage. Overheating triggers its thermal shutdown (Q23).</div>`
+      },
+      {
+        ...R78,
+        readings: [['Input to IC1 (CRO)', '8.0 V peaks, dipping to 6.4 V'], ['Output', '5 V with 100 Hz dips to 4.4 V']], readingsTitle: 'Measured at full load',
+        text: () => `A 7805 supply works at light load but at full load its output has 100 Hz dips. What is wrong?`,
+        hint: () => `A 7805 needs its input to stay about 2 V above its output at all times. Compare that with the input's lowest point.`,
+        options: () => shuffle([
+          { label: 'The input ripple dips below the regulator\'s <b>dropout</b> (about 7 V), so in the troughs it can\'t regulate', type: 'correct' },
+          { label: 'IC1 has failed short circuit', type: 'wrong' },
+          { label: 'C2 is open circuit', type: 'wrong' },
+          { label: 'The load is too light', type: 'wrong' },
+        ]),
+        correctExplain: () => `The input falls below the <b>dropout voltage</b> in the ripple troughs`,
+        working: () => `
+    <div class="working-line">A 7805 needs about 2 V of headroom: at least 7 V in for 5 V out, <b>at every instant</b>. At full load the filter's ripple is bigger (lesson 2), and its troughs at 6.4 V fall below 7 V, so the regulator drops out and the output dips 100 times a second.</div>
+    <div class="working-total">Cure: a bigger filter capacitor (less ripple) or a slightly higher secondary voltage. Not too high, though, or the regulator dissipates more heat (Q13). Here the fault is upstream of the regulator, even though the symptom shows at its output.</div>`
+      },
+      {
+        leftPanel: 'circuit', circuitId: 'fig-317', circuitLabel: 'Adjustable regulator', circuitViewBox: '0 0 580 330',
+        text: () => `What is the output voltage of this LM317 regulator?`,
+        hint: () => `The LM317 holds 1.25 V between OUT and ADJ, across R1. ${Vout} = 1.25 × (1 + R2 ÷ R1).`,
+        options: () => shuffle([
+          { label: `${Vout} = 1.25 × (1 + ${frac(R('R2'), R('R1'))}) = 1.25 × (1 + ${frac('720', '240')}) = <b>5 V</b>`, type: 'correct' },
+          { label: `${Vout} = 1.25 × ${frac(R('R2'), R('R1'))} = 1.25 × ${frac('720', '240')} = <b>3.75 V</b>`, type: 'wrong' },
+          { label: `${Vout} = 1.25 × (1 + ${frac(R('R1'), R('R2'))}) = 1.25 × (1 + ${frac('240', '720')}) = <b>1.67 V</b>`, type: 'wrong' },
+          { label: `${Vout} = 1.25 + ${frac(R('R2'), R('R1'))} = 1.25 + 3 = <b>4.25 V</b>`, type: 'wrong' },
+        ]),
+        correctExplain: () => `1.25 × (1 + 3) = <b>5 V</b>`,
+        working: () => `
+    <div class="working-line">The LM317 keeps 1.25 V across R1: I<sub>R1</sub> = 1.25 ÷ 240 = 5.2 mA. The same current flows through R2: 5.2 mA × 720 = 3.75 V. Output = 1.25 + 3.75 = <b style="color:var(--colour-ui-correct)">5 V</b>, which is what 1.25 × (1 + 720 ÷ 240) gives.</div>
+    <div class="working-total">Make R2 a pot and the output is adjustable from 1.25 V upwards. This is the same "multiplier" idea as the V<sub>BE</sub> multiplier: a fixed voltage across one resistor, multiplied by the ratio.</div>`
+      },
+      {
+        ...R78,
+        text: () => `What does the <b>line regulation</b> of a regulator describe?`,
+        hint: () => `"Line" means the incoming supply, as in the mains line.`,
+        options: () => shuffle([
+          { label: 'How much the output voltage changes when the <b>input</b> voltage changes, with the load held constant', type: 'correct' },
+          { label: 'How much the output voltage changes when the load current changes', type: 'wrong' },
+          { label: 'How much ripple appears on the input', type: 'wrong' },
+          { label: 'The maximum current the regulator can deliver', type: 'wrong' },
+        ]),
+        correctExplain: () => `Output change for a change in <b>input</b> voltage`,
+        working: () => `
+    <div class="working-line"><b>Line regulation</b>: vary the input (e.g. the mains from 216 V to 253 V, or the regulator input over its range) with a fixed load, and measure how far the output moves. <b>Load regulation</b>: hold the input fixed and vary the load from none to full.</div>
+    <div class="working-total">Ripple rejection is really line regulation at 100 Hz: the ripple is just the input voltage changing quickly.</div>`
+      },
+      {
+        ...R78,
+        readings: [['Output, no load (V<sub>NL</sub>)', '5.05 V'], ['Output, full load (V<sub>FL</sub>)', '4.98 V']], readingsTitle: 'Load regulation test',
+        text: () => `Using these readings, what is the <b>load regulation</b> of this supply?`,
+        hint: () => `Load regulation % = (V<sub>NL</sub> − V<sub>FL</sub>) ÷ V<sub>FL</sub> × 100.`,
+        options: () => shuffle([
+          { label: `${frac('V<sub>NL</sub> − V<sub>FL</sub>', 'V<sub>FL</sub>')} × 100 = ${frac('5.05 − 4.98', '4.98')} × 100 = <b>1.41%</b>`, type: 'correct' },
+          { label: `(V<sub>NL</sub> − V<sub>FL</sub>) × 100 = 0.07 × 100 = <b>7%</b>`, type: 'wrong' },
+          { label: `${frac('V<sub>FL</sub>', 'V<sub>NL</sub>')} × 100 = ${frac('4.98', '5.05')} × 100 = <b>98.6%</b>`, type: 'wrong' },
+          { label: `${frac('V<sub>NL</sub> − V<sub>FL</sub>', 'V<sub>FL</sub>')} = ${frac('0.07', '4.98')} = <b>0.014%</b>`, type: 'wrong' },
+        ]),
+        correctExplain: () => `(5.05 − 4.98) ÷ 4.98 × 100 = <b>1.41%</b>`,
+        working: () => `
+    <div class="working-line">Load regulation = ${frac('5.05 − 4.98', '4.98')} × 100 = ${frac('0.07', '4.98')} × 100 = <b style="color:var(--colour-ui-correct)">1.41%</b></div>
+    <div class="working-total">Smaller is better; 0% would be a perfect regulator. Compare the unregulated filter output in lesson 2, which sagged by volts, not hundredths of a volt. Leaving out the × 100 gives a fraction (0.014), not a percentage.</div>`
+      },
+      {
+        leftPanel: 'circuit', circuitId: 'fig-foldback', circuitLabel: 'Output characteristic', circuitViewBox: '0 0 520 260',
+        text: () => `This supply has <b>foldback</b> current limiting. What is its advantage over a simple current limit?`,
+        hint: () => `With the output short-circuited, the pass transistor has the whole input voltage across it. Compare the current through it in each case.`,
+        options: () => shuffle([
+          { label: 'Under a short circuit the current <b>folds back</b> to a low value (0.3 A), so the pass transistor dissipates far less power', type: 'correct' },
+          { label: 'It lets the supply deliver more than 1 A into a short circuit', type: 'wrong' },
+          { label: 'It raises the output voltage when the load is heavy', type: 'wrong' },
+          { label: 'It removes the need for a fuse in the mains input', type: 'wrong' },
+        ]),
+        correctExplain: () => `Much lower short-circuit current, so much less heat in the pass transistor`,
+        working: () => `
+    <div class="working-line">Shorted, the output is 0 V, so the pass transistor has the whole input (say 18 V) across it. A simple limit holds 1 A: 18 × 1 = <b>18 W</b> of heat. Foldback drops the current to 0.3 A: 18 × 0.3 = <b>5.4 W</b>.</div>
+    <div class="working-total">Fault-finding trap: a foldback supply with a <b>partial</b> overload can "latch" at a low voltage and current, looking dead. Disconnect the load: if the output recovers, the fault is in the load, not the supply.</div>`
+      },
+      {
+        leftPanel: 'circuit', circuitId: 'fig-crowbar', circuitLabel: 'Supply with over-voltage protection', circuitViewBox: '0 20 600 300',
+        text: () => `What happens if the regulator fails and its output rises above 13 V?`,
+        hint: () => `ZD1 starts to conduct above 13 V, putting a voltage across R1, which drives the SCR's gate.`,
+        options: () => shuffle([
+          { label: 'ZD1 conducts and triggers <b>SCR1</b>, which shorts the output (a <b>crowbar</b>): the output collapses and fuse F1 blows, protecting the load', type: 'correct' },
+          { label: 'SCR1 lowers the output back to exactly 12 V and keeps regulating', type: 'wrong' },
+          { label: 'ZD1 absorbs the extra voltage on its own', type: 'wrong' },
+          { label: 'Nothing: the circuit only acts on reverse polarity', type: 'wrong' },
+        ]),
+        correctExplain: () => `A <b>crowbar</b>: the SCR shorts the output and the fuse blows`,
+        working: () => `
+    <div class="working-line">Normally the output is 12 V, below ZD1's 13 V, so ZD1 and SCR1 are off. If the output rises past 13 V, ZD1 conducts, current through R1 fires SCR1's gate, and SCR1 latches on: a dead short across the output, like dropping a crowbar across the rails. The large current blows F1.</div>
+    <div class="working-total">It protects expensive equipment (e.g. 5 V logic) from a regulator that fails short (Q22). Symptom: <b>F1 blows</b> and the regulator is suspect. Replacing only the fuse will just blow it again.</div>`
+      },
+      {
+        leftPanel: 'circuit', circuitId: 'fig-sense', circuitLabel: 'Remote sensing', circuitViewBox: '20 20 560 230',
+        text: () => `Why are the thin <b>sense</b> leads run separately to the load?`,
+        hint: () => `5 A through the resistance of a long cable drops some voltage. Where is the supply measuring the voltage it regulates?`,
+        options: () => shuffle([
+          { label: 'So the supply regulates the voltage <b>at the load</b>, automatically making up for the voltage dropped in the heavy output leads', type: 'correct' },
+          { label: 'To carry part of the load current and halve the lead losses', type: 'wrong' },
+          { label: 'To connect the load to earth for safety', type: 'wrong' },
+          { label: 'To filter the ripple out of the output', type: 'wrong' },
+        ]),
+        correctExplain: () => `It regulates the voltage <b>at the load</b>, not at the terminals`,
+        working: () => `
+    <div class="working-line">Without sensing, the supply holds its own terminals at, say, 12 V. With 5 A and 0.1 Ω in each lead, 1 V is lost along the cable and the load gets 11 V. The sense leads carry almost no current, so they measure the true load voltage, and the supply raises its terminals to 13 V to deliver 12 V where it matters.</div>
+    <div class="working-total">Fault-finding tip: if a sense lead comes off, many supplies run their output up to maximum (or shut down). Check the sense links when an output is unexpectedly high.</div>`
+      },
+      {
+        ...ZEN,
+        readings: [['Input', '15 V', 'normal 15 V'], ['Output', '11.05 V', 'normal 5.6 V']], readingsTitle: 'Measured on the faulty supply',
+        text: () => `This zener shunt regulator gives these readings. What is the most likely fault?`,
+        hint: () => `Work out what the output would be if R<sub>S</sub> and R<sub>L</sub> were a plain voltage divider: 15 × 280 ÷ (100 + 280).`,
+        options: () => shuffle([
+          { label: 'ZD1 is <b>open circuit</b>: R<sub>S</sub> and R<sub>L</sub> now form a plain divider, giving 11.05 V', type: 'correct' },
+          { label: 'ZD1 is short circuit', type: 'wrong' },
+          { label: 'R<sub>S</sub> is open circuit', type: 'wrong' },
+          { label: 'The load resistance has fallen', type: 'wrong' },
+        ]),
+        correctExplain: () => `<b>Open zener</b>: the output is just the R<sub>S</sub>/R<sub>L</sub> divider`,
+        working: () => `
+    <div class="working-line">With ZD1 gone, nothing clamps the output: ${Vout} = 15 × ${frac('280', '100 + 280')} = <b>11.05 V</b>, exactly what was measured. It would also move with the load and the input: no regulation.</div>
+    <div class="working-total">A <b>shorted</b> zener would pull the output to 0 V (and overheat R<sub>S</sub>: 15² ÷ 100 = 2.25 W). An open R<sub>S</sub> also gives 0 V. Calculating the "what-if" voltage for each possible fault, then matching the reading, is the core fault-finding method.</div>`
+      },
+      {
+        ...SER,
+        readings: [['Q1 base', '6.2 V', 'normal 6.2 V'], ['Output', '18 V', 'normal 5.6 V']], readingsTitle: 'Measured on the faulty supply',
+        text: () => `This series-pass regulator gives these readings. What is the most likely fault?`,
+        hint: () => `The base is correct, but the emitter is no longer 0.6 V below it. What would join the output straight to the 18 V input?`,
+        options: () => shuffle([
+          { label: 'Q1 has failed with a <b>collector–emitter short</b>, so the unregulated 18 V goes straight to the load', type: 'correct' },
+          { label: 'ZD1 is open circuit', type: 'wrong' },
+          { label: 'R1 is open circuit', type: 'wrong' },
+          { label: 'Q1 is open circuit', type: 'wrong' },
+        ]),
+        correctExplain: () => `<b>Q1 C–E short</b>: the full input reaches the output`,
+        working: () => `
+    <div class="working-line">The base is right (6.2 V), so ZD1 and R1 are fine. But the output is 18 V, the input voltage: Q1's collector and emitter are joined. An open ZD1 would also raise the output, but then nothing would hold the base at 6.2 V: the base reading would rise with it. An open Q1 would give 0 V.</div>
+    <div class="working-total">This is the most dangerous regulator failure: the load gets the full unregulated voltage. It's exactly what the crowbar circuit (Q19) is there to catch.</div>`
+      },
+      {
+        ...R78, circuitId: 'fig-7805-vals',
+        readings: [['Output', '5 V, then 0 V after about a minute, then 5 V again after cooling'], ['IC1 case', 'too hot to touch']], readingsTitle: 'Observed',
+        text: () => `This 7805 supply keeps cutting out and coming back. What is happening?`,
+        hint: () => `Q13 found IC1 dissipating 7 W. What does a 78xx do to protect itself when it gets too hot?`,
+        options: () => shuffle([
+          { label: 'IC1\'s <b>thermal shutdown</b> is switching it off when it overheats: the heatsink is inadequate, or the input voltage or load current is too high', type: 'correct' },
+          { label: 'The mains supply is being interrupted every minute', type: 'wrong' },
+          { label: 'C2 is charging and discharging', type: 'wrong' },
+          { label: 'IC1 has a collector–emitter short', type: 'wrong' },
+        ]),
+        correctExplain: () => `<b>Thermal shutdown</b>: IC1 is overheating`,
+        working: () => `
+    <div class="working-line">78xx regulators have built-in <b>thermal shutdown</b> (about 150 °C at the chip) and current limiting. Dissipating 7 W without a good heatsink, the chip heats up, shuts down, cools, restarts, and repeats.</div>
+    <div class="working-total">Check: Is the heatsink fitted, with thermal compound and good contact? Is the input higher than it needs to be? Is the load drawing more than it should? The regulator itself is usually fine: it's protecting itself.</div>`
+      },
+    ];
+
+    // ── Known values on the zener drawing (Q3–Q7): each appears once its own question is answered ──
+    function fitHighlight(g) {
+      const t = g.querySelector('text'), box = g.querySelector('rect'), svg = document.getElementById('circuitSvg');
+      const tmp = t.cloneNode(true);
+      tmp.setAttribute('visibility', 'hidden');
+      svg.appendChild(tmp);
+      const s = tmp.textContent, a = s.lastIndexOf('=') + 1;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let i = a; i < tmp.getNumberOfChars(); i++) {
+        if (s[i] === ' ') continue;
+        const e = tmp.getExtentOfChar(i);
+        x0 = Math.min(x0, e.x); x1 = Math.max(x1, e.x + e.width); y0 = Math.min(y0, e.y); y1 = Math.max(y1, e.y + e.height);
+      }
+      svg.removeChild(tmp);
+      if (x1 > x0) { box.setAttribute('x', x0 - 2); box.setAttribute('width', x1 - x0 + 4); box.setAttribute('y', y0 + 1); box.setAttribute('height', y1 - y0 - 2); }
+    }
+    function showReveals() {
+      QUESTIONS.forEach((q, i) => {
+        if (!q.reveal) return;
+        const g = document.getElementById(q.reveal), on = !!(Q[i] && Q[i].ans);
+        g.setAttribute('display', on ? 'inline' : 'none');
+        if (on) fitHighlight(g);
+      });
+    }
+    // ── Readings given with a question sit between the question/hint and the options ──
+    function showReadings() {
+      let box = document.getElementById('qReadings');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'qReadings'; box.className = 'q-readings';
+        const opts = document.getElementById('qOptions');
+        opts.parentNode.insertBefore(box, opts);
+      }
+      const q = QUESTIONS[cur] || {}, r = q.readings;
+      box.hidden = !r;
+      box.innerHTML = r ? `<table><caption>${q.readingsTitle || 'Readings'}</caption>${r.map(([k, v, n]) => `<tr><td>${k}</td><td class="val">${v}</td>${n ? `<td class="norm">(${n})</td>` : ''}</tr>`).join('')}</table>` : '';
+    }
+    RENDER_EXTRA = () => { showReveals(); showReadings(); };
+
+    initQuizNav();
+    resetQuiz();
+    initQuizFromURL();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => RENDER_EXTRA());
+  </script>
+</body>
+</html>
