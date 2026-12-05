@@ -72,6 +72,9 @@
     worksheet places under the question / above its worked solution. For
     pages whose per-question picture is not the shared circuit <svg> (e.g.
     filter_gain_quiz.html's canvas graph, rendered to an image).
+  - `printAnswer(st)` — optional per-question function returning the HTML
+    printed in place of the options, for a question answered on the drawing
+    itself (test_equipment_knowledge_basics.html's meter set-up question).
   - `RENDER_EXTRA` — optional `() => void`, called at the end of every
     renderQuestion(). For per-file logic that needs to run on EVERY render
     regardless of the current question — e.g. bjt_knowledge_ac_params_
@@ -1509,6 +1512,8 @@ let IPZ_ACTIVE = false;
 let PRINT_BLANK_LINES = false;
 function printAnswerArea(data, st) {
   const mark = '<span class="print-box"></span>';
+  // a question answered on the diagram itself (no visible options) prints its own blanks
+  if (data.printAnswer) return data.printAnswer(st);
   if (isBits(data)) {
     const head = document.querySelector('#qBits thead');
     let h = '<table class="print-table">' + (head ? head.outerHTML : '<thead><tr><th>Value</th><th colspan="4">Bits</th></tr></thead>') + '<tbody>';

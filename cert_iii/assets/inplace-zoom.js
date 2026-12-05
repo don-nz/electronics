@@ -12,7 +12,8 @@
        Ctrl+wheel (a laptop trackpad pinch) zooms at any time.
      - tapToZoom: a plain tap/click zooms 2× around that spot and the next tap
        zooms back out — for diagrams with nothing tappable inside them (the
-       quiz circuit panels). Leave it off for interactive diagrams (the
+       quiz circuit panels). Taps on an element with role="button" (e.g. a
+       meter dial drawn in a quiz figure) are left to the page. Leave it off for interactive diagrams (the
        breadboard simulators), where taps belong to the page.
      - wrap: put the svg in its own box, with the buttons in a strip ABOVE it
        rather than over its corner (for drawings whose labels reach the top
@@ -246,6 +247,8 @@ svg.ipz-panning, .ipz-stage.ipz-panning { cursor:grabbing !important; }
     svg.addEventListener('click', e => {
       if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; return; }
       if (opts.tapToZoom) {
+        // a tappable part drawn in the diagram (role="button") keeps its tap
+        if (e.target.closest && e.target.closest('[role="button"]')) return;
         e.stopPropagation();
         if (Math.abs(scale - 1) >= 0.001) reset(); else zoomAt(e.clientX, e.clientY, TAP_SCALE);
       }
