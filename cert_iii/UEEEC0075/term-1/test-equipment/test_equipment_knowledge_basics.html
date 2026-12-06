@@ -44,6 +44,13 @@
     #dmmLive .dmm-hit { fill: transparent; pointer-events: none; }
     #dmmLive.live .dmm-hit { pointer-events: all; cursor: pointer; }
     #dmmLive.live .dmm-hit:hover { fill: rgba(var(--colour-ui-primary-rgb), .12); }
+    #croLive .cro-btn rect { fill: var(--colour-panel); stroke: var(--colour-label); stroke-width: 1.5; }
+    #croLive .cro-btn text { fill: var(--colour-text-strong); font-size: 15px; font-weight: 700; pointer-events: none; }
+    #croLive .cro-btn.on rect { fill: var(--colour-ui-primary); stroke: var(--colour-ui-primary); }
+    #croLive .cro-btn.on text { fill: var(--colour-bg); }
+    #croLive.live .cro-btn { cursor: pointer; }
+    #croLive.live .cro-btn:hover rect { stroke: var(--colour-ui-primary); }
+    #croLive .cro-val { fill: var(--colour-voltage-label); font-size: 16px; font-weight: 700; }
     #dmmLive .dmm-read { fill: var(--colour-voltage-label); font-size: 34px; font-weight: 700; }
     #circuitSvg { font-family: 'Share Tech Mono', monospace; }
     .q-readings { margin: .2rem 0 .9rem; }
@@ -144,13 +151,13 @@
           <text class="rv-text" x="270" y="446"><tspan style="fill: var(--colour-ui-primary)">f</tspan><tspan style="fill: var(--colour-text)"> = 50 Hz</tspan></text></g>
       </g>
 
-      <!-- ════════════════════ FIG-CRO-DC — TP2 on DC coupling, 5 V/div ════════════════════ -->
+      <!-- ════════════════════ FIG-CRO-DC — TP2 with working CH1 controls (trace + controls live in #croLive) ════════════════════ -->
       <g id="fig-cro-dc">
         <use href="#cro-grat" />
-        <path id="crDC" fill="none" style="stroke: var(--colour-scope-input)" stroke-width="2.5" />
         <text class="ch1-label" x="52" y="185" text-anchor="end">1▸</text>
-        <text class="ckt-note" x="60" y="368">CH1 on TP2 (C1): 5 V/div · DC coupling</text>
-        <text class="ckt-note" x="60" y="390">Timebase: 5 ms/div</text>
+        <text class="ckt-note" x="60" y="376">Coupling</text>
+        <text class="ckt-note" x="60" y="418">CH1 V/div</text>
+        <text class="ckt-note" x="60" y="460">Time/div</text>
       </g>
 
       <!-- ════════════════════ FIG-RIPPLE — TP2 on AC coupling, 0.5 V/div ════════════════════ -->
@@ -372,6 +379,8 @@
           <use id="circuitRefUse" href="#fig-dmm" />
           <!-- live dial pointer, leads and display for fig-dmm — built by buildDmmLive(); visible-tree so taps reach it -->
           <g id="dmmLive" display="none"></g>
+          <!-- live trace and CH1 / timebase controls for fig-cro-dc — built by buildCroLive() -->
+          <g id="croLive" display="none"></g>
         </svg>
       </div>
     </div>
@@ -444,14 +453,13 @@
     // ripple: slow linear discharge, quick quarter-sine recharge
     const saw = (top, bot, period, rise) => i => { const t = i % period, fall = period - rise; return t < fall ? top + (bot - top) * t / fall : bot - (bot - top) * Math.sin((t - fall) / rise * Math.PI / 2); };
     document.getElementById('crSine').setAttribute('d', wavePath(i => 180 - 120 * Math.sin(2 * Math.PI * i / 160)));  // ±3 div, 4 div per cycle
-    document.getElementById('crDC').setAttribute('d', wavePath(saw(25, 39.4, 80, 16)));     // 18.5 V ≈ 3.7 div up, 0.36 div ripple, 10 ms
     document.getElementById('crRip').setAttribute('d', wavePath(saw(108, 252, 200, 40)));   // 3.6 div p-p, 5 div per cycle
 
     const V = s => `<span class="colour-voltage">${s}</span>`;
     const DMM = { leftPanel: 'circuit', circuitId: 'fig-dmm', circuitLabel: 'Digital multimeter', circuitViewBox: '90 0 340 290' };
     const CON = { leftPanel: 'circuit', circuitId: 'fig-connect', circuitLabel: 'Meter positions X, Y and Z', circuitViewBox: '0 30 560 230' };
     const CRO = { leftPanel: 'circuit', circuitId: 'fig-cro', circuitLabel: 'CRO screen', circuitViewBox: '20 5 470 455' };
-    const CRODC = { leftPanel: 'circuit', circuitId: 'fig-cro-dc', circuitLabel: 'CRO on TP2, DC coupled', circuitViewBox: '20 5 470 400' };
+    const CRODC = { leftPanel: 'circuit', circuitId: 'fig-cro-dc', circuitLabel: 'CRO on TP2 (across C1)', circuitViewBox: '20 5 470 480' };
     const RIP = { leftPanel: 'circuit', circuitId: 'fig-ripple', circuitLabel: 'CRO on TP2, AC coupled', circuitViewBox: '20 5 470 430' };
     const EAR = { leftPanel: 'circuit', circuitId: 'fig-earth', circuitLabel: 'Bridge rectifier and C1 with two CRO channels', circuitViewBox: '150 -24 500 300' };
     const GEN = { leftPanel: 'circuit', circuitId: 'fig-siggen', circuitLabel: 'Signal generator into a three-stage circuit', circuitViewBox: '0 40 645 195' };
@@ -770,20 +778,22 @@
     <div class="working-total">Forgetting the "milli" gives 0.05 Hz, which is obviously wrong for this wave: always ask whether the answer makes sense.</div>`
       },
       {
-        ...CRODC,
-        text: () => `CH1 is on TP2 (across C1) at 5 V/div, DC coupled. You can see the 18.5 V DC, but the ripple is too small to measure. What should you change?`,
-        hint: () => `You want to keep the small AC part, remove the large DC part, and then enlarge what's left.`,
-        options: () => shuffle([
-          { label: 'Switch CH1 to <b>AC coupling</b> (blocks the DC), then increase the sensitivity (e.g. <b>0.5 V/div</b>) so the ripple fills the screen', type: 'correct' },
-          { label: 'Increase to 50 V/div so the whole signal fits', type: 'wrong' },
-          { label: 'Keep DC coupling and set 0.5 V/div', type: 'wrong' },
-          { label: 'Change the timebase to 50 ms/div', type: 'wrong' },
-        ]),
-        correctExplain: () => `<b>AC coupling</b>, then a more sensitive V/div`,
+        ...CRODC, croSetup: true,
+        readingsTitle: 'Your CRO settings',
+        readings: st => { const u = croState(st); return [['Coupling', COUP[u.coup]], ['CH1 V/div', VDIV_TXT[u.v]], ['Time/div', TDIV_TXT[u.t]]]; },
+        text: () => `CH1 is on TP2 (across C1). You can see the 18.5 V DC, but the ripple riding on it is too small to measure. <b>Set the CRO</b> so the ripple fills most of the screen without going off it.`,
+        hint: () => `Tap the coupling buttons and the − / + buttons. You want to remove the large DC part, then enlarge what's left.`,
+        options: () => [
+          { label: '<b>AC coupling</b> at <b>0.5 V/div</b>', type: 'correct' },
+          { label: '', type: 'wrong' },   // filled in with the student's own settings by croSync()
+        ],
+        printAnswer: () => `<div class="print-options"><div class="print-choice">Coupling (DC / AC / GND): <span class="print-blank-inline"></span></div><div class="print-choice">CH1 V/div: <span class="print-blank-inline"></span></div></div>`,
+        correctExplain: () => `<b>AC coupling</b>, then <b>0.5 V/div</b>`,
         working: () => `
     <div class="working-line">AC coupling puts a capacitor in series with the input, blocking the steady DC. The trace drops to the centre line and shows only the ripple.</div>
-    <div class="working-line">With the DC gone, the V/div can be turned right down to magnify the ripple. On DC coupling at 0.5 V/div the 18.5 V trace would go off the top of the screen.</div>
-    <div class="working-total">Use DC coupling to measure the DC level, and AC coupling to look at ripple or noise riding on it.</div>`
+    <div class="working-line">With the DC gone, the V/div can be turned down to magnify the ripple: at 0.5 V/div it spans about 3.6 divisions. At 1 V/div it is under 2 divisions (hard to read accurately); at 0.2 V/div it goes off the screen. On DC coupling, anything below 5 V/div sends the 18.5 V trace off the top.</div>
+    <div class="working-line">Time/div doesn't change the height. 2 ms/div shows two ripple cycles clearly.</div>
+    <div class="working-total">Use DC coupling to measure the DC level, and AC coupling to look at ripple or noise riding on it. GND coupling disconnects the input and shows where 0 V sits on the screen.</div>`
       },
       {
         ...RIP, reveal: 'rvRip',
@@ -1032,10 +1042,78 @@
       document.getElementById('dmmGhost').setAttribute('display', read ? 'none' : 'inline');
     }
     buildDmmLive();
+
+    // ── Live CRO on fig-cro-dc: TP2 = 18.5 V DC with 1.8 V p-p, 100 Hz ripple. Coupling and the
+    //    V/div and time/div steps are tappable on the set-up question; Q[i].cro holds the settings,
+    //    mapped onto the single-select answer like the meter set-up. ──
+    const COUP = ['DC', 'AC', 'GND'];
+    const VDIV = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20], VDIV_TXT = ['0.1 V', '0.2 V', '0.5 V', '1 V', '2 V', '5 V', '10 V', '20 V'];
+    const TDIV = [0.5, 1, 2, 5, 10, 20], TDIV_TXT = ['0.5 ms', '1 ms', '2 ms', '5 ms', '10 ms', '20 ms'];
+    const CRO_START = { coup: 0, v: 5, t: 3 }, CRO_OK = { coup: 1, v: 2 };
+    function croState(st) { return (st && st.cro) || (st && st.ans && st.sel === st.cor ? { ...CRO_START, ...CRO_OK } : CRO_START); }
+    function tp2(ms) {   // TP2 voltage: C1 discharging slowly, recharged by a quarter-sine every 10 ms
+      const T = 10, rise = 2, t = ((ms % T) + T) % T, top = 19.4, bot = 17.6;
+      return t < T - rise ? top - (top - bot) * t / (T - rise) : bot + (top - bot) * Math.sin((t - (T - rise)) / rise * Math.PI / 2);
+    }
+    function buildCroLive() {
+      const g = document.getElementById('croLive'), NS = 'http://www.w3.org/2000/svg';
+      const add = (parent, tag, a, txt) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (txt) e.textContent = txt; parent.appendChild(e); return e; };
+      const clip = add(add(g, 'defs', {}), 'clipPath', { id: 'croClip' });
+      add(clip, 'rect', { x: 61, y: 21, width: 398, height: 318 });
+      add(g, 'path', { id: 'croTrace', fill: 'none', 'clip-path': 'url(#croClip)', style: 'stroke: var(--colour-scope-input)', 'stroke-width': 2.5 });
+      const btn = (x, y, w, label, data) => {
+        const b = add(g, 'g', { class: 'cro-btn', role: 'button', 'aria-label': label, ...data });
+        add(b, 'rect', { x, y, width: w, height: 30, rx: 6 });
+        add(b, 'text', { x: x + w / 2, y: y + 20, 'text-anchor': 'middle' }, label);
+        return b;
+      };
+      COUP.forEach((c, k) => btn(160 + 62 * k, 356, 54, c, { 'data-coup': k }));
+      btn(160, 398, 40, '−', { 'data-v': -1 }); btn(320, 398, 40, '+', { 'data-v': 1 });
+      btn(160, 440, 40, '−', { 'data-t': -1 }); btn(320, 440, 40, '+', { 'data-t': 1 });
+      add(g, 'text', { id: 'croV', class: 'cro-val', x: 260, y: 419, 'text-anchor': 'middle' });
+      add(g, 'text', { id: 'croT', class: 'cro-val', x: 260, y: 461, 'text-anchor': 'middle' });
+      g.addEventListener('click', e => {
+        const b = e.target.closest('.cro-btn'), st = Q[cur];
+        if (!b || !QUESTIONS[cur].croSetup || st.ans) return;
+        const u = st.cro = { ...croState(st) };
+        if (b.dataset.coup) u.coup = +b.dataset.coup;
+        if (b.dataset.v) u.v = Math.max(0, Math.min(VDIV.length - 1, u.v + +b.dataset.v));
+        if (b.dataset.t) u.t = Math.max(0, Math.min(TDIV.length - 1, u.t + +b.dataset.t));
+        croSync(st);
+        drawCro(); showReadings();
+      });
+    }
+    function croSync(st) {
+      const u = st.cro, ok = u.coup === CRO_OK.coup && u.v === CRO_OK.v;
+      const blank = u.coup === CRO_START.coup && u.v === CRO_START.v && u.t === CRO_START.t;
+      st.opts[1].label = `<b>${COUP[u.coup]}</b> coupling at <b>${VDIV_TXT[u.v]}/div</b> (${TDIV_TXT[u.t]}/div)`;
+      st.sel = ok ? st.cor : blank ? null : 1;
+    }
+    function drawCro() {
+      const g = document.getElementById('croLive'), q = QUESTIONS[cur] || {}, st = Q[cur];
+      const on = q.circuitId === 'fig-cro-dc' && document.getElementById('summaryPanel').style.display === 'none';
+      g.setAttribute('display', on ? 'inline' : 'none');
+      if (!on) return;
+      const u = croState(st);
+      g.classList.toggle('live', !!q.croSetup && !st.ans);
+      g.querySelectorAll('[data-coup]').forEach(b => b.classList.toggle('on', +b.dataset.coup === u.coup));
+      document.getElementById('croV').textContent = VDIV_TXT[u.v] + '/div';
+      document.getElementById('croT').textContent = TDIV_TXT[u.t] + '/div';
+      const vd = VDIV[u.v], td = TDIV[u.t];
+      let d = '';
+      for (let x = 60; x <= 460; x++) {
+        const ms = (x - 60) / 40 * td, raw = tp2(ms);
+        const v = u.coup === 2 ? 0 : u.coup === 1 ? raw - 18.5 : raw;
+        const y = Math.max(-2000, Math.min(2000, 180 - v / vd * 40));
+        d += (x === 60 ? 'M ' : ' L ') + x + ',' + y.toFixed(1);
+      }
+      document.getElementById('croTrace').setAttribute('d', d);
+    }
+    buildCroLive();
     RENDER_EXTRA = () => {
-      showReveals(); showReadings(); drawDmm();
-      // the set-up question is answered on the meter itself, so its two hidden options stay hidden
-      if (QUESTIONS[cur] && QUESTIONS[cur].dmmSetup) document.getElementById('qOptions').style.display = 'none';
+      showReveals(); showReadings(); drawDmm(); drawCro();
+      // the set-up questions are answered on the drawing itself, so their two hidden options stay hidden
+      if (QUESTIONS[cur] && (QUESTIONS[cur].dmmSetup || QUESTIONS[cur].croSetup)) document.getElementById('qOptions').style.display = 'none';
     };
 
     initQuizNav();
