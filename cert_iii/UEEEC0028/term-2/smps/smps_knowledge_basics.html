@@ -1,0 +1,569 @@
+<!--
+  UEEEC0028 — SMPS knowledge: what each part does, and faults (built 2026-12-06).
+  The figure is the forward-converter drawing from smps_forward_converter_simulator.html (copied static: glow circles,
+  the duty-cycle label and element ids removed, V out shown as +12 V). Each question zooms to the part it is about
+  (FULL / PRI / START / SEC / FB viewBoxes). Same drawing choices and assumed values as the simulator: U3 + = sample,
+  − = D5 reference; a brighter U2 LED = shorter on-time; D max 45 %; current limit 0.5 V across R1 (0R39).
+  Bus = 230 ÷ 0.707 − 1.2 ≈ 324 V. Fault questions give measurements in a readings table [point, reading, normal].
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../../assets/theme-init.js"></script>
+  <script src="../../../assets/shapes.js"></script>
+  <script src="../../../assets/quiz-engine.js"></script>
+  <title>SMPS Parts &amp; Faults Quiz</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../../assets/quiz-common.css">
+  <script src="../../../assets/breadcrumb.js" defer></script>
+  <style>
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-fuse-label { fill: var(--colour-fuse-labels); font-size: 14px; font-weight: 700; }
+    .ckt-l-label { fill: var(--colour-inductor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 13px; font-weight: 700; }
+    .ckt-bjt-label { fill: var(--colour-bjt-labels); font-size: 14px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    #circuitSvg { font-family: 'Share Tech Mono', monospace; }
+    .q-readings { margin: .2rem 0 .9rem; }
+    .q-readings table { min-width: 14rem; border-collapse: collapse; font-family: 'Share Tech Mono', monospace; font-size: .9rem; }
+    .q-readings caption { white-space: nowrap; text-align: left; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--colour-label); padding-bottom: .25rem; }
+    .q-readings td { padding: .25rem .9rem .25rem 0; border-bottom: 1px solid var(--colour-border); }
+    .q-readings td.val { font-weight: bold; color: var(--colour-voltage-label); padding-right: 0; }
+    .q-readings td.norm { color: var(--colour-label); font-size: .8rem; padding-left: .6rem; }
+  </style>
+</head>
+
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <!-- ════════════════════ FIG-SMPS — the simulator's forward converter (wires full length first, parts on top) ════════════════════ -->
+      <g id="fig-smps">
+        
+        <g fill="none" style="stroke: var(--colour-series)" stroke-width="2">
+          <!-- ── MAINS: A through F1 to the bridge, N to the bridge ── -->
+          <polyline points="20,100 90,100 90,155 110,155" />
+          <polyline points="20,230 235,230 235,155 210,155" />
+          <!-- ── BRIDGE ── -->
+          <polygon points="160,105 210,155 160,205 110,155" />
+          <line x1="160" y1="105" x2="160" y2="60" />
+          <path d="M 160,205 L 160,222 A 8 8 0 0 1 160,238 L 160,440" />
+          <!-- ── PRIMARY BUS + / BUS − ── -->
+          <line x1="160" y1="60" x2="574" y2="60" />
+          <line x1="160" y1="440" x2="590" y2="440" />
+          <!-- ── C1, R2 + D4, C5 columns ── -->
+          <line x1="270" y1="60" x2="270" y2="440" />
+          <line x1="310" y1="60" x2="310" y2="440" />
+          <polyline points="310,200 345,200 345,440" />
+          <line x1="345" y1="200" x2="360" y2="200" />
+          <!-- ── U1 Com to bus − ── -->
+          <line x1="415" y1="300" x2="415" y2="440" />
+          <!-- ── RESET WINDING: D1 to bus +, bottom to bus − (hops the U1 → Q1 wires) ── -->
+          <line x1="520" y1="60" x2="520" y2="105" />
+          <path d="M 520,165 L 520,217 A 8 8 0 0 1 520,233 L 520,264 A 8 8 0 0 1 520,280 L 520,440" />
+          <!-- ── PRIMARY: bus + to T1, T1 to Q1 collector; Q1 emitter, R1 to bus − ── -->
+          <line x1="574" y1="60" x2="574" y2="100" />
+          <line x1="574" y1="180" x2="574" y2="191" />
+          <line x1="574" y1="259" x2="574" y2="440" />
+          <!-- ── U1 → Q1 base, R1 top → U1 I limit ── -->
+          <line x1="470" y1="225" x2="543" y2="225" />
+          <line x1="470" y1="272" x2="574" y2="272" />
+          <!-- ── U2 transistor: emitter to bus −, collector round to U1 PWM+ (hops bus −) ── -->
+          <line x1="590" y1="440" x2="590" y2="478" />
+          <path d="M 590,532 L 590,555 L 490,555 L 490,448 A 8 8 0 0 0 490,432 L 490,295 L 470,295" />
+          <!-- ── SECONDARY: T1 → D2 → X → L1 → OUT +; T1 bottom → Common ── -->
+          <polyline points="634,100 740,100" />
+          <line x1="740" y1="100" x2="1085" y2="100" />
+          <polyline points="634,180 650,180 650,440" />
+          <line x1="622" y1="440" x2="1085" y2="440" />
+          <!-- ── D3, C2–C4, R4 + D5, sampling network columns ── -->
+          <line x1="740" y1="100" x2="740" y2="440" />
+          <line x1="870" y1="100" x2="870" y2="440" />
+          <line x1="1000" y1="100" x2="1000" y2="440" />
+          <line x1="1050" y1="100" x2="1050" y2="440" />
+          <!-- ── U3 inputs: − to the D5 reference, + to RV1's wiper (hops D5's column) ── -->
+          <polyline points="965,322 980,322 980,215 1000,215" />
+          <path d="M 965,358 L 992,358 A 8 8 0 0 1 1008,358 L 1025,358 L 1025,235 L 1033,235" />
+          <!-- ── C6 across U3, U3 output → R3 → U2's LED (hops Common) ── -->
+          <polyline points="905,340 905,290 965,290 965,322" />
+          <path d="M 905,340 L 905,432 A 8 8 0 0 1 905,448 L 905,555 L 622,555 L 622,530" />
+          <line x1="622" y1="480" x2="622" y2="440" />
+        </g>
+
+        <!-- isolation barrier: T1's core and U2 -->
+        <line x1="604" y1="30" x2="604" y2="580" style="stroke: var(--colour-label)" stroke-width="1.2" stroke-dasharray="6 5" opacity=".7" />
+        <text class="ckt-note" x="596" y="26" text-anchor="end">mains side (hot)</text>
+        <text class="ckt-note" x="612" y="26">isolated side</text>
+
+        <!-- junction dots -->
+        <g style="fill: var(--colour-series)">
+          <circle cx="110" cy="155" r="4" /><circle cx="210" cy="155" r="4" /><circle cx="160" cy="105" r="4" /><circle cx="160" cy="205" r="4" />
+          <circle cx="270" cy="60" r="4" /><circle cx="270" cy="440" r="4" /><circle cx="310" cy="60" r="4" /><circle cx="310" cy="200" r="4" />
+          <circle cx="310" cy="440" r="4" /><circle cx="345" cy="200" r="4" /><circle cx="345" cy="440" r="4" /><circle cx="415" cy="440" r="4" />
+          <circle cx="520" cy="60" r="4" /><circle cx="520" cy="440" r="4" /><circle cx="574" cy="272" r="4" /><circle cx="574" cy="440" r="4" />
+          <circle cx="740" cy="100" r="4" /><circle cx="740" cy="440" r="4" /><circle cx="650" cy="440" r="4" /><circle cx="870" cy="100" r="4" />
+          <circle cx="870" cy="440" r="4" /><circle cx="1000" cy="100" r="4" /><circle cx="1000" cy="440" r="4" /><circle cx="1050" cy="100" r="4" />
+          <circle cx="1050" cy="440" r="4" /><circle cx="1000" cy="215" r="4" /><circle cx="905" cy="340" r="4" /><circle cx="965" cy="322" r="4" />
+        </g>
+
+        <!-- mains terminals -->
+        <circle cx="20" cy="100" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="20" cy="230" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="20" y="86" text-anchor="middle">A</text>
+        <text class="ckt-rail-label" x="20" y="256" text-anchor="middle">N</text>
+        <text class="ckt-pin" x="20" y="272" text-anchor="middle">230 V</text>
+        <!-- F1 -->
+        <g transform="translate(55,100)">
+          <rect x="-20" y="-8" width="40" height="16" rx="3" style="fill: var(--colour-panel); stroke: var(--colour-fuse)" stroke-width="2" />
+          <line x1="-20" y1="0" x2="20" y2="0" style="stroke: var(--colour-fuse)" stroke-width="1.5" />
+          <text class="ckt-fuse-label" x="0" y="-15" text-anchor="middle">F1</text>
+        </g>
+        <!-- DB1 -->
+        <use href="#diode-right" transform="translate(135,130) rotate(-45)" />
+        <use href="#diode-right" transform="translate(185,130) rotate(-135)" />
+        <use href="#diode-right" transform="translate(135,180) rotate(-135)" />
+        <use href="#diode-right" transform="translate(185,180) rotate(-45)" />
+        <text class="ckt-diode-label" x="160" y="160" text-anchor="middle">DB1</text>
+        <!-- C1 -->
+        <g transform="translate(270,250)"><use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="-16" y="-8" text-anchor="middle">+</text>
+          <text class="ckt-cap-label" x="-16" y="30" text-anchor="end">C1</text>
+          <text class="ckt-value" x="-16" y="46" text-anchor="end">470µ</text>
+          <text class="ckt-value" x="-16" y="61" text-anchor="end">400 V</text></g>
+        <text class="ckt-rail-label" x="200" y="50" text-anchor="middle">324 V</text>
+        <!-- R2, D4, C5 -->
+        <g transform="translate(310,90)"><use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="-19" y="36" text-anchor="end">R2</text>
+          <text class="ckt-value" x="-19" y="52" text-anchor="end">22k</text></g>
+        <use href="#zener-up" transform="translate(310,330)" />
+        <text class="ckt-diode-label" x="295" y="326" text-anchor="end">D4</text>
+        <text class="ckt-value" x="295" y="342" text-anchor="end">5V6</text>
+        <g transform="translate(345,330)"><use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="16" y="-8">+</text>
+          <text class="ckt-cap-label" x="16" y="22">C5</text>
+          <text class="ckt-value" x="16" y="37">10µ</text></g>
+        <!-- U1 -->
+        <rect x="360" y="170" width="110" height="130" rx="5" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="ckt-block" x="415" y="192" text-anchor="middle">U1</text>
+        <text class="ckt-pin" x="415" y="208" text-anchor="middle">Osc &amp; PWM</text>
+        <text class="ckt-pin" x="366" y="204">Vcc</text>
+        <text class="ckt-pin" x="464" y="229" text-anchor="end">OUT</text>
+        <text class="ckt-pin" x="464" y="276" text-anchor="end">I lim</text>
+        <text class="ckt-pin" x="464" y="291" text-anchor="end">PWM+</text>
+        <text class="ckt-pin" x="404" y="294" text-anchor="end">Com</text>
+        <!-- T1 with reset winding and D1 -->
+        <use href="#diode-up" transform="translate(520,82)" />
+        <text class="ckt-diode-label" x="504" y="86" text-anchor="end">D1</text>
+        <path d="M 520,105 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20" fill="none" style="stroke: var(--colour-inductor)" stroke-width="2.5" />
+        <path d="M 574,100 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20" fill="none" style="stroke: var(--colour-inductor)" stroke-width="2.5" />
+        <path d="M 634,100 a 10,10 0 0 0 0,20 a 10,10 0 0 0 0,20 a 10,10 0 0 0 0,20 a 10,10 0 0 0 0,20" fill="none" style="stroke: var(--colour-inductor)" stroke-width="2.5" />
+        <line x1="598" y1="92" x2="598" y2="188" style="stroke: var(--colour-label)" stroke-width="2.5" />
+        <line x1="610" y1="92" x2="610" y2="188" style="stroke: var(--colour-label)" stroke-width="2.5" />
+        <text class="ckt-l-label" x="604" y="206" text-anchor="middle">T1</text>
+        <text class="ckt-pin" x="536" y="182">reset</text>
+        <!-- Q1 + R1 -->
+        <use href="#bjt-npn-shape" transform="translate(560,225)" />
+        <text class="ckt-bjt-label" x="545" y="200" text-anchor="end">Q1</text>
+        <g transform="translate(574,285) scale(1,0.75)"><use href="#resistor-vertical" /></g>
+        <text class="ckt-r-label" x="560" y="312" text-anchor="end">R1</text>
+        <text class="ckt-value" x="560" y="327" text-anchor="end">0R39</text>
+        <!-- U2 optocoupler -->
+        <rect x="566" y="466" width="76" height="76" rx="4" fill="none" style="stroke: var(--colour-gain)" stroke-width="1.5" stroke-dasharray="4 3" />
+        <text class="ckt-block" x="604" y="560" text-anchor="middle" style="font-size: 12px">U2</text>
+        <line x1="580" y1="490" x2="580" y2="520" style="stroke: var(--colour-bjt)" stroke-width="2.5" />
+        <polyline points="590,478 590,490 580,498" fill="none" style="stroke: var(--colour-bjt)" stroke-width="2" />
+        <polyline points="580,512 590,520 590,532" fill="none" style="stroke: var(--colour-bjt)" stroke-width="2" />
+        <polygon points="588,488 584,496 580,490" style="fill: var(--colour-bjt)" />
+        <g transform="translate(622,505)"><use href="#led-up" transform="scale(1)" /></g>
+        <!-- secondary: D2, D3, L1, C2–C4 -->
+        <use href="#diode-right" transform="translate(690,100)" />
+        <text class="ckt-diode-label" x="690" y="82" text-anchor="middle">D2</text>
+        <use href="#diode-up" transform="translate(740,170)" />
+        <text class="ckt-diode-label" x="756" y="174">D3</text>
+        <g transform="translate(795,100)"><rect x="-50" y="-12" width="100" height="16" style="fill: var(--colour-panel)" /><use href="#inductor-shape" /></g>
+        <text class="ckt-l-label" x="795" y="76" text-anchor="middle">L1</text>
+        <text class="ckt-value" x="795" y="128" text-anchor="middle">110µH</text>
+        <g transform="translate(870,250)"><use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="-16" y="-8" text-anchor="middle">+</text>
+          <text class="ckt-cap-label" x="-18" y="22" text-anchor="end">C2–C4</text>
+          <text class="ckt-value" x="-18" y="37" text-anchor="end">3 × 2200µ</text></g>
+        <!-- R4 + D5 reference -->
+        <g transform="translate(1000,125) scale(1,0.75)"><use href="#resistor-vertical" /></g>
+        <text class="ckt-r-label" x="986" y="150" text-anchor="end">R4</text>
+        <text class="ckt-value" x="986" y="165" text-anchor="end">390R</text>
+        <use href="#zener-up" transform="translate(1000,265)" />
+        <text class="ckt-diode-label" x="1016" y="252">D5</text>
+        <text class="ckt-value" x="1016" y="290">3V9</text>
+        <!-- R5 / RV1 / R6 sampling network -->
+        <g transform="translate(1050,125) scale(1,0.75)"><use href="#resistor-vertical" /></g>
+        <g transform="translate(1050,205) scale(1,0.75)"><use href="#resistor-vertical" /></g>
+        <g transform="translate(1050,290) scale(1,0.75)"><use href="#resistor-vertical" /></g>
+        <polygon points="1033,229 1033,241 1040,235" style="fill: var(--colour-resistor)" />
+        <text class="ckt-r-label" x="1068" y="150">R5</text><text class="ckt-value" x="1068" y="165">3k3</text>
+        <text class="ckt-r-label" x="1068" y="230">RV1</text><text class="ckt-value" x="1068" y="245">500R</text>
+        <text class="ckt-r-label" x="1068" y="315">R6</text><text class="ckt-value" x="1068" y="330">1k5</text>
+        <!-- U3 error amplifier, C6, R3 -->
+        <polygon points="905,340 965,302 965,378" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="ckt-pin" x="957" y="326" text-anchor="end">−</text>
+        <text class="ckt-pin" x="957" y="362" text-anchor="end">+</text>
+        <text class="ckt-block" x="938" y="396" text-anchor="middle">U3</text>
+        <g transform="translate(935,290)"><use href="#cap-shape" /></g>
+        <text class="ckt-cap-label" x="935" y="276" text-anchor="middle">C6</text>
+        <text class="ckt-value" x="960" y="276">22p</text>
+        <g transform="translate(770,555) scale(0.6)"><use href="#resistor-horizontal" /></g>
+        <text class="ckt-r-label" x="770" y="540" text-anchor="middle">R3</text>
+        <text class="ckt-value" x="770" y="583" text-anchor="middle">330R</text>
+        <!-- output terminals -->
+        <circle cx="1085" cy="100" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="1085" cy="440" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="1085" y="86" text-anchor="middle">+</text>
+        <text class="ckt-rail-label" x="1085" y="72" text-anchor="end">+12 V</text>
+        <text class="ckt-rail-label" x="1085" y="466" text-anchor="middle">−</text>
+        <text class="ckt-note" x="700" y="458">Common</text>
+        <text class="ckt-note" x="200" y="458">bus − (hot)</text>
+      </g>
+    </defs>
+  </svg>
+
+  <div class="crumb" id="crumb" data-current="SMPS Parts &amp; Faults"></div>
+  <header>
+    <h1>SMPS Parts &amp; Faults</h1>
+    <p>What Each Part Does · Why Switch-mode · Start-up Supply · Feedback Loop · Isolation &amp; Safety · Fault Diagnosis</p>
+  </header>
+
+  <div class="quiz-wrap" id="quizWrap">
+
+    <div class="circuit-col">
+      <div class="circuit-panel">
+        <div class="panel-label" id="circuitRefLabel">Reference circuit</div>
+        <svg id="circuitSvg" viewBox="0 15 1100 590" xmlns="http://www.w3.org/2000/svg">
+          <use id="circuitRefUse" href="#fig-smps" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="questions-col">
+      <div class="card">
+        <div class="progress-wrap">
+          <div id="progressDots" style="display:contents"></div>
+          <span class="progress-label" id="progressLabel"></span>
+          <a id="menuLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+        </div>
+
+        <div class="q-panel" id="qPanel">
+          <div class="q-header">
+            <div class="q-num" id="qNum"></div>
+            <div>
+              <div class="q-text" id="qText"></div>
+              <div class="q-hint" id="qHint"></div>
+            </div>
+          </div>
+
+          <div class="options" id="qOptions"></div>
+          <div class="match-wrap" id="qMatch" style="display:none">
+            <div class="match-pool-row" id="matchPoolRow">
+              <div class="match-pool-arrow">▶</div>
+              <div class="match-pool" id="matchPool"></div>
+            </div>
+            <div class="match-columns" id="matchColumns"></div>
+          </div>
+          <div class="selected-list" id="qSelectedList" style="display:none"></div>
+          <div class="result-banner" id="qBanner"><span id="qIcon"></span>&nbsp;<span id="qBannerText"></span></div>
+          <div class="working-box" id="qWorking">
+            <div class="working-title">Worked Solution</div>
+            <div id="qWorkingContent"></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-prev" id="qBack" onclick="backQuestion()" style="display:none">← Prev</button>
+            <button class="btn btn-check" id="qCheck" onclick="checkAnswer()" disabled>Check</button>
+            <button class="btn btn-next" id="qNext" onclick="nextQuestion()" style="display:none">Next →</button>
+            <button class="btn btn-summary" id="qSummary" onclick="showSummary()" style="display:none">See Summary →</button>
+            <button class="btn btn-shuffle" onclick="resetQuiz()">↺ Restart</button>
+          </div>
+        </div>
+
+        <div id="summaryPanel" style="display:none">
+          <div class="summary-head">
+            <div class="summary-title">Quiz Summary</div>
+            <button class="btn btn-shuffle" onclick="resetQuiz()">↺ Restart</button>
+          </div>
+          <div id="summaryContent"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>Shapes.use('circuit-components', 'diodes-led', 'bjt-symbols');</script>
+  <script>
+    const V = s => `<span class="colour-voltage">${s}</span>`;
+    const FIG = { leftPanel: 'circuit', circuitId: 'fig-smps' };
+    const FULL = { ...FIG, circuitLabel: 'Off-line SMPS (forward converter)', circuitViewBox: '0 15 1100 590' };
+    const PRI = { ...FIG, circuitLabel: 'Mains (hot) side', circuitViewBox: '0 40 625 530' };
+    const START = { ...FIG, circuitLabel: 'U1 start-up supply', circuitViewBox: '195 40 445 480' };
+    const SEC = { ...FIG, circuitLabel: 'Isolated output side', circuitViewBox: '600 40 500 430' };
+    const FB = { ...FIG, circuitLabel: 'Feedback loop', circuitViewBox: '600 90 500 500' };
+    const ok = (st, n, what) => { const wrong = st.opts.filter((o, i) => st.place[i] !== st.cor[i]).length; return wrong === 0 ? `All ${n} ${what} in the right place` : `${n - wrong} of ${n} ${what} in the right place`; };
+
+    const QUESTIONS = [
+      // ───────────── What each part does ─────────────
+      {
+        ...PRI,
+        kind: 'match',
+        columns: () => ['F1', 'C1', 'R1', 'D1'],
+        text: () => `These parts are on the mains (hot) side of this circuit. <span style="color:var(--colour-ui-primary)">Place</span> each job under the part that does it.`,
+        hint: () => `Follow the current: in through F1 and DB1, stored on C1, switched through T1 by Q1. What happens to T1's core energy when Q1 turns off?`,
+        options: () => shuffle([
+          { label: 'Breaks the circuit if a fault draws too much current', col: 0 },
+          { label: 'Stores the rectified mains as about <b>324 V DC</b> (the bus)', col: 1 },
+          { label: 'Turns Q1\'s current into a small voltage so U1 can <b>limit</b> it', col: 2 },
+          { label: 'Returns T1\'s magnetising energy to the bus each cycle (core <b>reset</b>)', col: 3 },
+        ]),
+        correctExplain: st => ok(st, 4, 'jobs'),
+        working: () => `
+    <div class="working-line"><b>F1</b> protects the mains wiring; it usually only blows when something on the hot side has failed short (often Q1).</div>
+    <div class="working-line"><b>C1</b>: 230 ÷ 0.707 − 1.2 ≈ <b>324 V</b> DC straight off the mains through DB1: no mains transformer at all.</div>
+    <div class="working-line"><b>R1</b> (0.39 Ω): Q1's current × R1 is fed to U1's I lim pin. About 0.5 V across it (≈ 1.3 A) ends the pulse early.</div>
+    <div class="working-total"><b>D1</b> and the reset winding: a forward converter's core must be "emptied" every cycle, or it saturates within a few cycles and Q1 is destroyed. When Q1 turns off, the reset winding pushes that energy back into C1 through D1.</div>`
+      },
+      {
+        ...SEC,
+        kind: 'match',
+        columns: () => ['D3', 'L1', 'C2–C4', 'U2'],
+        text: () => `These parts are on the isolated side. <span style="color:var(--colour-ui-primary)">Place</span> each job under the part that does it.`,
+        hint: () => `D2 conducts while Q1 is on. What keeps the output supplied while Q1 is off?`,
+        options: () => shuffle([
+          { label: 'Keeps L1\'s current flowing while Q1 is <b>off</b> (freewheel diode)', col: 0 },
+          { label: 'Stores energy each pulse and smooths the current to the load', col: 1 },
+          { label: 'Holds the output steady and removes the switching ripple', col: 2 },
+          { label: 'Carries the feedback signal across the isolation barrier, by light', col: 3 },
+        ]),
+        correctExplain: st => ok(st, 4, 'jobs'),
+        working: () => `
+    <div class="working-line">While Q1 is on, T1's secondary drives current through <b>D2</b> into L1 and the load. When Q1 turns off, L1 keeps its current flowing (an inductor resists change), and <b>D3</b> gives it a path back round.</div>
+    <div class="working-line"><b>L1</b> and <b>C2–C4</b> form an LC filter at 50 kHz: L1 averages the pulses, the capacitors hold the voltage and soak up what ripple is left.</div>
+    <div class="working-total"><b>U2</b> (optocoupler): an LED and a phototransistor in one package. The only link across the barrier is light, so the output side stays isolated from the mains.</div>`
+      },
+      {
+        ...FULL,
+        text: () => `Why does this supply switch at <b>50 kHz</b> instead of using a 50 Hz mains transformer, like a linear supply?`,
+        hint: () => `Think about the size of the transformer, and about how much heat Q1 makes when it is fully on or fully off.`,
+        options: () => shuffle([
+          { label: 'At 50 kHz the transformer and filter can be <b>much smaller and lighter</b>, and Q1 wastes little power because it is either fully on or fully off: <b>high efficiency</b> (80–90%)', type: 'correct' },
+          { label: 'High frequencies are safer to touch than 50 Hz', type: 'wrong' },
+          { label: 'So the output has no ripple at all', type: 'wrong' },
+          { label: 'A 50 Hz transformer can\'t step 230 V down to 12 V', type: 'wrong' },
+        ]),
+        correctExplain: () => `<b>Small, light</b> magnetics and <b>high efficiency</b>`,
+        working: () => `
+    <div class="working-line">The core size a transformer needs falls as frequency rises: at 50 kHz, T1 is a fraction of the size of a 50 Hz transformer for the same power. L1 and C2–C4 shrink for the same reason.</div>
+    <div class="working-line">A linear regulator drops the extra voltage as heat (a 7805 from 12 V wastes 58%). Q1 is a switch: fully on (almost no voltage across it) or fully off (no current), so it makes little heat. The output is set by <b>how long</b> it is on (the duty cycle).</div>
+    <div class="working-total">The price: more parts, switching noise (EMI) to filter, and a mains-voltage hot side that is dangerous to work on.</div>`
+      },
+      {
+        ...START,
+        text: () => `What do R2, D4 and C5 do?`,
+        hint: () => `U1 needs a low-voltage supply of its own before Q1 has ever switched. Where can that come from?`,
+        options: () => shuffle([
+          { label: 'They make U1\'s own supply (V<sub>cc</sub>, about 5.6 V) from the 324 V bus, so it can <b>start</b> switching Q1', type: 'correct' },
+          { label: 'They set the output voltage', type: 'wrong' },
+          { label: 'They filter the mains before the bridge', type: 'wrong' },
+          { label: 'They provide the 3.9 V reference for U3', type: 'wrong' },
+        ]),
+        correctExplain: () => `U1's <b>supply</b> (start-up)`,
+        working: () => `
+    <div class="working-line">R2 (22 kΩ) drops most of the 324 V; D4 (5.6 V zener) holds U1's V<sub>cc</sub> steady; C5 smooths it and stores charge for the current pulses U1 draws to drive Q1. It's a zener shunt regulator.</div>
+    <div class="working-total">Fault-finding: if C1 has its 324 V but U1's V<sub>cc</sub> is 0 V, nothing switches and the supply is dead with an intact fuse. R2 (a high-value resistor with a lot of voltage across it) is a common failure.</div>`
+      },
+      {
+        ...FB,
+        text: () => `The load on the output suddenly increases and the output dips slightly. How does the loop bring it back to 12 V?`,
+        hint: () => `Follow it round: the sample from RV1, U3 comparing with D5, U2's LED, U1's on-time. In this circuit a brighter LED means shorter pulses.`,
+        options: () => shuffle([
+          { label: 'The sample falls below D5\'s 3.9 V, so U3\'s output falls, U2\'s LED <b>dims</b>, and U1 makes Q1\'s <b>on-time longer</b> until the output is back at 12 V', type: 'correct' },
+          { label: 'U3\'s output rises, U2\'s LED brightens, and U1 makes the on-time shorter', type: 'wrong' },
+          { label: 'U1 raises the switching frequency until the output recovers', type: 'wrong' },
+          { label: 'Nothing: C2–C4 supply the extra current permanently', type: 'wrong' },
+        ]),
+        correctExplain: () => `LED <b>dims</b>, so Q1's <b>on-time gets longer</b>`,
+        working: () => `
+    <div class="working-line">R5 / RV1 / R6 feed U3 a fraction of the output (3.9 V at exactly 12 V). U3 compares it with D5's 3.9 V reference and drives U2's LED through R3.</div>
+    <div class="working-line">Output low → sample below 3.9 V → U3 output falls → less LED current → U2's transistor conducts less → U1's PWM input rises → longer on-time (higher duty cycle) → more energy per cycle → output rises back.</div>
+    <div class="working-total">That's <b>negative feedback</b>: whatever disturbs the output, the loop changes the duty cycle to cancel it. Mains changes are corrected the same way. RV1 changes the fraction sampled, so it sets the output voltage.</div>`
+      },
+      {
+        ...FULL,
+        text: () => `Why is there an <b>isolation barrier</b> through T1 and U2, and why does it matter when fault-finding?`,
+        hint: () => `Which side is connected to the mains through DB1, and which side does the user touch?`,
+        options: () => shuffle([
+          { label: 'The output side is <b>isolated</b> from the mains so it is safe to touch; everything left of the barrier, including "bus −", is at <b>mains potential (hot)</b>', type: 'correct' },
+          { label: 'It separates the AC side from the DC side; both sides are safe once rectified', type: 'wrong' },
+          { label: 'It stops switching noise reaching the output; it has nothing to do with safety', type: 'wrong' },
+          { label: 'Bus − is connected to earth, so only bus + is dangerous', type: 'wrong' },
+        ]),
+        correctExplain: () => `The output is <b>isolated</b>; the whole primary side is <b>hot</b>`,
+        working: () => `
+    <div class="working-line">Only T1 (magnetic field) and U2 (light) cross the barrier; there's no wire. The output and its common can be touched and earthed safely.</div>
+    <div class="working-line">The primary side comes straight off the mains through DB1: <b>bus −</b> is not 0 V or earth, it swings with the mains. Every point there is lethal, and C1 holds about 324 V after unplugging.</div>
+    <div class="working-total">Never clip a CRO earth lead to the hot side: the CRO's earth would short it to mains earth. Power the supply under test from an <b>isolating transformer</b> or use a <b>differential probe</b>, and discharge C1 and prove it at 0 V before touching.</div>`
+      },
+
+      // ───────────── Faults ─────────────
+      {
+        ...PRI,
+        readingsTitle: 'Power off, measured with an ohmmeter',
+        readings: [['F1', 'open circuit', 'about 0 Ω'], ['Q1 collector–emitter', '0.2 Ω both ways', 'high both ways'], ['R1', 'open circuit', '0.39 Ω'], ['DB1 diodes', 'normal', '']],
+        text: () => `The supply is dead and F1 has blown. These readings are taken. What should you do?`,
+        hint: () => `A fuse blows because something drew too much current. Which part has failed short, and what else would that current have hit?`,
+        options: () => shuffle([
+          { label: 'Q1 has failed <b>short</b> and took out R1 and F1: replace Q1, R1 and F1, check U1 and D1 too, then power up through an isolating transformer and a <b>current-limited</b> supply (e.g. a variac or series lamp)', type: 'correct' },
+          { label: 'Replace F1 and switch on to see if it blows again', type: 'wrong' },
+          { label: 'Replace F1 with a higher-rated fuse', type: 'wrong' },
+          { label: 'Replace DB1, which is the usual cause of a blown fuse', type: 'wrong' },
+        ]),
+        correctExplain: () => `Q1 <b>short</b>: replace Q1, R1 and F1, check U1, power up current-limited`,
+        working: () => `
+    <div class="working-line">Q1 shorted C–E puts T1's primary and R1 straight across 324 V. R1 (0.39 Ω) fuses open and F1 blows.</div>
+    <div class="working-line">When Q1 fails, the parts around it often go too: R1, U1's drive output, sometimes D1. A new fuse alone would just blow again, possibly taking more parts with it.</div>
+    <div class="working-total">Ask <b>why</b> Q1 failed: a missing reset (D1 open), a dried-out C5, or a feedback fault driving maximum duty can all kill Q1 again. Power the repair up slowly and current-limited.</div>`
+      },
+      {
+        ...START,
+        readingsTitle: 'Measured with power on',
+        readings: [['F1', 'intact', ''], ['C1 (bus)', '324 V', '324 V'], ['U1 V<sub>cc</sub> (D4 / C5)', '0 V', '5.6 V'], ['Voltage across R2', '324 V', '≈ 318 V'], ['D4 out of circuit (diode test)', '0.6 / OL', '0.6 / OL'], ['Output', '0 V', '12 V']],
+        text: () => `The supply is dead but F1 is intact. Using these readings, what is the most likely fault?`,
+        hint: () => `The bus is fine, so the fault is after C1. U1 has no supply: is R2 passing any current?`,
+        options: () => shuffle([
+          { label: '<b>R2 open circuit</b>: all 324 V is across it but no current reaches D4/C5, so U1 never starts', type: 'correct' },
+          { label: 'D4 open circuit', type: 'wrong' },
+          { label: 'Q1 short circuit', type: 'wrong' },
+          { label: 'U2\'s LED open circuit', type: 'wrong' },
+        ]),
+        correctExplain: () => `<b>R2</b> open circuit`,
+        working: () => `
+    <div class="working-line">With R2 open, its bottom end sits at bus − (0 V on the meter), so the whole bus voltage appears across R2. No current flows into C5 and D4, so V<sub>cc</sub> stays at 0 V and U1 never switches Q1.</div>
+    <div class="working-line">D4 open would make V<sub>cc</sub> <b>higher</b> (unregulated), not zero. D4 <b>short</b> would also give 0 V with 324 V across R2, but R2 would then carry about 15 mA (≈ 4.8 W) and scorch: that's why D4 was checked, and it tests normal.</div>
+    <div class="working-total">Measure hot-side voltages to <b>bus −</b>, not to the output common, and only with the supply on an isolating transformer.</div>`
+      },
+      {
+        ...FB,
+        readingsTitle: 'Measured with power on',
+        readings: [['Output', '18 V, follows the mains', '12 V'], ['RV1', 'no effect', 'adjusts 10–14 V'], ['U3 output', '11.5 V (high)', 'a few volts'], ['Across R3', '0 V', 'a few tenths'], ['Across U2\'s LED', '11.5 V', '≈ 1.2 V']],
+        text: () => `The output is too high and isn't regulated. What is the most likely fault?`,
+        hint: () => `U3 is trying hard to bring the output down. Is any current reaching U2's LED? Where is the voltage being dropped?`,
+        options: () => shuffle([
+          { label: '<b>U2\'s LED is open circuit</b>: U3\'s whole output voltage is across it, no current flows, so U1 never gets the "reduce" signal and runs at maximum on-time', type: 'correct' },
+          { label: 'R3 is short circuit', type: 'wrong' },
+          { label: 'U3 has failed with its output stuck low', type: 'wrong' },
+          { label: 'D5 is short circuit', type: 'wrong' },
+        ]),
+        correctExplain: () => `U2's <b>LED open</b>: the feedback loop is broken`,
+        working: () => `
+    <div class="working-line">U3's output is high, so it is asking for less output. But there's 0 V across R3, so no current flows: the break is in series with R3. The full 11.5 V across U2's LED (normally about 1.2 V) puts the break in the LED.</div>
+    <div class="working-line">With no light, U2's transistor is off, U1 sees "output too low" and runs Q1 at its <b>maximum duty cycle</b> (45%): the output rises until that limit and then just follows the mains.</div>
+    <div class="working-total">A broken feedback loop is dangerous: an over-voltage output can destroy whatever it powers. Many supplies add an over-voltage crowbar for exactly this fault.</div>`
+      },
+      {
+        ...FB,
+        readingsTitle: 'Measured with power on',
+        readings: [['Output', '0.3 V', '12 V'], ['Across D5', '0 V', '3.9 V'], ['RV1', 'no effect', 'adjusts 10–14 V'], ['D5 out of circuit (diode test)', '0.00 both ways', '0.6 / OL']],
+        text: () => `The output is almost zero, and RV1 does nothing. What is the most likely fault?`,
+        hint: () => `The loop makes the sample equal the reference. What happens if the reference is 0 V?`,
+        options: () => shuffle([
+          { label: '<b>D5 short circuit</b>: the reference is 0 V, so the loop turns the output down until the sample is 0 V too', type: 'correct' },
+          { label: 'U2\'s LED open circuit', type: 'wrong' },
+          { label: 'R4 short circuit', type: 'wrong' },
+          { label: 'L1 open circuit', type: 'wrong' },
+        ]),
+        correctExplain: () => `<b>D5</b> short circuit`,
+        working: () => `
+    <div class="working-line">The loop always drives the output until RV1's sample equals D5's reference. With D5 shorted, the reference is 0 V, so U3 keeps turning U1 down: the output falls to almost nothing, and RV1 can't change a fraction of zero.</div>
+    <div class="working-line">The diode test confirms it: 0.00 both ways is a short.</div>
+    <div class="working-total">Compare with the last question: open feedback → output <b>high</b>; lost reference → output <b>low</b>. Which way the output goes tells you which half of the loop to look at.</div>`
+      },
+      {
+        ...PRI,
+        readingsTitle: 'Measured',
+        readings: [['Output at 1 A load', '12 V', '12 V'], ['Output at 4 A load', 'collapses, ticks on and off', '12 V'], ['R1 (power off)', '1.2 Ω', '0.39 Ω']],
+        text: () => `The supply is fine at light load but shuts down and "hiccups" at full load. What is the most likely fault?`,
+        hint: () => `U1 limits Q1's current by watching the voltage across R1. What if R1 makes more voltage for the same current?`,
+        options: () => shuffle([
+          { label: '<b>R1 has gone high</b> (1.2 Ω): the 0.5 V current limit is now reached at about a third of the normal current, so U1 cuts the pulses short at full load', type: 'correct' },
+          { label: 'Q1 is short circuit', type: 'wrong' },
+          { label: 'R2 is open circuit', type: 'wrong' },
+          { label: 'The output is overloaded: a 4 A load is too much for any SMPS', type: 'wrong' },
+        ]),
+        correctExplain: () => `<b>R1</b> has increased in value`,
+        working: () => `
+    <div class="working-line">U1 limits at 0.5 V across R1. Normal: 0.5 ÷ 0.39 ≈ 1.3 A of Q1 current. With R1 at 1.2 Ω: 0.5 ÷ 1.2 ≈ 0.42 A, a third of that.</div>
+    <div class="working-line">At light load Q1's current is small and all is well. At full load the limit trips every cycle, the output falls, and U1 restarts and trips again: the hiccup.</div>
+    <div class="working-total">Low-value current-sense resistors run hot and drift high or crack. Measure them with a meter that reads tenths of an ohm (null the leads first).</div>`
+      },
+      {
+        ...SEC,
+        readingsTitle: 'Measured at full load (CRO on the output, AC coupled)',
+        readings: [['Output (DC)', '12 V', '12 V'], ['Output ripple', '1.5 V p-p spikes at 50 kHz', 'under 50 mV'], ['C2–C4', 'tops domed, running hot', 'flat, cool']],
+        text: () => `The output voltage is right, but the equipment it powers is misbehaving. What is the most likely fault?`,
+        hint: () => `The ripple is at the switching frequency, and something is visibly unhealthy on the output.`,
+        options: () => shuffle([
+          { label: '<b>C2–C4 have dried out</b> (high ESR): they no longer absorb the 50 kHz ripple. Replace them with <b>low-ESR</b>, correctly rated capacitors', type: 'correct' },
+          { label: 'C1 has lost capacitance', type: 'wrong' },
+          { label: 'D5 is short circuit', type: 'wrong' },
+          { label: 'Nothing is wrong: SMPS outputs always have 1.5 V ripple', type: 'wrong' },
+        ]),
+        correctExplain: () => `<b>C2–C4</b> dried out (high ESR)`,
+        working: () => `
+    <div class="working-line">Ripple at <b>50 kHz</b> points to the output filter; 100 Hz would point to the bus (C1). Domed tops and heat are the classic signs of electrolytics that have dried out: their ESR (internal resistance) rises, so the ripple current makes a ripple voltage and heats them further.</div>
+    <div class="working-line">A multimeter reading the DC can't see this: you need a CRO on AC coupling, or an ESR meter.</div>
+    <div class="working-total">Output capacitors are the most common SMPS failure. Replace them with <b>low-ESR, 105 °C</b> types of the same capacitance and at least the same voltage rating; a general-purpose capacitor will fail again quickly.</div>`
+      },
+      {
+        ...PRI,
+        readingsTitle: 'Measured at full load (CRO, isolated supply)',
+        readings: [['C1 (bus)', '324 V peaks, dropping to 230 V at 100 Hz', '324 V, ≈ 10 V ripple'], ['Output', '12 V with dips at 100 Hz', 'steady 12 V'], ['Output at light load', 'steady 12 V', '12 V']],
+        text: () => `At full load the output dips 100 times a second. What is the most likely fault?`,
+        hint: () => `100 Hz is twice the mains frequency. Which capacitor smooths the full-wave-rectified mains?`,
+        options: () => shuffle([
+          { label: '<b>C1 has lost capacitance</b>: the bus sags between mains peaks, and at the low points U1 runs out of on-time (maximum duty) and can\'t hold the output', type: 'correct' },
+          { label: 'C2–C4 have dried out', type: 'wrong' },
+          { label: 'One diode in DB1 is short circuit', type: 'wrong' },
+          { label: 'R1 has gone high', type: 'wrong' },
+        ]),
+        correctExplain: () => `<b>C1</b> has lost capacitance`,
+        working: () => `
+    <div class="working-line">The bus should stay close to 324 V. A weak C1 lets it fall to 230 V between charging peaks at full load. The loop can raise the duty cycle to make up for a lower bus, but only up to its 45% maximum: below that, the output dips.</div>
+    <div class="working-line">At light load C1 isn't drained as fast, so the fault hides.</div>
+    <div class="working-total">100 Hz symptoms → the mains side (C1, DB1). 50 kHz symptoms → the switching and output side. Measuring C1 needs an isolated supply and great care: it is at mains potential and holds 324 V.</div>`
+      },
+    ];
+
+    // ── Readings given with a question sit between the question/hint and the options ──
+    function showReadings() {
+      let box = document.getElementById('qReadings');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'qReadings'; box.className = 'q-readings';
+        const opts = document.getElementById('qOptions');
+        opts.parentNode.insertBefore(box, opts);
+      }
+      const q = QUESTIONS[cur] || {}, r = typeof q.readings === 'function' ? q.readings(Q[cur]) : q.readings;
+      box.hidden = !r;
+      box.innerHTML = r ? `<table><caption>${q.readingsTitle || 'Readings'}</caption>${r.map(([k, v, n]) => `<tr><td>${k}</td><td class="val">${v}</td>${n ? `<td class="norm">(${n})</td>` : ''}</tr>`).join('')}</table>` : '';
+    }
+    RENDER_EXTRA = () => { showReadings(); };
+
+    initQuizNav();
+    resetQuiz();
+    initQuizFromURL();
+  </script>
+</body>
+</html>

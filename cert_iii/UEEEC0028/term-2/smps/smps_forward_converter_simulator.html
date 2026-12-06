@@ -18,6 +18,10 @@
   PI error amplifier setting the duty cycle), run slowed down (1 s on screen = 20 ms) so load / mains / RV1 steps
   show a dip and recovery. The switching waveforms (two 20 µs cycles) are rebuilt from the present duty cycle
   and L1 current, continuous or discontinuous. Course working uses Vp = Vrms ÷ 0.707.
+  FAULTS (added 2026-12-06): FAULTS[] — Q1 short (F1 blown), R2 open, R1 1.2 Ω, C1 15 µF (bus ripple now live at 100 Hz
+  through vBusNow(), slowed with the loop), L1 open, C2–C4 ESR 1.5 Ω (50 kHz ripple = L1 ripple × ESR), U2 LED open
+  (loop forced to "more"), D5 short (reference 0 V), R6 open (sample = V out). "Show a fault" names it; "Mystery
+  fault" hides a random one with a diagnosis list. Matches the faults in smps_knowledge_basics.html.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -86,6 +90,17 @@
     .work .ln { margin-bottom: .25rem; }
     .work .sim { color: var(--colour-label); font-size: .8rem; }
     .work h4 { margin: .6rem 0 .2rem; font-size: .8rem; color: var(--colour-ui-primary); text-transform: uppercase; letter-spacing: .05em; }
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .fault-what b.tag { color: var(--colour-ui-wrong); }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
     .note { font-size: .8rem; line-height: 1.55; color: var(--colour-label); }
   </style>
 </head>
@@ -96,7 +111,7 @@
   <div class="crumb" id="crumb" data-current="SMPS Simulator"></div>
   <header>
     <h1>SMPS Simulator</h1>
-    <p>Off-line Forward Converter · Switching Cycle · Isolated Feedback Loop · Regulation</p>
+    <p>Off-line Forward Converter · Switching Cycle · Isolated Feedback Loop · Regulation · Faults</p>
   </header>
   <div class="back-link-row"><a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a></div>
 
@@ -118,6 +133,21 @@
         <div class="sl r"><div class="head"><label for="sR">RV1 (sets V<sub>out</sub>)</label><span class="val" id="vR"></span></div>
           <input type="range" id="sR" min="0" max="500" step="5" value="225" oninput="controls()"></div>
       </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Faults</div>
+      <div class="diag-row">
+        <label>Show a fault <select id="fSel" onchange="pickFault(this.value)"></select></label>
+        <button type="button" class="btn btn-check" onclick="mystery()">Mystery fault</button>
+      </div>
+      <div class="diag-row" id="diagRow" style="margin-top:.6rem" hidden>
+        <label>Your diagnosis <select id="dSel"></select></label>
+        <button type="button" class="btn btn-check" onclick="diagnose()">Check</button>
+        <button type="button" class="btn btn-shuffle" onclick="reveal()">Reveal</button>
+      </div>
+      <div class="diag-result" id="dRes"></div>
+      <div class="fault-what" id="fWhat"></div>
     </div>
 
     <div class="panel">
@@ -356,14 +386,44 @@
     const NS = 400;                                   // samples across the two-cycle window
     let st = null, playing = true, period = 8, k = 0, tAnim = 0, last = null, strip = [], W = null, readTick = 0;
 
+    // ══════════════════════════════════════════════════════════════════════
+    // FAULTS — each changes one part of the model; the loop, scopes and readings follow
+    // ══════════════════════════════════════════════════════════════════════
+    const FAULTS = [
+      { id: 'none', name: 'No fault (working normally)' },
+      { id: 'q1', name: 'Q1 short circuit (F1 has blown)', what: 'Q1 shorted collector to emitter put T1\'s primary and R1 straight across the bus; F1 blew. Everything is dead: no bus, no switching, no output. Power off, Q1 C–E reads near 0 Ω both ways. Replace Q1, R1 and F1, check U1 and D1, and find out why Q1 failed before powering up current-limited.' },
+      { id: 'r2', name: 'R2 open circuit', what: 'U1 gets no supply (V<sub>cc</sub> 0 V), so Q1 never switches. F1 is intact and C1 sits at the full peak (about 324 V, with no load on it) but the output is 0 V and all the scopes are flat.' },
+      { id: 'r1', name: 'R1 high resistance (1.2 Ω)', what: 'U1 limits at 0.5 V across R1, now only 0.5 ÷ 1.2 ≈ 0.42 A of Q1 current instead of 1.28 A. Fine at light load; turn the load up and the current limit cuts every pulse short and the output collapses.' },
+      { id: 'c1', name: 'C1 lost capacitance (15 µF)', what: 'The bus sags between mains peaks, 100 times a second. At heavy load the low points are too low even at the 45 % maximum duty cycle, so V out dips at 100 Hz (watch the loop strip). At light load it hides.' },
+      { id: 'l1', name: 'L1 open circuit', what: 'Q1 switches and T1\'s secondary pulses are normal, but nothing reaches the output. The loop sees 0 V and drives the duty cycle to its 45 % maximum.' },
+      { id: 'esr', name: 'C2–C4 dried out (high ESR)', what: 'The DC output is about right, but the capacitors\' internal resistance turns L1\'s ripple current into a large ripple voltage at 50 kHz (see the ripple reading and the fuzzy loop strip). The capacitors run hot and dome.' },
+      { id: 'led', name: 'U2 LED open circuit', what: 'No light crosses the barrier, so U1 never gets the "reduce" signal: the duty cycle goes to 45 % and the output rises to about 17 V, unregulated. It follows the mains and RV1 does nothing; U3\'s output sits high with no LED current.' },
+      { id: 'd5', name: 'D5 short circuit', what: 'The reference is 0 V, so the loop turns the output down until the sample is 0 V too: V out falls to almost nothing and RV1 does nothing.' },
+      { id: 'r6', name: 'R6 open circuit', what: 'With nothing below the wiper, U3\'s + input sits at the full output voltage. The loop holds that at 3.9 V, so the output regulates at about <b>3.9 V</b>, and RV1 has no effect.' },
+    ];
+    let fault = FAULTS[0], hidden = false, tReal = 0;
+    const F = id => fault.id === id;
+    const switching = () => !F('q1') && !F('r2');
+    const ilim = () => 0.5 / (F('r1') ? 1.2 : 0.39);
+    const c1F = () => F('c1') ? 15e-6 : 470e-6;
+    const vref = () => F('d5') ? 0 : VREF;
+    const esr = () => F('esr') ? 1.5 : 0.01;
+
     const mains = () => +$('sM').value;
     const iSet = () => +$('sL').value;
     const below = () => R6 + (+$('sR').value);       // resistance under the wiper
-    const kSample = () => below() / (R5 + RV + R6);
-    const vSet = () => VREF / kSample();
-    const vBus = () => {                              // bridge-rectified, with the C1 ripple at 100 Hz taken off
-      const vp = mains() / 0.707 - 1.2, pin = vSet() * iSet() / ETA, vr = (pin / vp) / (100 * 470e-6);
-      return vp - vr / 2;
+    const kSample = () => F('r6') ? 1 : below() / (R5 + RV + R6);
+    const vSet = () => (R5 + RV + R6) / below() * VREF;   // what RV1 asks for (a healthy supply)
+    function busRip() {                               // bridge-rectified peak and C1's 100 Hz ripple (p-p) at the present output power
+      if (F('q1')) return { vp: 0, vr: 0 };
+      const vp = mains() / 0.707 - 1.2, vo = st ? st.vo : vSet();
+      const pin = switching() ? vo * vo / rLoad() / ETA : 0;
+      return { vp, vr: Math.min(vp, (pin / vp) / (100 * c1F())) };
+    }
+    const vBus = () => { const b = busRip(); return b.vp - b.vr / 2; };   // average
+    const vBusNow = () => {                           // instantaneous: C1 discharges for 10 ms, recharged at each mains peak
+      const b = busRip(), ph = (tReal % 0.01) / 0.01;
+      return b.vp - b.vr * ph;
     };
     const rLoad = () => 12 / iSet();                  // the slider names the current at 12 V
 
@@ -374,11 +434,18 @@
       const vs = vBus() / N, vo = vSet(), io = vo / rLoad();
       let d = (vo + VD + io * DCR) / vs;
       d = Math.min(DMAX, Math.max(0, d));
-      st = { d, di: d, iL: io, vo: Math.min(vo, d * vs - VD - io * DCR) };
+      st = { d, di: d, iL: io, vo: Math.max(0, Math.min(vo, d * vs - VD - io * DCR)) };
     }
     function stepLoop(realDt) {
-      const vs = vBus() / N, R = rLoad(), h = 1e-6;
+      const R = rLoad(), h = 1e-6;
       for (let t = 0; t < realDt; t += h) {
+        tReal += h;
+        const vs = vBusNow() / N;
+        if (!switching()) {                                       // U1 not running (or no bus): C2–C4 drain into the load
+          st.d = 0; st.di = 0; st.iL = 0;
+          st.vo += (-st.vo / R) / COUT * h;
+          continue;
+        }
         const m1 = (vs - VD - st.vo) / L, ip = Math.max(0, m1 * st.d * T);
         const idcm = ip > 0 ? ip * (st.d * T + ip * L / (st.vo + VD)) / (2 * T) : 0;
         if (st.iL <= ip / 2 && idcm <= ip / 2 + 1e-9) st.iL = idcm;  // L1 empties every cycle (DCM): its average is set by D
@@ -387,12 +454,14 @@
           st.iL += (vx - st.iL * DCR - st.vo) / L * h;
           if (st.iL < 0) st.iL = 0;                               // the diodes stop L1's current reversing
         }
+        if (F('l1')) st.iL = 0;                                   // nothing gets through L1
         st.vo += (st.iL - st.vo / R) / COUT * h;
-        const err = st.vo * kSample() - VREF;                     // sample above the reference → shorter on-time
+        let err = st.vo * kSample() - vref();                     // sample above the reference → shorter on-time
+        if (F('led')) err = -1;                                   // no light across the barrier: U1 only ever hears "more"
         st.di = Math.min(DMAX, Math.max(0, st.di - KI * err * h));
         st.d = st.di - KP * err;
         const ipk = (st.iL + rip().di / 2) / N + vBus() * st.d * T / LM;
-        if (ipk > ILIM) { st.di -= 0.002; st.d -= 0.002; }        // U1's current limit
+        if (ipk > ilim()) { st.di -= 0.002; st.d -= 0.002; }      // U1's current limit
         st.d = Math.min(DMAX, Math.max(0, st.d));
       }
     }
@@ -408,11 +477,16 @@
       const vb = vBus(), vs = vb / N, { ton, m1, m2, di } = rip();
       const ccm = st.iL - di / 2 > 0, imin = ccm ? st.iL - di / 2 : 0, ipk = imin + m1 * ton;
       const w = { t: [], vce: [], iq: [], vsec: [], iL: [], who: [], phase: [] };
+      if (!switching()) {                             // nothing switching: Q1 sits at the bus (or 0 V with F1 blown)
+        for (let j = 0; j < NS; j++) { w.t.push(j / NS * 2 * T * 1e6); w.vce.push(F('q1') ? 0 : vb); w.iq.push(0); w.vsec.push(0); w.iL.push(0); w.who.push(0); w.phase.push('idle'); }
+        w.ccm = false; w.ipk = 0; return w;
+      }
       for (let j = 0; j < NS; j++) {
         const t = j / NS * 2 * T, tc = t % T;
         let iL, ph;
         if (tc < ton) { iL = imin + m1 * tc; ph = 'on'; }
         else { iL = Math.max(0, ipk - m2 * (tc - ton)); ph = tc < 2 * ton ? 'reset' : 'idle'; }
+        if (F('l1')) iL = 0;
         w.t.push(t * 1e6);
         w.vce.push(ph === 'on' ? 0.3 : ph === 'reset' ? 2 * vb : vb);
         w.iq.push(ph === 'on' ? iL / N + vb * tc / LM : 0);
@@ -446,7 +520,8 @@
     function drawMinis() {
       MINIS[1].hi = Math.max(0.5, Math.ceil(Math.max(...W.iq) * 1.2 * 2) / 2);
       MINIS[3].hi = Math.max(1, Math.ceil(W.ipk * 1.2));
-      const vs = vSet(); MINIS[4].lo = vs - 2; MINIS[4].hi = vs + 2;
+      const vs = vSet();                              // the strip keeps ±2 V around the set point, widening to show a faulted output
+      MINIS[4].lo = Math.min(vs - 2, Math.floor(Math.min(...strip))); MINIS[4].hi = Math.max(vs + 2, Math.ceil(Math.max(...strip)));
       let h = '';
       MINIS.forEach((m, j) => {
         const top = 18, ht = MH - 34;
@@ -474,7 +549,7 @@
       if (key === 'vce') return Math.round(Math.max(...W.vce)) + ' V peak';
       if (key === 'iq') return f2(Math.max(...W.iq)) + ' A peak';
       if (key === 'vsec') return '±' + f1(vBus() / N) + ' V';
-      return f2(st.iL) + ' A avg' + (W.ccm ? '' : ' (DCM)');
+      return f2(st.iL) + ' A avg' + (W.ccm || st.iL < 1e-3 ? '' : ' (DCM)');
     }
     function drawStrip() {
       const m = MINIS[4]; if (!m.Y || !$('stripLine')) return;
@@ -513,21 +588,31 @@
     // ══════════════════════════════════════════════════════════════════════
     // READINGS + COURSE WORKING
     // ══════════════════════════════════════════════════════════════════════
-    function ledmA() { return Math.max(0, (1 - st.d / DMAX)) * 10; }
+    function ledmA() { return F('led') || !switching() ? 0 : Math.max(0, (1 - st.d / DMAX)) * 10; }
+    function outRipple() { return switching() && !F('l1') ? rip().di * esr() : 0; }   // 50 kHz ripple: L1's ripple current × ESR
+    function u3out() {                                // U3's output: high when the sample is above the reference
+      if (F('led')) return 11.5;                      // trying to turn the output down, but no LED current flows
+      if (!switching()) return 0;
+      return 1.2 + ledmA() / 1000 * 330;              // LED drop + R3
+    }
     function readings() {
       const io = st.vo / rLoad(), samp = st.vo * kSample(), drop = st.d >= DMAX - 1e-4 && st.vo < vSet() - 0.05;
+      const b = busRip(), rp = outRipple();
       const rows = [
+        ['F1', F('q1') ? 'blown (open)' : 'intact', F('q1')], ['Bus (C1)', `${Math.round(vBus())} V` + (b.vr > 8 ? ` (${Math.round(b.vr)} V p-p 100 Hz)` : ''), F('q1') || b.vr > 8],
+        ['U1 V<sub>cc</sub>', F('q1') || F('r2') ? '0 V' : '5.6 V', F('q1') || F('r2')],
         ['Duty cycle (Q1 on)', `${f1(st.d * 100)} %`, drop], ['Q1 on-time', `${f2(st.d * T * 1e6)} µs of 20 µs`],
-        ['V out', `${f2(st.vo)} V`, Math.abs(st.vo - vSet()) > 0.1], ['Load current', `${f2(io)} A`],
-        ['U3 + (sample)', `${f2(samp)} V`], ['U3 − (D5 reference)', `${VREF.toFixed(2)} V`],
-        ['U2 LED current', `${f1(ledmA())} mA`], ['Bus (C1)', `${Math.round(vBus())} V`],
+        ['V out', `${f2(st.vo)} V`, Math.abs(st.vo - vSet()) > 0.1], ['V out ripple (50 kHz)', rp < 0.05 ? 'under 50 mV' : `${f2(rp)} V p-p`, rp >= 0.05], ['Load current', `${f2(io)} A`],
+        ['U3 + (sample)', `${f2(samp)} V`], ['U3 − (D5 reference)', `${vref().toFixed(2)} V`, F('d5')],
+        ['U3 output', `${f1(u3out())} V`], ['U2 LED current', `${f1(ledmA())} mA`],
       ];
       $('readings').innerHTML = rows.map(([a, b, w]) => `<div><span>${a}</span><b class="${w ? 'warn' : ''}">${b}</b></div>`).join('');
       $('glLED').setAttribute('opacity', (0.08 + ledmA() / 10 * 0.5).toFixed(2));
-      $('dutyLbl').textContent = `D = ${Math.round(st.d * 100)} %`;
+      $('dutyLbl').textContent = switching() ? `D = ${Math.round(st.d * 100)} %` : 'not switching';
       $('voutLbl').textContent = `${f1(st.vo)} V`;
     }
     function work() {
+      $('fWhat').innerHTML = fault.id !== 'none' && !hidden ? `<b class="tag">${fault.name}.</b> ${fault.what}` : '';
       const vp = mains() / 0.707, vb = vp - 1.2, vs = vb / N, vo = vSet(), d = (vo + VD) / vs, ir2 = (vb - 5.6) / 22000;
       const ln = s => `<div class="ln">${s}</div>`, sim = v => ` <span class="sim">(simulator: ${v})</span>`;
       let h = '<h4>Mains side</h4>';
@@ -535,6 +620,7 @@
       h += ln(`U1's supply (shunt regulator): I<sub>R2</sub> = (${f1(vb)} − 5.6) ÷ 22 kΩ = <b>${f1(ir2 * 1000)} mA</b>; D4 holds V<sub>cc</sub> at 5.6 V and C5 smooths it. R2 dissipates (${f1(vb - 5.6)})² ÷ 22 kΩ = <b>${f1((vb - 5.6) ** 2 / 22000)} W</b>, so it runs hot.`);
       h += ln(`Q1 off: while D1 and the reset winding return T1's stored energy to C1, Q1's collector sits at about 2 × ${Math.round(vb)} = <b>${Math.round(2 * vb)} V</b>. This is why the duty cycle must stay under 50 %.`);
       h += ln(`Current limit: U1 trips at 0.5 V across R1, I = 0.5 ÷ 0.39 = <b>${f2(ILIM)} A</b> peak in Q1` + sim(`peak now ${f2(Math.max(...W.iq))} A`));
+      if (fault.id !== 'none') h = `<div class="ln" style="color: var(--colour-label)">The working below is for a <b>healthy</b> supply at these settings: compare it with the readings to find what's different.</div>` + h;
       h += '<h4>Isolated side</h4>';
       h += ln(`Secondary pulse: ${f1(vb)} ÷ 8 = <b>${f1(vs)} V</b> while Q1 is on (T1 8 : 1 assumed).`);
       h += ln(`Reference: D5 holds U3's − input at <b>3.9 V</b>; I<sub>R4</sub> = (${f1(vo)} − 3.9) ÷ 390 = <b>${f1((vo - 3.9) / 390 * 1000)} mA</b>.`);
@@ -556,6 +642,34 @@
       $('wiper').setAttribute('points', `1033,${y - 6} 1033,${y + 6} 1040,${y}`);
     }
     function controls() { labels(); W = waves(); drawMinis(); work(); readings(); showCursor(); }
+    function fillFaults() {
+      $('fSel').innerHTML = FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('') + '<option value="mystery" disabled>Mystery fault (hidden)</option>';
+      $('dSel').innerHTML = '<option value="">Choose…</option>' + FAULTS.map(f => `<option value="${f.id}">${f.name.replace(' (F1 has blown)', '')}</option>`).join('');
+    }
+    function pickFault(id) {
+      fault = FAULTS.find(f => f.id === id); hidden = false; $('fSel').value = id;
+      $('diagRow').hidden = true; $('dRes').textContent = ''; $('dRes').className = 'diag-result';
+      controls();
+    }
+    function mystery() {
+      const pool = FAULTS.filter(f => f.id !== fault.id);
+      fault = pool[Math.floor(Math.random() * pool.length)]; hidden = true;
+      $('fSel').value = 'mystery'; $('dSel').value = ''; $('diagRow').hidden = false;
+      $('dRes').textContent = ''; $('dRes').className = 'diag-result';
+      controls();
+    }
+    function diagnose() {
+      const v = $('dSel').value; if (!v) return;
+      const ok = v === fault.id;
+      $('dRes').className = 'diag-result ' + (ok ? 'ok' : 'bad');
+      $('dRes').innerHTML = ok ? `✓ Correct: <b>${fault.name}</b>.` : `✗ Not that one. Change the load, mains or RV1 and look again at the readings and scopes.`;
+      if (ok) reveal(true);
+    }
+    function reveal(keep) {
+      hidden = false; $('fSel').value = fault.id; $('diagRow').hidden = true;
+      if (!keep) { $('dRes').className = 'diag-result'; $('dRes').innerHTML = `The fault was <b>${fault.name}</b>.`; }
+      work();
+    }
     function setSpeed(p) { period = p; setSeg('seg-speed', p); }
     function togglePlay() { playing = !playing; $('playBtn').textContent = playing ? 'Pause' : 'Play'; last = null; if (playing) requestAnimationFrame(tick); }
     function scrub() { k = +$('sT').value; tAnim = k / NS * period; showCursor(); }
@@ -564,7 +678,7 @@
       if (last !== null) {
         const dt = Math.min(0.05, (ts - last) / 1000);
         stepLoop(dt * SLOW);
-        strip.push(st.vo); if (strip.length > 180) strip.shift();
+        strip.push(st.vo + (Math.random() - 0.5) * outRipple()); if (strip.length > 180) strip.shift();
         tAnim = (tAnim + dt) % period;
         k = Math.floor(tAnim / period * NS) % NS;
         if (++readTick % 6 === 0) { W = waves(); drawMinis(); readings(); work(); }
@@ -573,7 +687,7 @@
       last = ts; requestAnimationFrame(tick);
     }
 
-    steady(); setSeg('seg-speed', period);
+    fillFaults(); steady(); setSeg('seg-speed', period);
     for (let i = 0; i < 180; i++) strip.push(st.vo);
     controls(); drawStrip();
     requestAnimationFrame(tick);
