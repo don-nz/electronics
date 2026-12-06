@@ -1,0 +1,595 @@
+<!--
+  UEEEC0028 — Fault-finding techniques for complex power supplies (built 2026-12-06). From the knowledge evidence:
+  fault-finding techniques, complex power supplies fault finding and repair, verification of circuit operation.
+  FIG-CHAIN: off-line SMPS as 8 blocks, TP1–TP8 after each block, feedback TP7 → block 5 (method, half-split, signal
+  tracing, closed-loop caveat, bridge 50 Hz ripple). FIG-HOT: CRO earth clip on bus − (isolation, discharge 5τ ≈ 5 s).
+  FIG-MOSFET: Q1 with body diode and 10k RGS (diode-test readings, in-circuit parallel path). FIG-LAMP: series lamp
+  tester. FIG-ESR: C + ESR model. Readings tables are [point, reading, normal].
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../../assets/theme-init.js"></script>
+  <script src="../../../assets/shapes.js"></script>
+  <script src="../../../assets/quiz-engine.js"></script>
+  <title>Fault-finding Techniques Quiz</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../../assets/quiz-common.css">
+  <script src="../../../assets/breadcrumb.js" defer></script>
+  <style>
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-fuse-label { fill: var(--colour-fuse-labels); font-size: 14px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 14px; font-weight: 700; }
+    .ckt-bjt-label { fill: var(--colour-bjt-labels); font-size: 14px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .ckt-temp { fill: var(--colour-signal); font-size: 14px; font-weight: 700; }
+    .ckt-l-label { fill: var(--colour-inductor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-mosfet-label { fill: var(--colour-mosfet-labels); font-size: 14px; font-weight: 700; }
+    .ckt-node { fill: var(--colour-signal); font-size: 15px; font-weight: 700; }
+    .bd-letter { fill: var(--colour-gain); font-size: 20px; font-weight: 700; }
+    .bd-name { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .rv-text { font-size: 16px; font-weight: 700; }
+    #circuitSvg { font-family: 'Share Tech Mono', monospace; }
+    .q-readings { margin: .2rem 0 .9rem; }
+    .q-readings table { min-width: 14rem; border-collapse: collapse; font-family: 'Share Tech Mono', monospace; font-size: .9rem; }
+    .q-readings caption { white-space: nowrap; text-align: left; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--colour-label); padding-bottom: .25rem; }
+    .q-readings td { padding: .25rem .9rem .25rem 0; border-bottom: 1px solid var(--colour-border); }
+    .q-readings td.val { font-weight: bold; color: var(--colour-voltage-label); padding-right: 0; }
+    .q-readings td.norm { color: var(--colour-label); font-size: .8rem; padding-left: .6rem; }
+  </style>
+</head>
+
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <!-- ════════════════════ FIG-CHAIN — off-line SMPS as 8 blocks with test points TP1–TP8 ════════════════════ -->
+      <g id="fig-chain">
+        <g fill="none" style="stroke: var(--colour-series)" stroke-width="2">
+          <line x1="10" y1="100" x2="880" y2="100" />
+          <polyline points="747,100 747,180 530,180 530,136" />
+        </g>
+        <polygon points="880,94 890,100 880,106" style="fill: var(--colour-series)" />
+        <polygon points="524,140 530,130 536,140" style="fill: var(--colour-series)" />
+        <rect x="70" y="70" width="80" height="60" rx="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="bd-name" x="110" y="96" text-anchor="middle">Mains</text><text class="bd-name" x="110" y="113" text-anchor="middle">F1</text>
+        <text class="ckt-pin" x="110" y="148" text-anchor="middle">1</text>
+        <circle cx="159" cy="100" r="4.5" style="fill: var(--colour-signal)" /><text class="ckt-node" x="159" y="62" text-anchor="middle">TP1</text>
+        <rect x="168" y="70" width="80" height="60" rx="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="bd-name" x="208" y="96" text-anchor="middle">EMI</text><text class="bd-name" x="208" y="113" text-anchor="middle">filter</text>
+        <text class="ckt-pin" x="208" y="148" text-anchor="middle">2</text>
+        <circle cx="257" cy="100" r="4.5" style="fill: var(--colour-signal)" /><text class="ckt-node" x="257" y="62" text-anchor="middle">TP2</text>
+        <rect x="266" y="70" width="80" height="60" rx="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="bd-name" x="306" y="96" text-anchor="middle">Bridge</text><text class="bd-name" x="306" y="113" text-anchor="middle">DB1</text>
+        <text class="ckt-pin" x="306" y="148" text-anchor="middle">3</text>
+        <circle cx="355" cy="100" r="4.5" style="fill: var(--colour-signal)" /><text class="ckt-node" x="355" y="62" text-anchor="middle">TP3</text>
+        <rect x="364" y="70" width="80" height="60" rx="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="bd-name" x="404" y="96" text-anchor="middle">Bulk cap</text><text class="bd-name" x="404" y="113" text-anchor="middle">C1</text>
+        <text class="ckt-pin" x="404" y="148" text-anchor="middle">4</text>
+        <circle cx="453" cy="100" r="4.5" style="fill: var(--colour-signal)" /><text class="ckt-node" x="453" y="62" text-anchor="middle">TP4</text>
+        <rect x="462" y="70" width="80" height="60" rx="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="bd-name" x="502" y="96" text-anchor="middle">MOSFET</text><text class="bd-name" x="502" y="113" text-anchor="middle">+ T1</text>
+        <text class="ckt-pin" x="502" y="148" text-anchor="middle">5</text>
+        <circle cx="551" cy="100" r="4.5" style="fill: var(--colour-signal)" /><text class="ckt-node" x="551" y="62" text-anchor="middle">TP5</text>
+        <rect x="560" y="70" width="80" height="60" rx="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="bd-name" x="600" y="96" text-anchor="middle">Output</text><text class="bd-name" x="600" y="113" text-anchor="middle">rectifier</text>
+        <text class="ckt-pin" x="600" y="148" text-anchor="middle">6</text>
+        <circle cx="649" cy="100" r="4.5" style="fill: var(--colour-signal)" /><text class="ckt-node" x="649" y="62" text-anchor="middle">TP6</text>
+        <rect x="658" y="70" width="80" height="60" rx="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="bd-name" x="698" y="96" text-anchor="middle">LC</text><text class="bd-name" x="698" y="113" text-anchor="middle">filter</text>
+        <text class="ckt-pin" x="698" y="148" text-anchor="middle">7</text>
+        <circle cx="747" cy="100" r="4.5" style="fill: var(--colour-signal)" /><text class="ckt-node" x="747" y="62" text-anchor="middle">TP7</text>
+        <rect x="756" y="70" width="80" height="60" rx="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="bd-name" x="796" y="96" text-anchor="middle">Output</text><text class="bd-name" x="796" y="113" text-anchor="middle">fuse F2</text>
+        <text class="ckt-pin" x="796" y="148" text-anchor="middle">8</text>
+        <circle cx="845" cy="100" r="4.5" style="fill: var(--colour-signal)" /><text class="ckt-node" x="845" y="62" text-anchor="middle">TP8</text>
+        <text class="ckt-pin" x="10" y="88">230 V AC</text>
+        <text class="ckt-pin" x="890" y="88" text-anchor="end">12 V DC</text>
+        <text class="ckt-note" x="625" y="198" text-anchor="middle">feedback (error amp + opto)</text>
+      </g>
+
+      <!-- ════════════════════ FIG-HOT — CRO earth clip on the hot-side bus ════════════════════ -->
+      <g id="fig-hot">
+        <g fill="none" style="stroke: var(--colour-series)" stroke-width="2">
+          <line x1="30" y1="80" x2="160" y2="80" /><line x1="30" y1="160" x2="160" y2="160" />
+          <line x1="240" y1="80" x2="400" y2="80" /><line x1="240" y1="160" x2="400" y2="160" />
+          <line x1="340" y1="80" x2="340" y2="160" />
+          <polyline points="30,290 540,290 540,210" />
+        </g>
+        <!-- probe tip and earth clip leads -->
+        <path d="M 400,80 C 430,80 440,115 470,115" fill="none" style="stroke: var(--colour-scope-input)" stroke-width="2.5" />
+        <path d="M 400,160 C 430,160 440,135 470,135" fill="none" style="stroke: var(--colour-label)" stroke-width="2.5" stroke-dasharray="5 3" />
+        <rect x="160" y="60" width="80" height="120" rx="4" style="fill: var(--colour-panel); stroke: var(--colour-diode)" stroke-width="2" />
+        <text class="ckt-diode-label" x="200" y="116" text-anchor="middle">DB1</text>
+        <text class="ckt-pin" x="200" y="134" text-anchor="middle">bridge</text>
+        <text class="ckt-pin" x="248" y="72">+</text><text class="ckt-pin" x="248" y="176">−</text>
+        <g transform="translate(340,120)"><use href="#cap-shape-vertical" /></g>
+        <text class="ckt-cap-label" x="318" y="117" text-anchor="end">C1</text>
+        <text class="ckt-value" x="318" y="133" text-anchor="end">470 µ</text>
+        <!-- CRO -->
+        <rect x="470" y="70" width="140" height="140" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-scope)" stroke-width="2" />
+        <rect x="484" y="84" width="112" height="72" style="fill: var(--colour-scope-fill); stroke: var(--colour-scope)" stroke-width="1" />
+        <text class="ckt-block" x="540" y="182" text-anchor="middle" style="fill: var(--colour-scope-labels)">CRO</text>
+        <circle cx="470" cy="125" r="6" style="fill: var(--colour-panel); stroke: var(--colour-scope)" stroke-width="2" />
+        <g transform="translate(540,290)"><use href="#ground-shape" /></g>
+        <g style="fill: var(--colour-series)"><circle cx="340" cy="80" r="4" /><circle cx="340" cy="160" r="4" /><circle cx="400" cy="80" r="3" /><circle cx="400" cy="160" r="3" /></g>
+        <g style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2"><circle cx="30" cy="80" r="5" /><circle cx="30" cy="160" r="5" /><circle cx="30" cy="290" r="5" /></g>
+        <text class="ckt-rail-label" x="18" y="85" text-anchor="end">A</text>
+        <text class="ckt-rail-label" x="18" y="165" text-anchor="end">N</text>
+        <text class="ckt-rail-label" x="18" y="295" text-anchor="end">E</text>
+        <text class="ckt-pin" x="100" y="70" text-anchor="middle">230 V mains</text>
+        <text class="ckt-rail-label" x="360" y="70">+325 V</text>
+        <text class="ckt-pin" x="360" y="178">bus −</text>
+        <text class="ckt-pin" x="420" y="196">earth clip</text>
+        <text class="ckt-pin" x="420" y="62">probe tip</text>
+        <text class="ckt-pin" x="300" y="282" text-anchor="middle">CRO's earth pin, through its mains lead</text>
+      </g>
+
+      <!-- ════════════════════ FIG-MOSFET — switching MOSFET with its body diode and gate pull-down ════════════════════ -->
+      <g id="fig-mosfet">
+        <g fill="none" style="stroke: var(--colour-series)" stroke-width="2">
+          <line x1="125" y1="40" x2="125" y2="68" /><line x1="125" y1="140" x2="125" y2="200" />
+          <polyline points="125,60 200,60 200,180 125,180" />
+          <line x1="20" y1="124" x2="70" y2="124" />
+          <polyline points="50,124 50,180 125,180" />
+        </g>
+        <g transform="translate(100,100)"><use href="#mosfet-n-e-shape" /></g>
+        <g transform="translate(200,120)"><use href="#diode-up" /></g>
+        <rect x="35" y="138" width="30" height="34" rx="3" style="fill: var(--colour-panel); stroke: var(--colour-resistor)" stroke-width="2" />
+        <g style="fill: var(--colour-series)"><circle cx="125" cy="60" r="4" /><circle cx="125" cy="180" r="4" /><circle cx="50" cy="124" r="4" /></g>
+        <g style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2"><circle cx="125" cy="40" r="5" /><circle cx="20" cy="124" r="5" /><circle cx="125" cy="200" r="5" /></g>
+        <text class="ckt-rail-label" x="140" y="44">D</text>
+        <text class="ckt-rail-label" x="20" y="110" text-anchor="middle">G</text>
+        <text class="ckt-rail-label" x="140" y="212">S</text>
+        <text class="ckt-mosfet-label" x="150" y="96">Q1</text>
+        <text class="ckt-diode-label" x="222" y="116">body</text><text class="ckt-diode-label" x="222" y="132">diode</text>
+        <text class="ckt-r-label" x="30" y="162" text-anchor="end">R<tspan baseline-shift="sub" font-size="10">GS</tspan></text>
+        <text class="ckt-value" x="30" y="178" text-anchor="end">10k</text>
+      </g>
+
+      <!-- ════════════════════ FIG-LAMP — series lamp (dim-bulb) tester ════════════════════ -->
+      <g id="fig-lamp">
+        <g fill="none" style="stroke: var(--colour-series)" stroke-width="2">
+          <line x1="30" y1="70" x2="300" y2="70" /><line x1="30" y1="190" x2="300" y2="190" />
+        </g>
+        <circle cx="160" cy="70" r="20" style="fill: var(--colour-panel); stroke: var(--colour-signal)" stroke-width="2.5" />
+        <line x1="146" y1="56" x2="174" y2="84" style="stroke: var(--colour-signal)" stroke-width="2" /><line x1="174" y1="56" x2="146" y2="84" style="stroke: var(--colour-signal)" stroke-width="2" />
+        <rect x="300" y="40" width="170" height="180" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="ckt-block" x="385" y="124" text-anchor="middle">SMPS</text>
+        <text class="ckt-pin" x="385" y="142" text-anchor="middle">under repair</text>
+        <g style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2"><circle cx="30" cy="70" r="5" /><circle cx="30" cy="190" r="5" /></g>
+        <text class="ckt-rail-label" x="18" y="75" text-anchor="end">A</text>
+        <text class="ckt-rail-label" x="18" y="195" text-anchor="end">N</text>
+        <text class="ckt-note" x="160" y="34" text-anchor="middle">100 W incandescent lamp</text>
+        <text class="ckt-pin" x="160" y="112" text-anchor="middle">in series with the Active</text>
+      </g>
+
+      <!-- ════════════════════ FIG-ESR — a real electrolytic: ideal C in series with its ESR ════════════════════ -->
+      <g id="fig-esr">
+        <line x1="30" y1="80" x2="410" y2="80" style="stroke: var(--colour-series)" stroke-width="2" />
+        <rect x="80" y="36" width="270" height="88" rx="10" fill="none" style="stroke: var(--colour-label)" stroke-width="1.5" stroke-dasharray="6 4" />
+        <g transform="translate(160,80)"><use href="#resistor-horizontal" /></g>
+        <g transform="translate(280,80)"><use href="#cap-shape" /></g>
+        <text class="ckt-r-label" x="160" y="114" text-anchor="middle">ESR</text>
+        <text class="ckt-cap-label" x="280" y="114" text-anchor="middle">C</text>
+        <text class="ckt-note" x="215" y="26" text-anchor="middle">one real electrolytic capacitor</text>
+        <g style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2"><circle cx="30" cy="80" r="5" /><circle cx="410" cy="80" r="5" /></g>
+      </g>
+    </defs>
+  </svg>
+
+  <div class="crumb" id="crumb" data-current="Fault-finding Techniques"></div>
+  <header>
+    <h1>Fault-finding Techniques</h1>
+    <p>A Systematic Method · Half-split · Signal Tracing · Closed Loops · Hot-side Safety · Discharging · Blown Fuses · Testing Parts · ESR · Series Lamp · Intermittents · Dummy Load · Verification</p>
+  </header>
+
+  <div class="quiz-wrap" id="quizWrap">
+
+    <div class="circuit-col">
+      <div class="circuit-panel">
+        <div class="panel-label" id="circuitRefLabel">Reference circuit</div>
+        <svg id="circuitSvg" viewBox="0 40 900 170" xmlns="http://www.w3.org/2000/svg">
+          <use id="circuitRefUse" href="#fig-chain" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="questions-col">
+      <div class="card">
+        <div class="progress-wrap">
+          <div id="progressDots" style="display:contents"></div>
+          <span class="progress-label" id="progressLabel"></span>
+          <a id="menuLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+        </div>
+
+        <div class="q-panel" id="qPanel">
+          <div class="q-header">
+            <div class="q-num" id="qNum"></div>
+            <div>
+              <div class="q-text" id="qText"></div>
+              <div class="q-hint" id="qHint"></div>
+            </div>
+          </div>
+
+          <div class="options" id="qOptions"></div>
+          <div class="match-wrap" id="qMatch" style="display:none">
+            <div class="match-pool-row" id="matchPoolRow">
+              <div class="match-pool-arrow">▶</div>
+              <div class="match-pool" id="matchPool"></div>
+            </div>
+            <div class="match-columns" id="matchColumns"></div>
+          </div>
+          <div class="selected-list" id="qSelectedList" style="display:none"></div>
+          <div class="result-banner" id="qBanner"><span id="qIcon"></span>&nbsp;<span id="qBannerText"></span></div>
+          <div class="working-box" id="qWorking">
+            <div class="working-title">Worked Solution</div>
+            <div id="qWorkingContent"></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-prev" id="qBack" onclick="backQuestion()" style="display:none">← Prev</button>
+            <button class="btn btn-check" id="qCheck" onclick="checkAnswer()" disabled>Check</button>
+            <button class="btn btn-next" id="qNext" onclick="nextQuestion()" style="display:none">Next →</button>
+            <button class="btn btn-summary" id="qSummary" onclick="showSummary()" style="display:none">See Summary →</button>
+            <button class="btn btn-shuffle" onclick="resetQuiz()">↺ Restart</button>
+          </div>
+        </div>
+
+        <div id="summaryPanel" style="display:none">
+          <div class="summary-head">
+            <div class="summary-title">Quiz Summary</div>
+            <button class="btn btn-shuffle" onclick="resetQuiz()">↺ Restart</button>
+          </div>
+          <div id="summaryContent"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>Shapes.use('circuit-components', 'diodes-led', 'mosfet-symbols');</script>
+  <script>
+    const V = s => `<span class="colour-voltage">${s}</span>`;
+    const G = s => `<b style="color:var(--colour-ui-correct)">${s}</b>`;
+    const CHAIN = { leftPanel: 'circuit', circuitId: 'fig-chain', circuitLabel: 'Off-line SMPS: blocks and test points', circuitViewBox: '0 40 900 170' };
+    const HOT = { leftPanel: 'circuit', circuitId: 'fig-hot', circuitLabel: 'CRO on the hot side', circuitViewBox: '-10 40 640 290' };
+    const FET = { leftPanel: 'circuit', circuitId: 'fig-mosfet', circuitLabel: 'Switching MOSFET Q1', circuitViewBox: '-20 20 300 200' };
+    const LAMP = { leftPanel: 'circuit', circuitId: 'fig-lamp', circuitLabel: 'Series lamp tester', circuitViewBox: '-10 10 500 225' };
+    const ESR = { leftPanel: 'circuit', circuitId: 'fig-esr', circuitLabel: 'Real capacitor model', circuitViewBox: '10 5 420 130' };
+    const STEPS = [
+      ['info', 'Gather information'],
+      ['look', 'Look and smell (power off)'],
+      ['block', 'Isolate the faulty block'],
+      ['part', 'Find the faulty part'],
+      ['cause', 'Find why it failed, then repair'],
+      ['verify', 'Verify and safety test'],
+    ];
+
+    const QUESTIONS = [
+      // ───────────── A systematic method ─────────────
+      {
+        ...CHAIN,
+        kind: 'match', order: true, numbered: true, keepPicker: true, orderCols: 2,
+        columns: () => STEPS.map((_, i) => `${i + 1}`),
+        text: () => `A faulty switch-mode supply comes in for repair. Click the fault-finding steps in a sensible order, 1 to 6.`,
+        hint: () => `Start before you pick up a meter, and don't finish until you've proved the repair. Click a numbered step again to take its number back.`,
+        options: () => shuffle(STEPS.map(([k, l], i) => ({ label: l, key: k, col: i, after: i ? [STEPS[i - 1][0]] : [] }))),
+        correctExplain: st => {
+          const n = st.opts.filter((o, i) => orderChipOk(st, i)).length;
+          return n === st.opts.length ? `<b>Information → look → block → part → cause → verify</b>` : `${n} of ${st.opts.length} in the right place: <b>information → look → block → part → cause → verify</b>`;
+        },
+        working: () => `
+    <div class="working-line"><b>1 Information</b>: what did it do, when, and what has been tried? Get the schematic and normal readings.</div>
+    <div class="working-line"><b>2 Look</b>: many faults are visible: a blackened resistor, a bulged capacitor, a cracked joint. Power off for this.</div>
+    <div class="working-line"><b>3 Block</b> then <b>4 part</b>: narrow it down with measurements (half-split, signal tracing), then test the suspect parts.</div>
+    <div class="working-total"><b>5 Cause</b>: a shorted MOSFET is often a symptom of something else (a dried-out capacitor, a failed snubber). Replace only the MOSFET and it fails again. <b>6 Verify</b>: full-load test and electrical safety checks before it goes back.</div>`
+      },
+      {
+        ...CHAIN,
+        text: () => `This supply has no output. Using the <b>half-split</b> method, where should you measure first?`,
+        hint: () => `Half-splitting divides the remaining suspect blocks in two with each measurement.`,
+        options: () => shuffle([
+          { label: '<b>TP4</b>, the middle of the chain (the 325 V bus)', type: 'correct' },
+          { label: 'TP1, then each test point in turn to TP8', type: 'wrong' },
+          { label: 'TP8, then work backwards one point at a time', type: 'wrong' },
+          { label: 'TP7, because the fault is most likely near the output', type: 'wrong' },
+        ]),
+        correctExplain: () => `TP4, halfway along`,
+        working: () => `
+    <div class="working-line">Good at TP4 → blocks 1–4 are fine, the fault is in 5–8. Bad at TP4 → the fault is in 1–4.</div>
+    <div class="working-line">Each reading halves the suspects: 8 → 4 → 2 → 1. At most <b>3</b> measurements find the block, against up to 7 one at a time.</div>
+    <div class="working-total">TP4 is also a natural split: it's the bus voltage, easy to measure and with a clear normal value (≈ 325 V DC). Remember it is on the <b>hot side</b>.</div>`
+      },
+      {
+        ...CHAIN,
+        readingsTitle: 'Readings so far',
+        readings: [['TP4 (bus)', '325 V DC', '325 V'], ['TP8 (output)', '0 V', '12 V']],
+        text: () => `TP4 is normal and the output (TP8) is 0 V. Which test point should you measure next?`,
+        hint: () => `The fault is now somewhere in blocks 5–8. Split that group in half.`,
+        options: () => shuffle([
+          { label: '<b>TP6</b>: halfway between TP4 and TP8', type: 'correct' },
+          { label: 'TP5: work forward one block at a time', type: 'wrong' },
+          { label: 'TP2: double-check the input side', type: 'wrong' },
+          { label: 'TP7: the fault is probably in the LC filter', type: 'wrong' },
+        ]),
+        correctExplain: () => `TP6`,
+        working: () => `
+    <div class="working-line">Suspects: blocks 5, 6, 7, 8. TP6 splits them into 5–6 and 7–8.</div>
+    <div class="working-total">If TP6 is good, check TP7 next; if it's bad, check TP5. Either way one more reading finds the block.</div>`
+      },
+      {
+        ...CHAIN,
+        readingsTitle: 'CRO readings (isolated supply)',
+        readings: [['TP4 (bus)', '325 V DC', '325 V'], ['TP5 (T1 secondary)', '50 kHz pulses, 40 V p-p', '50 kHz pulses'], ['TP6', '0 V, no pulses', '≈ 13 V DC with pulses'], ['TP8 (output)', '0 V', '12 V']],
+        text: () => `You trace the signal with a CRO. Which block is faulty?`,
+        hint: () => `Find the last good point and the first bad point. The fault is in the block between them.`,
+        options: () => shuffle([
+          { label: 'Block 6, the <b>output rectifier</b>: pulses go in at TP5 but nothing comes out at TP6', type: 'correct' },
+          { label: 'Block 5, the MOSFET and T1', type: 'wrong' },
+          { label: 'Block 7, the LC filter', type: 'wrong' },
+          { label: 'Block 4, the bulk capacitor', type: 'wrong' },
+        ]),
+        correctExplain: () => `Block 6, the output rectifier`,
+        working: () => `
+    <div class="working-line">Good in, bad out = faulty block. TP5 is good (pulses from T1), TP6 is bad (nothing).</div>
+    <div class="working-line">An open output diode is a likely cause. Then find <i>why</i> it failed: a shorted output capacitor or an overloaded output can kill it.</div>
+    <div class="working-total">A shorted output would load the secondary and pull TP6 to 0 V too. With power off, check for a short across the output before replacing the diode.</div>`
+      },
+      {
+        ...CHAIN,
+        text: () => `This supply is <b>dead</b>, and the PWM controller isn't switching. Why is half-splitting a closed-loop supply harder than an open chain?`,
+        hint: () => `The controller relies on feedback from the output, and on its own supply. Which block is the cause, and which is just a victim?`,
+        options: () => shuffle([
+          { label: 'In a loop, a fault anywhere (output short, opto, controller supply) can shut the whole loop down, so the block that looks dead may be a victim. Break the loop: e.g. power the controller separately or replace the load with a dummy load', type: 'correct' },
+          { label: 'It isn\'t: just start at TP4 as usual and the bad block is always the first dead one', type: 'wrong' },
+          { label: 'Closed-loop supplies can\'t be repaired, only replaced', type: 'wrong' },
+          { label: 'Because the feedback carries mains voltage', type: 'wrong' },
+        ]),
+        correctExplain: () => `A dead block may be a victim, not the cause`,
+        working: () => `
+    <div class="working-line">Most SMPS controllers protect themselves: an output short, a failed opto or a sagging controller supply makes them stop or go into <b>hiccup</b> (start, stop, start …).</div>
+    <div class="working-total">So check the things the controller depends on: its supply voltage (start-up resistor, aux winding), the output for shorts, and the opto. Then the blocks can be tested one at a time.</div>`
+      },
+      {
+        ...CHAIN,
+        readingsTitle: 'CRO at TP4 (isolated supply, full load)',
+        readings: [['Ripple frequency', '50 Hz', '100 Hz'], ['Ripple', '25 V p-p', '≈ 10 V p-p']],
+        text: () => `The output drops out under full load. Using these readings, what is the most likely fault?`,
+        hint: () => `A full-wave bridge charges C1 twice per mains cycle. What would make it charge only once?`,
+        options: () => shuffle([
+          { label: 'One diode in the <b>bridge</b> (DB1) is open: it has become a half-wave rectifier', type: 'correct' },
+          { label: 'C1 has gone short circuit', type: 'wrong' },
+          { label: 'The MOSFET is switching at the wrong frequency', type: 'wrong' },
+          { label: 'The EMI filter is open circuit', type: 'wrong' },
+        ]),
+        correctExplain: () => `An open diode in DB1`,
+        working: () => `
+    <div class="working-line">Full-wave: C1 is topped up every 10 ms → 100 Hz ripple. With one diode open, half of each cycle is lost → charged every 20 ms → <b>50 Hz</b> ripple, and much bigger.</div>
+    <div class="working-total">A shorted C1 would blow F1. An open EMI filter gives no bus at all. A tired (low-value) C1 gives bigger ripple but still at 100 Hz. Ripple <b>frequency</b> is a powerful clue.</div>`
+      },
+
+      // ───────────── Safety on the hot side ─────────────
+      {
+        ...HOT,
+        text: () => `A technician clips the CRO's earth lead to the <b>bus −</b> of an off-line SMPS running straight from the mains. What happens?`,
+        hint: () => `Bus − connects through DB1 to Active or Neutral. The CRO's earth clip connects to earth through its mains lead.`,
+        options: () => shuffle([
+          { label: 'Bus − is at mains potential, so the clip shorts mains to <b>earth</b> through the CRO: a large fault current that can burn the probe and board, trip the RCD, or blow fuses', type: 'correct' },
+          { label: 'Nothing: the CRO reads the bus as normal', type: 'wrong' },
+          { label: 'The CRO shows a 325 V trace, but with extra noise', type: 'wrong' },
+          { label: 'Only the probe tip is dangerous, never the earth clip', type: 'wrong' },
+        ]),
+        correctExplain: () => `It shorts the mains to earth`,
+        working: () => `
+    <div class="working-line">On each half-cycle a bridge diode connects bus − to Active or Neutral. The earth clip connects to the CRO's chassis and earth pin. Clip it on, and mains current flows into the earth.</div>
+    <div class="working-total">The whole hot side, including heatsinks of hot-side parts, is at mains potential even though the readings look like DC.</div>`
+      },
+      {
+        ...HOT,
+        text: () => `How should you connect a CRO to the hot side of an off-line SMPS safely?`,
+        hint: () => `You need to remove the mains' connection to earth, but never remove the CRO's safety earth.`,
+        options: () => shuffle([
+          { label: 'Power the <b>SMPS</b> through an isolation transformer (or use a differential probe), and keep the CRO earthed', type: 'correct' },
+          { label: 'Cut or tape over the CRO\'s earth pin so it floats', type: 'wrong' },
+          { label: 'Power the CRO through an isolation transformer', type: 'wrong' },
+          { label: 'Use a ×10 probe: it reduces the voltage to a safe level', type: 'wrong' },
+        ]),
+        correctExplain: () => `Isolate the SMPS, keep the CRO earthed`,
+        working: () => `
+    <div class="working-line">An isolation transformer gives the unit under test a supply that isn't referenced to earth, so the earth clip no longer creates a fault path.</div>
+    <div class="working-line">Floating the CRO (removing its earth) makes its metal case and every BNC shell live: never do it.</div>
+    <div class="working-total">The isolated side still carries 325 V between its own points: it's still lethal across your hands. A differential probe measures between two points without any earth connection at all.</div>`
+      },
+      {
+        ...HOT,
+        text: () => `C1 (470 µF) is still charged after switch-off. You discharge it through a 2.2 kΩ, 5 W resistor. About how long until it is fully discharged?`,
+        hint: () => `τ = R × C. A capacitor is considered fully discharged after 5τ.`,
+        options: () => shuffle([
+          { label: 'τ = R × C = 2.2 kΩ × 470 µF ≈ 1 s, so 5τ ≈ 5 s', type: 'correct' },
+          { label: 'τ = R ÷ C = 2200 ÷ 470 µ ≈ 4.7 million s', type: 'wrong' },
+          { label: 'τ = R × C ≈ 1 s, so fully discharged in 1 s', type: 'wrong' },
+          { label: 'Instantly: that\'s why you use a screwdriver instead', type: 'wrong' },
+        ]),
+        correctExplain: () => `About 5 s (5τ)`,
+        working: () => `
+    <div class="working-line">τ = 2200 × 470 × 10<sup>−6</sup> = 1.03 s; 5τ = ${G('5.2 s')}</div>
+    <div class="working-line">Peak power at the start: 325² ÷ 2200 = 48 W, but only briefly, so a 5 W resistor survives a few seconds.</div>
+    <div class="working-total">Then <b>measure</b> C1 to prove it is near 0 V. A screwdriver across 325 V and 470 µF causes a damaging arc, can pit the tool, and can damage the capacitor.</div>`
+      },
+      {
+        ...CHAIN,
+        text: () => `The mains fuse F1 has blown. What should you do before fitting a new one?`,
+        hint: () => `Fuses don't usually blow on their own. A fuse is a symptom.`,
+        options: () => shuffle([
+          { label: 'Find the short first: with power off, test DB1, C1 and the MOSFET for shorts (and the current-sense resistor for open)', type: 'correct' },
+          { label: 'Fit a higher-rated fuse so it won\'t blow again', type: 'wrong' },
+          { label: 'Fit the same fuse and switch on: if it blows again, then look for a fault', type: 'wrong' },
+          { label: 'Replace the EMI filter, as it is usually the cause', type: 'wrong' },
+        ]),
+        correctExplain: () => `Find the short before replacing the fuse`,
+        working: () => `
+    <div class="working-line">A blown mains fuse almost always means a short on the hot side: most often the switching MOSFET, then the bridge or the bulk capacitor.</div>
+    <div class="working-total">A dark, blackened fuse means a big fault current (a hard short). A fuse with a cleanly broken element is more likely fatigue or a surge. Never fit a higher rating.</div>`
+      },
+
+      // ───────────── Testing parts ─────────────
+      {
+        ...FET,
+        readingsTitle: 'Multimeter on diode test, Q1 out of circuit',
+        readings: [['Red S, black D', '0.00 V', '≈ 0.5 V'], ['Red D, black S', '0.00 V', 'OL'], ['Red G, black S', '0.00 V', 'OL']],
+        text: () => `You remove Q1 and test it on diode test. What do these readings tell you?`,
+        hint: () => `A good MOSFET shows its body diode one way (source to drain) and nothing else. What does 0.00 V everywhere mean?`,
+        options: () => shuffle([
+          { label: 'Q1 is <b>short circuit</b>: drain, source and gate are all joined. Replace it, and check the parts around it', type: 'correct' },
+          { label: 'Q1 is good: low readings mean it conducts well', type: 'wrong' },
+          { label: 'Q1 is open circuit', type: 'wrong' },
+          { label: 'Only the body diode has failed; the MOSFET still switches', type: 'wrong' },
+        ]),
+        correctExplain: () => `Q1 is short circuit`,
+        working: () => `
+    <div class="working-line">Good: S→D ≈ 0.5 V (the body diode), D→S OL, G→S OL (the gate is insulated).</div>
+    <div class="working-line">A failed switching MOSFET usually shorts all three leads together.</div>
+    <div class="working-total">Before fitting a new one, check what went with it, or what killed it: the current-sense resistor, the gate resistor and driver, the snubber, and the bulk capacitor. Otherwise the new MOSFET may fail at switch-on.</div>`
+      },
+      {
+        ...FET,
+        text: () => `With Q1 still <b>in circuit</b> (power off), the meter reads 10 kΩ from gate to source. A good MOSFET's gate is insulated. Is Q1 faulty?`,
+        hint: () => `Look at what else is connected between G and S on this circuit.`,
+        options: () => shuffle([
+          { label: 'Not necessarily: R<sub>GS</sub> (10k) is in parallel with the gate. Lift a lead, or test Q1 out of circuit', type: 'correct' },
+          { label: 'Yes: the gate has broken down', type: 'wrong' },
+          { label: 'Yes: any resistance from gate to source means it\'s shorted', type: 'wrong' },
+          { label: 'No: 10 kΩ is the gate\'s normal resistance', type: 'wrong' },
+        ]),
+        correctExplain: () => `The 10k pull-down is in parallel`,
+        working: () => `
+    <div class="working-line">In circuit, the meter measures every path between its probes. Here that's the gate insulation (huge) in parallel with R<sub>GS</sub> (10k): 10k.</div>
+    <div class="working-total">In-circuit readings can be misleading: they are usually <b>lower</b> than the part's true value because of parallel paths. Use them for quick checks for shorts, and confirm with the part lifted or removed.</div>`
+      },
+      {
+        ...ESR,
+        readingsTitle: 'Output capacitor tests',
+        readings: [['Capacitance meter', '960 µF', '1000 µF ±20%'], ['ESR meter (100 kHz)', '2.5 Ω', '≤ 0.05 Ω'], ['Appearance', 'top slightly domed', 'flat']],
+        text: () => `The output has heavy 50 kHz ripple. You test its 1000 µF, 25 V low-ESR output capacitor. Is it faulty?`,
+        hint: () => `At 50 kHz the capacitor's reactance is tiny. What's left to limit how well it smooths?`,
+        options: () => shuffle([
+          { label: '<b>Yes</b>: its ESR is 50 times too high. The ripple current × ESR appears as ripple, and the capacitor heats up. Capacitance alone doesn\'t show this', type: 'correct' },
+          { label: 'No: the capacitance is within tolerance', type: 'wrong' },
+          { label: 'No: ESR only matters at 50 Hz', type: 'wrong' },
+          { label: 'Yes, but only because it measures 40 µF low', type: 'wrong' },
+        ]),
+        correctExplain: () => `Yes: its ESR is far too high`,
+        working: () => `
+    <div class="working-line">At 50 kHz: X<sub>C</sub> = 1 ÷ (2π × 50 000 × 0.001) ≈ 0.003 Ω. The 2.5 Ω ESR is what the ripple current sees.</div>
+    <div class="working-line">1 A of ripple current × 2.5 Ω = 2.5 V p-p of ripple, and I²R heating that dries the capacitor out further.</div>
+    <div class="working-total">Dried-out electrolytics are one of the most common SMPS faults: a domed top or leaking is a giveaway. Replace with a <b>low-ESR</b>, 105 °C type of the same voltage or higher, not a general-purpose one.</div>`
+      },
+      {
+        ...CHAIN,
+        text: () => `An ultrafast output diode is replaced with a 1N4007 (a 50 Hz rectifier diode) with the same voltage and current ratings. What happens?`,
+        hint: () => `A rectifier diode takes time to stop conducting when its voltage reverses: its reverse recovery time.`,
+        options: () => shuffle([
+          { label: 'At 50 kHz the 1N4007 is too slow to turn off: it conducts backwards briefly every cycle, runs very hot and soon fails, and efficiency falls', type: 'correct' },
+          { label: 'It works the same: only voltage and current ratings matter', type: 'wrong' },
+          { label: 'The output voltage doubles', type: 'wrong' },
+          { label: 'It works better, because 1N4007s are stronger', type: 'wrong' },
+        ]),
+        correctExplain: () => `Too slow: it overheats and fails`,
+        working: () => `
+    <div class="working-line">A 1N4007 takes microseconds to recover; an ultrafast diode takes tens of nanoseconds, and a Schottky has almost none. At 50 kHz a cycle is only 20 µs.</div>
+    <div class="working-total">Replace like with like: voltage, current, <b>speed</b> (t<sub>rr</sub>), and for capacitors ESR, temperature and safety class. Use the manufacturer's part or a data-sheet-checked equivalent.</div>`
+      },
+
+      // ───────────── Power-up and intermittent faults ─────────────
+      {
+        ...LAMP,
+        text: () => `After replacing a shorted MOSFET, you power the SMPS up through a series lamp. The lamp lights <b>brightly and stays bright</b>. What does this tell you?`,
+        hint: () => `The lamp is in series. When is most of the 230 V across the lamp?`,
+        options: () => shuffle([
+          { label: 'The supply is still drawing heavy current: a short remains. Switch off and keep looking; the lamp has protected the new parts', type: 'correct' },
+          { label: 'The supply is working normally', type: 'wrong' },
+          { label: 'The lamp is too small for this test', type: 'wrong' },
+          { label: 'C1 is charging normally', type: 'wrong' },
+        ]),
+        correctExplain: () => `A short is still present`,
+        working: () => `
+    <div class="working-line">Normal: a brief flash as C1 charges, then the lamp goes dim or dark (the SMPS draws little at no load).</div>
+    <div class="working-line">Bright and staying bright: the SMPS is a near-short, so nearly all 230 V is across the lamp. The lamp limits the current to under half an amp, so the new MOSFET and the fuse survive.</div>
+    <div class="working-total">A variac (bringing the mains up slowly) or a current-limited isolated supply does the same job. Some SMPS won't start properly through a lamp: once there's no short, remove it for full testing.</div>`
+      },
+      {
+        ...CHAIN,
+        text: () => `The supply fails only now and then: it cuts out after warming up, or when the case is tapped. Which technique is most likely to find the fault?`,
+        hint: () => `You need to provoke the fault while watching for it.`,
+        options: () => shuffle([
+          { label: 'Monitor the output while applying freeze spray or gentle heat to one area at a time, and tapping parts with an insulated tool; then look closely for cracked joints', type: 'correct' },
+          { label: 'Replace every electrolytic capacitor', type: 'wrong' },
+          { label: 'Measure all resistors with power off', type: 'wrong' },
+          { label: 'Half-split once with the supply cold', type: 'wrong' },
+        ]),
+        correctExplain: () => `Provoke it with heat, cold or tapping while monitoring`,
+        working: () => `
+    <div class="working-line">Heat-related faults: cool parts one at a time with freeze spray; the fault clears when you hit the culprit. Or warm with a hot-air tool to bring it on.</div>
+    <div class="working-total">Mechanical faults: cracked solder joints on heavy parts (transformers, heatsinks, connectors) are very common in SMPS because of heat cycling. A magnifier and good light often find them; reflow the joint.</div>`
+      },
+      {
+        ...CHAIN,
+        text: () => `After the repair, the supply runs on the bench with <b>no load</b> but its output keeps cycling on and off (hiccup). What should you try first?`,
+        hint: () => `Many SMPS designs are never meant to run unloaded.`,
+        options: () => shuffle([
+          { label: 'Connect a <b>dummy load</b> (a suitable power resistor or electronic load): many SMPS need a minimum load to regulate properly', type: 'correct' },
+          { label: 'Replace the PWM controller', type: 'wrong' },
+          { label: 'Increase the mains voltage', type: 'wrong' },
+          { label: 'Remove the feedback opto so it runs open-loop', type: 'wrong' },
+        ]),
+        correctExplain: () => `Test it with a dummy load`,
+        working: () => `
+    <div class="working-line">With no load, some controllers skip cycles or hiccup; some outputs soar if the regulated rail is a different one. It can look like a fault when it isn't.</div>
+    <div class="working-total">Test at a realistic load: e.g. 12 V at 2 A → 6 Ω, 24 W (use a 50 W resistor). Then test at full load too. Never remove the feedback: the output could rise far above its rating.</div>`
+      },
+      {
+        ...CHAIN,
+        text: () => `Which set of checks best <b>verifies</b> the repair before the supply goes back?`,
+        hint: () => `Prove it works properly under real conditions, and that it's safe to touch.`,
+        options: () => shuffle([
+          { label: 'Output voltage at no load and full load (regulation), ripple on a CRO, a soak test watching temperatures, and an electrical safety test (earth continuity and insulation resistance)', type: 'correct' },
+          { label: 'Output voltage with no load only', type: 'wrong' },
+          { label: 'Check that the fuse hasn\'t blown after switch-on', type: 'wrong' },
+          { label: 'Resistance across the output terminals', type: 'wrong' },
+        ]),
+        correctExplain: () => `Regulation, ripple, soak, safety test`,
+        working: () => `
+    <div class="working-line">Regulation and ripple prove the loop and filter work. A soak test (an hour or so at full load) catches heat-related and intermittent faults.</div>
+    <div class="working-total">For mains equipment, finish with an earth continuity and insulation resistance test, and record the results with the readings you measured.</div>`
+      },
+    ];
+    // ── Readings given with a question sit between the question/hint and the options ──
+    function showReadings() {
+      let box = document.getElementById('qReadings');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'qReadings'; box.className = 'q-readings';
+        const opts = document.getElementById('qOptions');
+        opts.parentNode.insertBefore(box, opts);
+      }
+      const q = QUESTIONS[cur] || {}, r = typeof q.readings === 'function' ? q.readings(Q[cur]) : q.readings;
+      box.hidden = !r;
+      box.innerHTML = r ? `<table><caption>${q.readingsTitle || 'Readings'}</caption>${r.map(([k, v, n]) => `<tr><td>${k}</td><td class="val">${v}</td>${n ? `<td class="norm">(${n})</td>` : ''}</tr>`).join('')}</table>` : '';
+    }
+    RENDER_EXTRA = () => { showReadings(); };
+
+    initQuizNav();
+    resetQuiz();
+    initQuizFromURL();
+  </script>
+</body>
+</html>
