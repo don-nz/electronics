@@ -4,7 +4,10 @@
 Why: the teacher opens files from a USB stick or email, without the shared
 assets/ folder, and wants the NSW TAFE look rather than the site's own theme.
 
-    python3 tools/build_college.py PAGE.html [PAGE.html ...] [--out DIR]
+    python3 tools/build_college.py PAGE.html [PAGE.html ...] [--out DIR] [--theme tafe|showcase]
+
+--theme picks the look of converted pages: tafe (default, the NSW TAFE look) or showcase
+(the AHT brand used for demos to other colleges, tools/college/theme-showcase.css).
 
 Default --out is build/college (git-ignored). Output names get a _college
 suffix. Nothing in cert_iii/UEEEC0069/college/ is touched — review the result,
@@ -42,6 +45,22 @@ SKIP = {'breadcrumb.js'}
 
 COLLEGE_FONTS = ('<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,600;0,700;0,800;1,400;1,600'
                  '&family=Share+Tech+Mono&display=swap" rel="stylesheet">')
+SHOWCASE_FONTS = ('<link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800'
+                  '&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">')
+SHOWCASE_ICON = ('data:image/svg+xml,' + "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E"
+                 "%3Crect width='64' height='64' rx='14' fill='%23071326'/%3E%3Cg transform='translate(5 18) scale(0.0442)'%3E"
+                 "%3Cpath fill='%2357fd75' d='M294,10 10,524 115,524 188,391 359,391 404,300 241,300 342,117 423,263 473,163 388,10Z'/%3E"
+                 "%3Cpath fill='%230ab9e2' d='M576,10 322,524 420,524 531,303 706,303 599,524 698,524 862,195 895,124 798,124 751,213 577,213 674,10Z'/%3E"
+                 "%3Cpath fill='%233288dd' d='M831,55 810,102 968,102 759,524 861,524 1071,102 1174,102 1220,10 853,10Z'/%3E"
+                 "%3C/g%3E%3C/svg%3E")
+
+# --theme picks the look of the converted pages. Each theme is the TAFE layout (college/theme.css) plus,
+# optionally, a stylesheet of its own laid over it, its fonts, its favicon and its saved-preference key.
+THEMES = {
+    'tafe': dict(css=['theme.css'], fonts=COLLEGE_FONTS, icon='data:,', key='tafe-quiz-theme'),
+    # the AHT showcase brand (moodle-showcase repo, docs/brand/style-guide.md); circuit colours stay the site's own
+    'showcase': dict(css=['theme.css', 'theme-showcase.css'], fonts=SHOWCASE_FONTS, icon=SHOWCASE_ICON, key='showcase-quiz-theme'),
+}
 def top_bar(href, label):
     return f'''<div class="card-top-bar">
       <a class="back-link" href="{href}">{label}</a>
@@ -92,8 +111,9 @@ def sub_once(pattern, repl, text, what, flags=re.S, path=''):
     return new
 
 
-def build_college(path, out_dir):
+def build_college(path, out_dir, theme='tafe'):
     """Convert a waveform-builder student page into a standalone college page."""
+    look = THEMES[theme]
     page = read(path)
     base = os.path.dirname(os.path.abspath(path))
     asset = lambda name: read(os.path.join(ROOT, 'cert_iii', 'assets', name))
@@ -107,24 +127,33 @@ def build_college(path, out_dir):
 
     title = re.search(r'<title>.*?</title>', page, re.S).group(0)
     page_css = '\n'.join(re.findall(r'<style>(.*?)</style>', page, re.S))
-    theme_css = read(os.path.join(HERE, 'college', 'theme.css'))
-    theme_js = read(os.path.join(HERE, 'college', 'theme-toggle.js'))
+    theme_css = '\n'.join(read(os.path.join(HERE, 'college', f)) for f in look['css'])
+    theme_js = read(os.path.join(HERE, 'college', 'theme-toggle.js')).replace('tafe-quiz-theme', look['key'])
     shapes = trim_shapes(asset('shapes.js'), page) if uses(page, 'shapes.js') else ''
     # a quiz-engine page draws with the engine's own classes (options, progress dots, summary, working box…),
     # and a page with the shared zoom modal uses its classes too: quiz-common.css goes first as the base layer,
     # so anything the TAFE theme does not restyle still works
-    base_css = asset('quiz-common.css') if (uses(page, 'quiz-engine.js') or 'class="diagram-modal"' in page) else ''
-    # a resources current-flow simulator (a circuit panel, no quiz engine) draws with the site's full component palette
-    # (wires, current flow, R / C / D / Q colours, the AC/DC buttons): quiz-common.css goes underneath, flipped to the
-    # college light/dark switch, with the TAFE theme's own core colours (background, panel, text…) left to the theme
-    if not base_css and '/resources/' in os.path.abspath(path) and 'class="circuit-panel"' in page:
+    # quiz-common.css is dark-first (:root) with its light set under :root[data-theme="light"], but the college
+    # switch is body.dark-theme, so the light set is flipped to body:not(.dark-theme) — otherwise light mode
+    # keeps the dark circuit colours. The theme's own core colours (background, panel, text…) are dropped from
+    # that light set so the theme decides them.
+    def college_base():
         qc = asset('quiz-common.css').replace(':root[data-theme="light"]', 'body:not(.dark-theme)')
         theme_vars = set(re.findall(r'(--[a-z0-9-]+)\s*:', theme_css))
         def drop_theme_vars(m):
             keep = [l for l in m.group(2).split('\n') if not (re.match(r'\s*(--[a-z0-9-]+)\s*:', l) and re.match(r'\s*(--[a-z0-9-]+)\s*:', l).group(1) in theme_vars)]
             return m.group(1) + '\n'.join(keep) + m.group(3)
-        qc = re.sub(r'(body:not\(\.dark-theme\)\s*\{)(.*?)(\n\})', drop_theme_vars, qc, count=1, flags=re.S)
-        base_css = qc
+        return re.sub(r'(body:not\(\.dark-theme\)\s*\{)(.*?)(\n\})', drop_theme_vars, qc, count=1, flags=re.S)
+    # a quiz-engine page draws with the engine's own classes (options, progress dots, summary, working box…),
+    # and a page with the shared zoom modal uses its classes too: quiz-common.css goes first as the base layer,
+    # so anything the theme does not restyle still works. A resources current-flow simulator (a circuit panel,
+    # no quiz engine) draws with the site's full component palette (wires, current flow, R / C / D / Q colours,
+    # the AC/DC buttons), so it gets the same base layer.
+    if (uses(page, 'quiz-engine.js') or 'class="diagram-modal"' in page
+            or ('/resources/' in os.path.abspath(path) and 'class="circuit-panel"' in page)):
+        base_css = college_base()
+    else:
+        base_css = ''
     # the student pages are dark-first (:root) with a light override under :root[data-theme="light"]; the college
     # pages are light-first with body.dark-theme, so a page that uses that pattern is flipped to match
     if ':root[data-theme="light"]' in page_css:
@@ -161,7 +190,7 @@ def build_college(path, out_dir):
 
     head = ('<!DOCTYPE html>\n<html lang="en">\n\n<head>\n  <meta charset="UTF-8">\n'
             '  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
-            f'  {title}\n  {COLLEGE_FONTS}\n  <link rel="icon" href="data:,">\n'
+            f'  {title}\n  {look["fonts"]}\n  <link rel="icon" href="{look["icon"]}">\n'
             f'  <style>\n{base_css}\n{page_css}\n{theme_css}\n  </style>\n')
     if shapes:
         head += '  ' + inline_js(shapes) + '\n'
@@ -224,9 +253,9 @@ def converts(page):
             or ('class="crumb"' in page and '<header>' in page and 'main-wrap' not in page))
 
 
-def build(path, out_dir):
+def build(path, out_dir, theme='tafe'):
     if converts(read(path)):
-        return build_college(path, out_dir)
+        return build_college(path, out_dir, theme)
     return bundle(path, out_dir)
 
 
@@ -236,11 +265,19 @@ def main(argv):
         i = argv.index('--out')
         out_dir = argv[i + 1]
         del argv[i:i + 2]
+    theme = 'tafe'
+    if '--theme' in argv:
+        i = argv.index('--theme')
+        theme = argv[i + 1]
+        del argv[i:i + 2]
+        if theme not in THEMES:
+            print(f'Unknown theme {theme!r}; choose from {", ".join(THEMES)}')
+            return 2
     if not argv:
         print(__doc__)
         return 2
     for p in argv:
-        o = build(p, out_dir)
+        o = build(p, out_dir, theme)
         print(f'{p} -> {o} ({os.path.getsize(o) // 1024} KB)')
     return 0
 
