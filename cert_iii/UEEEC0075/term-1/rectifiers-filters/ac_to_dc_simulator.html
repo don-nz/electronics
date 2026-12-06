@@ -2,7 +2,8 @@
   UEEEC0075 — AC to DC simulator (built 2026-12-04).
   A standard linear supply: 230 V 50 Hz → T1 (230:15 V, or 15-0-15 V for centre-tap) → rectifier (half-wave,
   centre-tap or bridge) → C1 (none, 100–4700 µF) → IC1 7812 (fitted or bypassed) → load (none, 1 kΩ … 12 Ω).
-  Time-aligned waveforms for the mains, TP1 (secondary), TP2 (C1, with the unfiltered rectifier output dashed),
+  Second row (added 2026-12-06): each end of the secondary (X top, Y bottom) measured from 0 V, to show the bridge's
+  "reference swap". Time-aligned waveforms for the mains, TP1 (secondary), TP2 (C1, with the unfiltered rectifier output dashed),
   the diode current and TP3 (output), with a cursor sweeping through 40 ms (two mains cycles). At the cursor the
   conducting diodes glow, the secondary's polarity is marked, and animated flow lines show the charging path and
   the load path.
@@ -121,7 +122,7 @@
     </div>
 
     <div class="panel">
-      <svg id="ckt" viewBox="0 0 820 350" xmlns="http://www.w3.org/2000/svg">
+      <svg id="ckt" viewBox="0 0 820 460" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <g id="xfmr-sym">
             <path d="M -30,-40 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20" fill="none" style="stroke: var(--colour-inductor)" stroke-width="2.5" />
@@ -254,6 +255,11 @@
           <text class="ckt-value" id="loadVal" x="-20" y="51" text-anchor="end">24 Ω</text></g>
         <!-- test points -->
         <text class="tp-label" x="279" y="66" text-anchor="middle">TP1</text>
+        <!-- the two ends of the secondary, each scoped from 0 V in the second row of minis -->
+        <text class="tp-label" x="268" y="102" text-anchor="middle">X</text>
+        <text class="tp-label" x="268" y="150" text-anchor="middle">Y</text>
+        <text class="ckt-note" id="endNote1" x="470" y="392"></text>
+        <text class="ckt-note" id="endNote2" x="470" y="410"></text>
         <text class="tp-label" x="520" y="26" text-anchor="middle">TP2</text>
         <text class="tp-label" x="680" y="26" text-anchor="middle">TP3</text>
         <text class="ckt-rail-label" x="520" y="226" text-anchor="middle">0 V</text>
@@ -314,7 +320,7 @@
     function simulate() {
       const C = CAPS[+$('sC').value], RL = LOADS[+$('sL').value];
       const total = Math.round(0.4 / DT), rec = Math.round(WIN / DT), every = rec / NS;
-      const out = { t: [], vm: [], tp1: [], tp1b: [], raw: [], tp2: [], id: [], half: [], tp3: [], C, RL };
+      const out = { t: [], vm: [], tp1: [], tp1b: [], ex: [], ey: [], raw: [], tp2: [], id: [], half: [], tp3: [], C, RL };
       let v = 0;
       for (let n = 0; n < total; n++) {
         const t = n * DT, vs = VSP * Math.sin(2 * Math.PI * F * t), { e, half } = source(vs);
@@ -338,6 +344,13 @@
           if (rect === 'ct') { if (h === 1) a -= i * RW; if (h === 2) b -= i * RW; }
           else if (h) a -= Math.sign(vs) * i * RW;
           out.tp1.push(a); out.tp1b.push(b); out.raw.push(Math.max(0, e));
+          // each end of the secondary from 0 V. Half-wave: Y is 0 V. Centre-tap: 0 V is the tap. Bridge: whichever end is
+          // negative is held one diode drop below 0 V (D3 or D4), so the other end carries the whole winding voltage
+          // (between charging pulses the ends really float a little, which is ignored here).
+          if (rect === 'half') { out.ex.push(a); out.ey.push(0); }
+          else if (rect === 'ct') { out.ex.push(a); out.ey.push(b); }
+          else if (vs >= 0) { out.ex.push(a - VD); out.ey.push(-VD); }
+          else { out.ex.push(-VD); out.ey.push(-a - VD); }
           out.tp2.push(v); out.id.push(h ? i : 0); out.half.push(h); out.tp3.push(vOut(v, RL));
         }
       }
@@ -354,6 +367,8 @@
       { key: 'tp2', name: 'TP2 across C1', col: 'var(--colour-capacitor)', lo: 0, hi: 25 },
       { key: 'id', name: 'Diode current', col: 'var(--colour-current)', lo: 0, hi: 1 },
       { key: 'tp3', name: 'TP3 output', col: 'var(--colour-voltage-label)', lo: 0, hi: 25 },
+      { key: 'ex', name: 'End X to 0 V', col: 'var(--colour-inductor)', lo: -25, hi: 25 },
+      { key: 'ey', name: 'End Y to 0 V', col: 'var(--colour-inductor)', lo: -25, hi: 25 },
     ];
     function setScales() {                // diode-current scale follows the biggest pulse
       const idMax = Math.max(...S.id);
@@ -367,6 +382,8 @@
       { key: 'id', x: 320, label: 'Diode current', row: 3 },
       { key: 'tp2', x: 470, label: 'TP2 across C1', row: 2 },
       { key: 'tp3', x: 640, label: 'TP3 output', row: 4 },
+      { key: 'ex', x: 160, y: 360, label: 'End X to 0 V', row: 5 },     // second row: each end of the secondary
+      { key: 'ey', x: 315, y: 360, label: 'End Y to 0 V', row: 6 },
     ];
     const MX = i => 6 + i * (MW - 12) / (NS - 1);
     function drawMinis() {
@@ -374,7 +391,7 @@
       MINIS.forEach((m, j) => {
         const r = ROWS[m.row], top = 18, ht = MH - 34;
         m.Y = v => top + (r.hi - v) / (r.hi - r.lo) * ht;
-        h += `<g transform="translate(${m.x},${MY0})">`;
+        h += `<g transform="translate(${m.x},${m.y || MY0})">`;
         h += `<rect x="0" y="0" width="${MW}" height="${MH}" rx="5" style="fill: var(--colour-panel); stroke: var(--colour-border)" stroke-width="1.5" />`;
         h += `<line x1="5" y1="${m.Y(Math.max(r.lo, 0))}" x2="${MW - 5}" y2="${m.Y(Math.max(r.lo, 0))}" style="stroke: var(--colour-label)" stroke-width=".7" stroke-dasharray="3,3" />`;
         h += `<text class="mini-label" x="6" y="13" style="fill: ${r.col}">${m.key === 'id' ? idLabel() : m.label}</text>`;
@@ -389,6 +406,10 @@
         h += `<text class="mini-val" x="${MW - 5}" y="${MH - 4}" text-anchor="end">${miniVal(m.key)}</text></g>`;
       });
       $('gMini').innerHTML = h;
+      const note = { half: ['Y is the 0 V end, so X carries', 'the whole secondary voltage.'],
+        ct: ['0 V is the centre tap: X and Y are', 'mirror images, 15 V each.'],
+        bridge: ['0 V is the bridge\'s − rail: whichever end is', 'negative is held near 0 V, so both read +.'] }[rect];
+      $('endNote1').textContent = note[0]; $('endNote2').textContent = note[1];
     }
     // the diode-current scope's title doubles as the key to its two colours
     const idLabel = () => rect === 'half' ? 'D1 current'
@@ -396,6 +417,7 @@
     function miniVal(key) {
       if (key === 'vm') return '230 V RMS';
       if (key === 'tp1') return '15 V RMS' + (rect === 'ct' ? ' each' : '');
+      if (key === 'ex' || key === 'ey') { const a = S[key]; return Math.max(...a) < 0.05 && Math.min(...a) > -0.05 ? '0 V' : f1(Math.max(...a)) + ' V peak'; }
       if (key === 'id') return f1(Math.max(...S.id)) + ' A peak';
       if (key === 'tp2') { const p = pp(S.tp2); return f1(avg(S.tp2)) + ' V' + (p > 0.05 ? ` · ${f1(p)} p-p` : ''); }
       const p = pp(S.tp3); return f1(avg(S.tp3)) + ' V' + (p > 0.02 ? ` · ${f1(p)} p-p` : ' DC');
