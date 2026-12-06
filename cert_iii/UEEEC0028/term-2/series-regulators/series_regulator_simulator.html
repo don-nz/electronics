@@ -1,0 +1,571 @@
+<!--
+  UEEEC0028 — Series regulator simulator (built 2026-12-06). Same circuit and values as series_regulator_knowledge.html:
+  +V in through F1 (3 A); reference R3 1k + ZD1 6.2 V on U1 +; sampling R1 (adjustable here) + R2 10k on U1 −; U1 drives
+  Q1's base directly; RSC 0.3 Ω in Q1's emitter with Q2 B-E across it (limit 0.6 ÷ 0.3 = 2 A); crowbar ZD2 15 V + R4 1k +
+  SCR1 (fires above 15.6 V and blows F1). Load RL is a variable resistor, or "open", or a short.
+  MODEL (course-level, piecewise): ideal op-amp, output 0 … V in − 1.5 V, 20 mA short-circuit limit; V_BE 0.6 V; base
+  currents ignored. Modes: regulating (V out = 6.2 × (1 + R1 ÷ R2)), dropout (U1 at its top limit), current limit
+  (I = 2 A, Q2 on). Q1 heat: P = V_CE × I; Tj = 40 °C + P × (θjc 1.5 + θcs 0.5 + θsa), or 40 + P × 62 with no heatsink.
+  Faults: R1 open, R2 open, R3 open, ZD1 short, Q1 C–E short, Q2 C–E short. "Mystery fault" hides one to diagnose.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../../assets/theme-init.js"></script>
+  <script src="../../../assets/inplace-zoom.js"></script>
+  <script src="../../../assets/shapes.js"></script>
+  <title>Series Regulator Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../../assets/quiz-common.css">
+  <script src="../../../assets/breadcrumb.js" defer></script>
+  <style>
+    .sim-wrap { width: 100%; max-width: 1000px; margin: 0 auto; }
+    .circuit-panel { cursor: default; position: relative; }
+    .back-link-row { width: 100%; max-width: 1000px; margin: 0 auto .5rem; text-align: right; }
+    .intro { color: var(--colour-label); font-size: .85rem; line-height: 1.5; text-align: center; margin: 0 auto 1rem; max-width: 780px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem 1.2rem; max-width: 880px; margin: 0 auto .9rem; }
+    .ctl { font-size: .8rem; color: var(--colour-label); }
+    .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
+    .ctl input[type=range] { width: 100%; }
+    .ctl.v input[type=range] { accent-color: var(--colour-voltage-label); }
+    .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
+    .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
+    .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
+    .mode-row button { font-size: .75rem; }
+    .mode-seg button.warn-on.active { border-color: var(--colour-ui-wrong); color: var(--colour-ui-wrong); }
+    .panel { max-width: 880px; margin: 0 auto .9rem; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); }
+    .panel-title { font-family: 'Orbitron', sans-serif; font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .5rem; }
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .fault-what b.tag { color: var(--colour-ui-wrong); }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .flow-line { fill: none; stroke: var(--colour-flow); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2, 11; opacity: .9; animation: flowmove 1s linear infinite; }
+    .flow-line.off { opacity: 0; animation: none; }
+    @keyframes flowmove { to { stroke-dashoffset: -26; } }
+    @media (prefers-reduced-motion: reduce) { .flow-line { animation: none; } }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-fuse-label { fill: var(--colour-fuse-labels); font-size: 14px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 14px; font-weight: 700; }
+    .ckt-bjt-label { fill: var(--colour-bjt-labels); font-size: 14px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .v-tag { fill: var(--colour-voltage-label); font-size: 13px; font-weight: bold; }
+    .i-tag { fill: var(--colour-current); font-size: 13px; font-weight: bold; }
+    .p-tag { fill: var(--colour-power); font-size: 13px; font-weight: bold; }
+    .open-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .short-link { stroke: var(--colour-ui-wrong); stroke-width: 4; stroke-linecap: round; fill: none; }
+    .state-caption { text-align: center; font-size: .88rem; line-height: 1.55; color: var(--colour-text); margin: .7rem auto 0; max-width: 780px; min-height: 3em; }
+    .state-caption b { color: var(--colour-ui-primary); }
+    .state-caption .warn { color: var(--colour-ui-wrong); font-weight: bold; }
+    .readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .8rem; margin: 1rem auto 0; max-width: 780px; }
+    .readings table { width: 100%; border-collapse: collapse; font-family: 'Share Tech Mono', monospace; font-size: .8rem; }
+    .readings caption { font-family: 'Orbitron', sans-serif; font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); text-align: left; padding-bottom: .3rem; }
+    .readings td { padding: .2rem .35rem; border-bottom: 1px solid var(--colour-border); }
+    .readings td.val { text-align: right; font-weight: bold; white-space: nowrap; }
+    .readings .vrow td.val { color: var(--colour-voltage-label); }
+    .readings .irow td.val { color: var(--colour-current); }
+    .readings .prow td.val { color: var(--colour-power); }
+    .readings td.val.warn { color: var(--colour-ui-wrong); }
+    .readings sub, .current-equations sub, .state-caption sub, .model-note sub, .ctl sub, .fault-what sub { font-size: .7em; }
+    .current-equations { max-width: 780px; margin: 1rem auto 0; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); font-family: 'Share Tech Mono', monospace; font-size: .78rem; line-height: 1.8; color: var(--colour-text); }
+    .steps-title { font-family: 'Orbitron', sans-serif; font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .4rem; }
+    .steps { margin: 0; padding-left: 1.5rem; }
+    .steps li { margin: 0 0 .45rem; }
+    .steps .step-title { display: block; font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--colour-label); }
+    .eq-i { color: var(--colour-current); }
+    .eq-v { color: var(--colour-voltage-label); }
+    .eq-r { color: var(--colour-resistor-labels); }
+    .eq-p { color: var(--colour-power); }
+    .model-note { max-width: 780px; margin: .8rem auto 0; font-size: .75rem; line-height: 1.5; color: var(--colour-label); text-align: center; }
+  </style>
+</head>
+
+<body>
+  <script>Shapes.use('circuit-components', 'diodes-led', 'bjt-symbols');</script>
+
+  <div class="crumb" id="crumb" data-current="Series Regulator Simulator"></div>
+  <header>
+    <h1>Series Regulator</h1>
+    <p>Closed-loop Control · Line &amp; Load Changes · Dropout · Current Limit · Crowbar · Heatsink · Faults · Interactive Simulator</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <p class="intro">U1 compares a sample of V out (R1, R2) with ZD1's 6.2 V and drives the pass transistor Q1. Change the input, the load and R1 and watch the loop hold V out; short the output to see the current limit; pick a heatsink to keep Q1's junction under 150 °C. Then try the faults, or a mystery fault to diagnose.</p>
+
+  <div class="sim-wrap">
+    <div class="controls">
+      <div class="ctl v"><div class="ctl-head"><label for="sVin">V in (unregulated)</label><span class="ctl-val" id="vVin"></span></div>
+        <input type="range" id="sVin" min="10" max="30" step="0.5" value="20" oninput="render()"></div>
+      <div class="ctl r"><div class="ctl-head"><label for="sRL">Load R<sub>L</sub></label><span class="ctl-val" id="vRL"></span></div>
+        <input type="range" id="sRL" min="0" max="100" step="1" value="50" oninput="render()"></div>
+      <div class="ctl r"><div class="ctl-head"><label for="sR1">R1 (sets V out)</label><span class="ctl-val" id="vR1"></span></div>
+        <input type="range" id="sR1" min="47" max="150" step="1" value="100" oninput="render()"></div>
+    </div>
+    <div class="mode-row">
+      <div class="grp">Heatsink
+        <div class="mode-seg" id="seg-hs">
+          <button data-v="none" onclick="setHs('none')">None</button>
+          <button data-v="18" onclick="setHs('18')">18 °C/W</button>
+          <button data-v="10" onclick="setHs('10')">10 °C/W</button>
+          <button data-v="2.5" onclick="setHs('2.5')">2.5 °C/W</button>
+        </div>
+      </div>
+      <div class="mode-seg">
+        <button type="button" id="btnShort" class="warn-on" onclick="toggleShort()">Short the output</button>
+        <button type="button" id="btnGate" class="warn-on" onclick="toggleGate()">Lift SCR1's gate</button>
+        <button type="button" id="btnFuse" onclick="replaceFuse()">Replace F1</button>
+        <button type="button" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Faults</div>
+      <div class="diag-row">
+        <label>Show a fault <select id="fSel" onchange="pickFault(this.value)"></select></label>
+        <button type="button" class="btn btn-check" onclick="mystery()">Mystery fault</button>
+      </div>
+      <div class="diag-row" id="diagRow" style="margin-top:.6rem" hidden>
+        <label>Your diagnosis <select id="dSel"></select></label>
+        <button type="button" class="btn btn-check" onclick="diagnose()">Check</button>
+        <button type="button" class="btn btn-shuffle" onclick="reveal()">Reveal</button>
+      </div>
+      <div class="diag-result" id="dRes"></div>
+      <div class="fault-what" id="fWhat"></div>
+    </div>
+
+    <div class="circuit-panel" id="circuitPanel">
+      <svg id="circuitSvg" viewBox="-70 10 960 560" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace">
+        <!-- ════════════════════ HEATSINK behind Q1 (tinted by Tj) ════════════════════ -->
+        <rect id="heatsink" x="356" y="88" width="110" height="80" rx="8" style="stroke: var(--colour-red)" stroke-width="1.5" stroke-dasharray="7 5" />
+        <text class="ckt-note" id="hsLabel" x="474" y="100"></text>
+
+        <!-- ════════════════════ WIRES — full length first; components layered on top ════════════════════ -->
+        <g fill="none" style="stroke: var(--colour-series)" stroke-width="2">
+          <!-- ── + IN RAIL through F1 to R3 and Q1's collector ── -->
+          <polyline points="20,40 400,40 400,106" />
+          <!-- ── Q1 EMITTER down through RSC to the output rail ── -->
+          <line x1="400" y1="174" x2="400" y2="290" />
+          <!-- ── OUTPUT RAIL (from Q2's emitter) to RL, 0 V RAIL ── -->
+          <polyline points="316,290 840,290 840,520" />
+          <line x1="20" y1="520" x2="840" y2="520" />
+          <!-- ── R3 / ZD1 reference column ── -->
+          <line x1="120" y1="40" x2="120" y2="520" />
+          <!-- ── reference to U1 + ── -->
+          <polyline points="120,150 160,150 160,120 190,120" />
+          <!-- ── U1 output to Q1's base, Q2's collector up to it ── -->
+          <line x1="260" y1="140" x2="369" y2="140" />
+          <line x1="316" y1="140" x2="316" y2="191" />
+          <!-- ── Q2 base from the top of RSC, Q2 emitter down to the output rail ── -->
+          <polyline points="400,182 360,182 360,225 347,225" />
+          <line x1="316" y1="259" x2="316" y2="290" />
+          <!-- ── R1 / R2 sampling column, sample back to U1 − ── -->
+          <line x1="560" y1="290" x2="560" y2="520" />
+          <polyline points="560,395 175,395 175,160 190,160" />
+          <!-- ── crowbar: SCR1 column, ZD2 / R4 column ── -->
+          <line x1="650" y1="290" x2="650" y2="520" />
+          <line x1="710" y1="290" x2="710" y2="520" />
+        </g>
+        <polyline id="gateWire" points="659,412 675,420 710,420" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+
+        <!-- ════════════════════ FLOWS (conventional current) ════════════════════ -->
+        <path id="f-in" class="flow-line" d="M 20,40 L 120,40" />
+        <path id="f-c" class="flow-line" d="M 120,40 L 400,40 L 400,106" />
+        <path id="f-e" class="flow-line" d="M 400,174 L 400,290" />
+        <path id="f-out" class="flow-line" d="M 400,290 L 840,290 L 840,520" />
+        <path id="f-ret" class="flow-line" d="M 840,520 L 20,520" />
+        <path id="f-ref" class="flow-line" d="M 120,40 L 120,520" />
+        <path id="f-div" class="flow-line" d="M 560,290 L 560,520" />
+        <path id="f-op" class="flow-line" d="M 260,140 L 316,140" />
+        <path id="f-q2" class="flow-line" d="M 316,140 L 316,290" />
+
+        <!-- F1 -->
+        <g transform="translate(70,40)">
+          <rect x="-20" y="-8" width="40" height="16" rx="3" style="fill: var(--colour-panel); stroke: var(--colour-fuse)" stroke-width="2" />
+          <line id="fuseEl" x1="-20" y1="0" x2="20" y2="0" style="stroke: var(--colour-fuse)" stroke-width="1.5" />
+          <g id="fuseGap"><line x1="-20" y1="0" x2="-5" y2="0" style="stroke: var(--colour-fuse)" stroke-width="1.5" /><line x1="5" y1="0" x2="20" y2="0" style="stroke: var(--colour-fuse)" stroke-width="1.5" />
+            <line class="open-x" x1="-7" y1="-12" x2="7" y2="12" /><line class="open-x" x1="7" y1="-12" x2="-7" y2="12" /></g>
+          <text class="ckt-fuse-label" x="0" y="-15" text-anchor="middle">F1</text>
+          <text class="ckt-value" x="0" y="26" text-anchor="middle">3 A</text>
+        </g>
+        <!-- R3, ZD1 -->
+        <g transform="translate(120,55)"><use href="#resistor-vertical" /></g>
+        <text class="ckt-r-label" x="98" y="94" text-anchor="end">R3</text><text class="ckt-value" x="98" y="110" text-anchor="end">1k</text>
+        <g id="xR3"><line class="open-x" x1="108" y1="83" x2="132" y2="107" /><line class="open-x" x1="132" y1="83" x2="108" y2="107" /></g>
+        <g transform="translate(120,200)"><use href="#zener-up" /></g>
+        <text class="ckt-diode-label" x="98" y="197" text-anchor="end">ZD1</text><text class="ckt-value" x="98" y="213" text-anchor="end">6.2 V</text>
+        <path id="sZD1" class="short-link" d="M 120,168 C 146,180 146,220 120,232" />
+        <!-- U1 error amplifier -->
+        <polygon points="190,100 190,180 260,140" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+        <text class="ckt-pin" x="196" y="124">+</text>
+        <text class="ckt-pin" x="196" y="164">−</text>
+        <text class="ckt-block" x="222" y="204" text-anchor="middle">U1</text>
+        <!-- Q1, Q2 (Q2 mirrored: base on the right) -->
+        <g transform="translate(386,140)"><use href="#bjt-npn-standard-circle" /></g>
+        <text class="ckt-bjt-label" x="428" y="128">Q1</text>
+        <path id="sQ1" class="short-link" d="M 400,104 C 440,120 440,160 400,176" />
+        <g transform="translate(330,225) scale(-1,1)"><use href="#bjt-npn-standard-circle" /></g>
+        <text class="ckt-bjt-label" x="292" y="230" text-anchor="end">Q2</text>
+        <path id="sQ2" class="short-link" d="M 316,189 C 280,205 280,245 316,261" />
+        <!-- RSC -->
+        <g transform="translate(400,195)"><use href="#resistor-vertical" /></g>
+        <text class="ckt-r-label" x="422" y="232">R<tspan baseline-shift="sub" font-size="10">SC</tspan></text><text class="ckt-value" x="422" y="248">0.3 Ω</text>
+        <!-- R1, R2 -->
+        <g transform="translate(560,305)"><use href="#resistor-vertical" /></g>
+        <text class="ckt-r-label" x="582" y="342">R1</text><text class="ckt-value" x="582" y="358" id="lblR1"></text>
+        <g id="xR1"><line class="open-x" x1="548" y1="333" x2="572" y2="357" /><line class="open-x" x1="572" y1="333" x2="548" y2="357" /></g>
+        <g transform="translate(560,410)"><use href="#resistor-vertical" /></g>
+        <text class="ckt-r-label" x="582" y="447">R2</text><text class="ckt-value" x="582" y="463">10k</text>
+        <g id="xR2"><line class="open-x" x1="548" y1="438" x2="572" y2="462" /><line class="open-x" x1="572" y1="438" x2="548" y2="462" /></g>
+        <!-- SCR1, ZD2, R4 -->
+        <g transform="translate(650,400)"><use href="#diode-down" /></g>
+        <text class="ckt-diode-label" x="632" y="404" text-anchor="end">SCR1</text>
+        <g id="xGate"><line class="open-x" x1="683" y1="410" x2="697" y2="430" /><line class="open-x" x1="697" y1="410" x2="683" y2="430" /></g>
+        <g transform="translate(710,345)"><use href="#zener-up" /></g>
+        <text class="ckt-diode-label" x="732" y="342">ZD2</text><text class="ckt-value" x="732" y="358">15 V</text>
+        <g transform="translate(710,430)"><use href="#resistor-vertical" /></g>
+        <text class="ckt-r-label" x="732" y="467">R4</text><text class="ckt-value" x="732" y="483">1k</text>
+        <!-- RL (variable) and the output short link -->
+        <g transform="translate(840,365)"><use href="#resistor-vertical" /></g>
+        <line x1="815" y1="455" x2="862" y2="375" style="stroke: var(--colour-resistor)" stroke-width="2" />
+        <polygon points="862,375 852,380 860,388" style="fill: var(--colour-resistor)" />
+        <text class="ckt-r-label" x="862" y="410">R<tspan baseline-shift="sub" font-size="10">L</tspan></text>
+        <text class="ckt-value" x="862" y="426" id="lblRL"></text>
+        <path id="sOut" class="short-link" d="M 790,290 L 790,520" />
+        <!-- junctions and terminals -->
+        <g style="fill: var(--colour-series)">
+          <circle cx="120" cy="40" r="4" /><circle cx="120" cy="150" r="4" /><circle cx="120" cy="520" r="4" />
+          <circle cx="316" cy="140" r="4" /><circle cx="400" cy="182" r="4" /><circle cx="400" cy="290" r="4" />
+          <circle cx="560" cy="290" r="4" /><circle cx="560" cy="395" r="4" /><circle cx="560" cy="520" r="4" />
+          <circle cx="650" cy="290" r="4" /><circle cx="650" cy="520" r="4" /><circle cx="710" cy="290" r="4" />
+          <circle cx="710" cy="520" r="4" /><circle cx="710" cy="420" r="4" />
+        </g>
+        <g style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2">
+          <circle cx="20" cy="40" r="5" /><circle cx="20" cy="520" r="5" /><circle cx="770" cy="290" r="5" /><circle cx="770" cy="520" r="5" />
+        </g>
+        <text class="ckt-rail-label" x="8" y="45" text-anchor="end">+V in</text>
+        <text class="v-tag" x="8" y="64" text-anchor="end" id="tVin"></text>
+        <text class="ckt-rail-label" x="8" y="525" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="770" y="274" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+
+        <!-- ════════════════════ LIVE TAGS ════════════════════ -->
+        <text class="v-tag" x="680" y="274" text-anchor="middle" id="tVout"></text>
+        <text class="i-tag" x="578" y="280" id="tIL"></text>
+        <text class="v-tag" x="200" y="88" id="tVop"></text>
+        <text class="v-tag" x="134" y="190" id="tRef"></text>
+        <text class="v-tag" x="185" y="388" id="tSam"></text>
+        <text class="i-tag" x="134" y="300" id="tIR3"></text>
+        <text class="v-tag" x="474" y="124" id="tVce"></text>
+        <text class="p-tag" x="474" y="142" id="tP"></text>
+        <text class="v-tag" x="422" y="270" id="tVsc"></text>
+        <text class="ckt-note" x="230" y="300" id="tQ2" text-anchor="end"></text>
+        <text class="ckt-note" x="672" y="440" id="tScr" text-anchor="middle"></text>
+      </svg>
+    </div>
+
+    <div class="state-caption" id="stateCaption"></div>
+
+    <div class="readings">
+      <table>
+        <caption>Voltages (to 0 V)</caption>
+        <tbody id="vTable"></tbody>
+      </table>
+      <table>
+        <caption>Currents, power &amp; heat</caption>
+        <tbody id="iTable"></tbody>
+      </table>
+    </div>
+
+    <div class="current-equations">
+      <div class="steps-title">What it should be — course method (V<sub>BE</sub> = 0.6 V, base currents ignored)</div>
+      <ol class="steps" id="steps"></ol>
+    </div>
+    <p class="model-note">The simulator uses the same simple model as the course: V<sub>BE</sub> = 0.6 V, an ideal op-amp whose output reaches from 0 V up to V in − 1.5 V and can source 20 mA, and base currents ignored. Q1's junction temperature assumes 40 °C air inside the case, θ<sub>jc</sub> 1.5 °C/W and θ<sub>cs</sub> 0.5 °C/W (62 °C/W in free air with no heatsink).</p>
+  </div>
+
+  <footer>Electronics // Cert III // UEEEC0028 // Series Regulators</footer>
+
+  <script>
+    addEventListener('DOMContentLoaded', () => {
+      InPlaceZoom.attach(document.getElementById('circuitSvg'), { wrap: true });
+    });
+  </script>
+  <script>
+    // ══════════════════════════════════════════════════════════════════════
+    // MODEL
+    // ══════════════════════════════════════════════════════════════════════
+    const VZ = 6.2, R2 = 10000, R3 = 1000, RSC = 0.3, VBE = 0.6, ILIM = VBE / RSC, VTRIP = 15.6, HEAD = 1.5, IOP = 0.02, TA = 40, F1MAX = 6;
+    const FAULTS = [
+      { id: 'none', name: 'No fault', what: '' },
+      { id: 'r1', name: 'R1 open', what: 'With no path from V out, R2 pulls U1 − to 0 V. U1 sees the output as far too low and drives Q1 fully on: V out rises towards V in, past 15.6 V, and the crowbar blows F1. Lift SCR1\'s gate and replace F1 to measure it.' },
+      { id: 'r2', name: 'R2 open', what: 'No current flows in R1, so U1 − sees all of V out. The loop still works, but regulates V out to the reference: 6.2 V, whatever R1 is set to.' },
+      { id: 'r3', name: 'R3 open', what: 'ZD1 gets no current, so the reference falls to 0 V. The loop regulates V out to 0 V. R3 has the whole input across it but no current: it stays cold.' },
+      { id: 'zd1', name: 'ZD1 short circuit', what: 'The reference is 0 V, so V out is 0 V. R3 now has the whole input across it and carries V in ÷ 1k: 0.4 W at 20 V, too hot to touch for a ¼ W resistor.' },
+      { id: 'q1', name: 'Q1 short circuit (C–E)', what: 'The input goes straight to the output through RSC. U1 and Q2 both work through Q1\'s base, so neither can do anything. V out rises past 15.6 V and the crowbar blows F1, which is its job.' },
+      { id: 'q2', name: 'Q2 short circuit (C–E)', what: 'Q1\'s base is tied to the output, so Q1 never turns on. With no load U1 can still hold V out through the short (it only needs a few mA), so V out looks normal. Connect a load and V out collapses: U1 can only supply 20 mA.' },
+    ];
+    const HS = { none: 62, '18': 2 + 18, '10': 2 + 10, '2.5': 2 + 2.5 };
+
+    function solve(s) {
+      const f = s.fault, vin = s.blown ? 0 : s.vin, rl = s.short ? 0.01 : s.rl;
+      const r = { vin, f, rl, mode: 'reg', il: 0, vout: 0, vop: 0, vref: 0, vsam: 0, ir3: 0, idiv: 0, iq2: 0, fire: false, zd2: false };
+      if (s.blown) { r.mode = 'blown'; return finish(r, s); }
+      r.vref = (f === 'r3' || f === 'zd1') ? 0 : Math.min(VZ, vin);
+      r.ir3 = f === 'r3' ? 0 : f === 'zd1' ? vin / R3 : Math.max(0, (vin - VZ) / R3);
+      const k = f === 'r1' ? 0 : f === 'r2' ? 1 : R2 / (s.r1 + R2);
+      const vt = k > 0 ? r.vref / k : Infinity, vopmax = Math.max(0, vin - HEAD);
+      if (f === 'q1') {
+        r.mode = 'q1';
+        r.il = rl === Infinity ? 0 : vin / (rl + RSC);
+        r.vout = rl === Infinity ? vin : r.il * rl;
+        r.vop = 0;
+      } else if (f === 'q2') {
+        r.mode = 'q2';
+        const vgoal = Math.min(vt, vopmax);
+        r.vout = rl === Infinity ? vgoal : Math.min(vgoal, IOP * rl);
+        r.il = rl === Infinity ? 0 : r.vout / rl;
+        r.vop = r.vout; r.iq2 = r.il;
+      } else if (rl === Infinity) {
+        r.vout = Math.min(vt, Math.max(0, vopmax - VBE));
+        r.mode = r.vout < vt - 1e-6 ? 'drop' : 'reg';
+        r.vop = r.mode === 'drop' ? vopmax : r.vout + VBE;
+      } else {
+        const vhead = Math.max(0, vopmax - VBE) / (1 + RSC / rl);
+        r.vout = Math.min(vt, vhead); r.mode = r.vout < vt - 1e-6 ? 'drop' : 'reg';
+        r.il = r.vout / rl;
+        if (r.il > ILIM) { r.il = ILIM; r.vout = ILIM * rl; r.mode = 'limit'; r.iq2 = IOP; }
+        r.vop = r.mode === 'drop' ? vopmax : r.vout + r.il * RSC + VBE;
+      }
+      if (r.mode === 'reg' && vt === 0) r.vop = VBE;
+      r.vsam = f === 'r1' ? 0 : f === 'r2' ? r.vout : r.vout * k;
+      r.idiv = (f === 'r1' || f === 'r2') ? 0 : r.vout / (s.r1 + R2);
+      r.zd2 = r.vout > 15;
+      r.fire = r.vout > VTRIP && !s.gateLifted;
+      return finish(r, s);
+    }
+    function finish(r, s) {
+      r.ve = r.vout + r.il * RSC;
+      r.vce = r.f === 'q1' ? 0 : Math.max(0, r.vin - r.ve);
+      r.pq1 = (r.f === 'q1' || r.f === 'q2') ? 0 : r.vce * r.il;
+      r.prsc = r.il * r.il * RSC;
+      r.pr3 = r.ir3 * r.ir3 * R3;
+      r.iin = r.il + r.ir3 + r.idiv;
+      r.tj = TA + r.pq1 * HS[s.hs];
+      r.eff = r.iin > 1e-6 ? r.vout * r.il / (r.vin * r.iin) : 0;
+      r.vbe = r.f === 'q1' ? 0 : r.vop - r.ve;
+      return r;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // STATE & FORMATTING
+    // ══════════════════════════════════════════════════════════════════════
+    let hs = '10', shortOut = false, gateLifted = false, blown = false, fault = FAULTS[0], hidden = false, event = '';
+    const $ = id => document.getElementById(id);
+    const fV = (v, d = 2) => (v < -0.005 ? '−' : '') + Math.abs(v).toFixed(d) + ' V';
+    function fI(a) { const x = Math.abs(a); if (x < 1e-6) return '0 A'; if (x < 1) return (x * 1e3).toFixed(x < 0.01 ? 2 : 1) + ' mA'; return x.toFixed(2) + ' A'; }
+    const fW = p => p < 1 ? (p * 1e3).toFixed(0) + ' mW' : p.toFixed(p < 10 ? 2 : 1) + ' W';
+    const fRk = r => r >= 1000 ? (r / 1000).toFixed(2).replace(/\.?0+$/, '') + 'k' : r.toFixed(r < 10 ? 1 : 0) + ' Ω';
+    const I_ = s => `<span class="eq-i">${s}</span>`, V_ = s => `<span class="eq-v">${s}</span>`, R_ = s => `<span class="eq-r">${s}</span>`, P_ = s => `<span class="eq-p">${s}</span>`;
+    function frac(n, d) { return `<span class="working-frac"><span class="num">${n}</span><span class="den">${d}</span></span>`; }
+    const rlOf = p => p >= 100 ? Infinity : 12.4 * Math.pow(2, (p - 50) / 12.5);   // 0.78 Ω … 188 Ω, 12.4 Ω (1 A) at the centre
+
+    function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === v)); }
+    function setHs(v) { hs = v; render(); }
+    function toggleShort() { shortOut = !shortOut; render(); }
+    function toggleGate() { gateLifted = !gateLifted; render(); }
+    function replaceFuse() { if (!blown) return; blown = false; event = 'replaced'; render(); }
+    function resetAll() { $('sVin').value = 20; $('sRL').value = 50; $('sR1').value = 100; hs = '10'; shortOut = false; gateLifted = false; blown = false; event = ''; pickFault('none'); }
+
+    function flow(id, i) {
+      const el = $(id);
+      if (!(i > 1e-5)) { el.classList.add('off'); return; }
+      el.classList.remove('off');
+      const d = Math.max(0.25, Math.min(4, 4 - 0.6 * Math.log10(i / 1e-6)));
+      el.style.animationDuration = d.toFixed(2) + 's';
+    }
+    const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
+
+    // ══════════════════════════════════════════════════════════════════════
+    // RENDER
+    // ══════════════════════════════════════════════════════════════════════
+    function state() {
+      return { vin: +$('sVin').value, rl: rlOf(+$('sRL').value), r1: +$('sR1').value * 100, hs, short: shortOut, gateLifted, blown, fault: fault.id };
+    }
+    function render() {
+      let s = state(), r = solve(s);
+      // F1 blows: crowbar fired, or a gross over-current (e.g. Q1 shorted into a shorted output)
+      if (!blown && (r.fire || r.iin > F1MAX)) {
+        blown = true;
+        event = r.fire ? (event === 'replaced' ? 'fireAgain' : 'fire') : 'over';
+        s = state(); r = solve(s);
+      } else if (event === 'replaced') event = 'ok';
+      draw(s, r);
+      if (event === 'ok') event = '';
+    }
+
+    function draw(s, r) {
+      setSeg('seg-hs', hs);
+      $('btnShort').classList.toggle('active', shortOut); $('btnGate').classList.toggle('active', gateLifted);
+      $('btnShort').textContent = shortOut ? 'Remove the short' : 'Short the output';
+      $('btnGate').textContent = gateLifted ? 'Reconnect SCR1\'s gate' : 'Lift SCR1\'s gate';
+      $('btnFuse').disabled = !blown;
+      $('vVin').textContent = s.vin.toFixed(1) + ' V';
+      $('vRL').textContent = s.rl === Infinity ? 'open (no load)' : fRk(s.rl) + (shortOut ? ' (shorted)' : '');
+      $('vR1').textContent = fRk(s.r1);
+      $('lblR1').textContent = fRk(s.r1);
+      $('lblRL').textContent = shortOut ? 'short' : s.rl === Infinity ? 'open' : fRk(s.rl);
+
+      // fault marks (hidden for a mystery fault)
+      const vis = id => !hidden && fault.id === id;
+      show('xR1', vis('r1')); show('xR2', vis('r2')); show('xR3', vis('r3'));
+      show('sZD1', vis('zd1')); show('sQ1', vis('q1')); show('sQ2', vis('q2'));
+      show('sOut', shortOut); show('xGate', gateLifted); show('fuseGap', blown); show('fuseEl', !blown);
+      $('gateWire').style.strokeDasharray = gateLifted ? '3 4' : '';
+
+      // heatsink tint
+      const hot = Math.max(0, Math.min(1, (r.tj - 40) / 160));
+      $('heatsink').style.fill = `rgba(220, 38, 38, ${(0.03 + 0.3 * hot).toFixed(3)})`;
+      $('hsLabel').textContent = (hs === 'none' ? 'no heatsink' : `heatsink ${hs} °C/W`) + ` · Tj ${Math.round(r.tj)} °C`;
+
+      // tags
+      $('tVin').textContent = fV(s.vin, 1);
+      $('tVout').textContent = fV(r.vout);
+      $('tIL').textContent = fI(r.il);
+      $('tVop').textContent = 'U1 out ' + fV(r.vop);
+      $('tRef').textContent = fV(r.vref);
+      $('tSam').textContent = 'U1 − ' + fV(r.vsam);
+      $('tIR3').textContent = fI(r.ir3);
+      $('tVce').textContent = 'V CE ' + fV(r.vce, 1);
+      $('tP').textContent = fW(r.pq1);
+      $('tVsc').textContent = fV(r.il * RSC);
+      $('tQ2').textContent = r.mode === 'limit' ? 'Q2 ON (limiting)' : '';
+      $('tScr').innerHTML = blown && (event === 'fire' || event === 'fireAgain') ? 'fired!' : r.zd2 && gateLifted ? '<tspan x="672">gate</tspan><tspan x="672" dy="13">lifted</tspan>' : '';
+
+      // flows
+      flow('f-in', r.iin); flow('f-c', r.f === 'q2' ? 0 : r.il); flow('f-e', r.f === 'q2' ? 0 : r.il);
+      flow('f-out', r.il); flow('f-ret', r.iin); flow('f-ref', r.ir3); flow('f-div', r.idiv);
+      flow('f-op', r.mode === 'limit' ? IOP : r.f === 'q2' ? r.il : 0); flow('f-q2', r.mode === 'limit' ? IOP : r.f === 'q2' ? r.il : 0);
+
+      // tables
+      const row = (c, k, v, w) => `<tr class="${c}"><td>${k}</td><td class="val${w ? ' warn' : ''}">${v}</td></tr>`;
+      $('vTable').innerHTML =
+        row('vrow', 'V in (after F1)', blown ? '0.00 V (F1 blown)' : fV(r.vin), blown) +
+        row('vrow', 'U1 + (ZD1 reference)', fV(r.vref)) +
+        row('vrow', 'U1 − (sample)', fV(r.vsam)) +
+        row('vrow', 'U1 output (Q1 base)', fV(r.vop)) +
+        row('vrow', 'Q1 emitter (top of R<sub>SC</sub>)', fV(r.ve)) +
+        row('vrow', 'V out', fV(r.vout), r.vout > VTRIP) +
+        row('vrow', 'Q1 V<sub>CE</sub>', fV(r.vce)) +
+        row('vrow', 'Q1 V<sub>BE</sub>', fV(r.vbe)) +
+        row('vrow', 'Across R<sub>SC</sub> (Q2 V<sub>BE</sub>)', fV(r.il * RSC), r.il * RSC >= VBE - 1e-6);
+      $('iTable').innerHTML =
+        row('irow', 'Load current', fI(r.il)) +
+        row('irow', 'R3 / ZD1 current', fI(r.ir3)) +
+        row('irow', 'R1 / R2 (divider) current', fI(r.idiv)) +
+        row('irow', 'Input current (through F1)', fI(r.iin)) +
+        row('prow', 'R3 dissipation (¼ W part)', fW(r.pr3), r.pr3 > 0.25) +
+        row('prow', 'Q1 dissipation', fW(r.pq1)) +
+        row('prow', 'Q1 junction temperature', Math.round(r.tj) + ' °C', r.tj > 150) +
+        row('prow', 'Efficiency (V out × I out ÷ V in × I in)', r.eff > 0 ? (r.eff * 100).toFixed(0) + '%' : '—');
+
+      $('fWhat').innerHTML = fault.id !== 'none' && !hidden ? `<b class="tag">${fault.name}.</b> ${fault.what}` : '';
+      $('stateCaption').innerHTML = caption(s, r);
+      $('steps').innerHTML = steps(s);
+    }
+
+    function caption(s, r) {
+      if (blown) {
+        const why = event === 'over' ? `The input current went far above F1's 3 A rating.`
+          : `V out rose past 15.6 V: ZD2 conducted, SCR1 fired and latched on, shorting the supply, and <b>F1 blew</b>. That is the crowbar protecting the load.`;
+        return `<span class="warn">F1 has blown${event === 'fireAgain' ? ' again, straight away' : ''}.</span> ${why} Find the cause before fitting another fuse: try <b>Lift SCR1's gate</b>, then <b>Replace F1</b> and measure.`;
+      }
+      let m = '';
+      if (event === 'ok') m = `New F1 fitted. `;
+      if (r.mode === 'limit') m += `<b>Current limit.</b> The load wants more than 2 A, so ${fV(r.il * RSC)} appears across R<sub>SC</sub>, Q2 turns on and steals U1's drive from Q1's base. The current is held at <b>${fI(r.il)}</b> and V out falls to ${fV(r.vout)}. Q1 now has ${fV(r.vce, 1)} across it: <b>${fW(r.pq1)}</b>.`;
+      else if (r.mode === 'drop') m += `<b>Dropout.</b> U1's output is as high as it can go (${fV(r.vop)}), so Q1 can't raise V out any further: V out = ${fV(r.vout)} and the loop has lost control. ${fault.id === 'none' || hidden ? 'Raise V in, or lower R1.' : ''}`;
+      else if (r.mode === 'q1') m += `V out ${fV(r.vout)}: the input is reaching the output with no control at all.`;
+      else if (r.vout < 0.05) m += `<b>No output.</b> U1's inputs agree at ${fV(r.vref)}: the loop is regulating V out to whatever the reference says.`;
+      else m += `<b>Regulating.</b> U1 holds its − input (the sample) equal to its + input: ${fV(r.vsam)} = ${fV(r.vref)}, so V out = <b>${fV(r.vout)}</b>. Q1 drops the rest of the input (${fV(r.vce, 1)}).`;
+      if (r.zd2 && gateLifted) m += ` <span class="warn">V out is above ZD2's 15 V, and only the lifted gate is stopping the crowbar.</span>`;
+      if (r.tj > 150) m += ` <span class="warn">Q1's junction would reach ${Math.round(r.tj)} °C: it will fail. ${s.short || r.mode === 'limit' ? 'A sustained short with a simple current limit is why foldback limiting exists.' : 'Choose a better heatsink (lower °C/W), or lower V in.'}</span>`;
+      if (r.pr3 > 0.25) m += ` <span class="warn">R3 is dissipating ${fW(r.pr3)}: too hot to touch.</span>`;
+      return m;
+    }
+
+    function steps(s) {
+      const st = (t, b) => `<li><span class="step-title">${t}</span>${b}</li>`;
+      const vt = VZ * (1 + s.r1 / R2), il = s.rl === Infinity || s.short ? null : vt / s.rl;
+      let out = st('V out', `U1 makes the sample equal the reference: ${V_('V<sub>out</sub>')} = V<sub>Z</sub> × (1 + ${frac(R_('R1'), R_('R2'))}) = 6.2 × (1 + ${frac(fRk(s.r1), '10k')}) = <b>${fV(vt)}</b>`);
+      if (il !== null && il <= ILIM) {
+        const vop = vt + il * RSC + VBE, vce = s.vin - vt - il * RSC;
+        out += st('Load current', `${I_('I<sub>L</sub>')} = ${frac(V_('V<sub>out</sub>'), R_('R<sub>L</sub>'))} = ${frac(fV(vt), fRk(s.rl))} = <b>${fI(il)}</b>`);
+        out += st('U1 output', `${V_('V<sub>U1</sub>')} = V<sub>out</sub> + I<sub>L</sub> × R<sub>SC</sub> + V<sub>BE</sub> = ${vt.toFixed(2)} + ${(il * RSC).toFixed(2)} + 0.6 = <b>${fV(vop)}</b>${vop > s.vin - HEAD ? ` <span class="eq-p">— more than U1 can give (V in − 1.5 = ${fV(s.vin - HEAD)}): dropout</span>` : ''}`);
+        out += st('Q1 dissipation', `${P_('P<sub>Q1</sub>')} = V<sub>CE</sub> × I<sub>C</sub> = (${s.vin.toFixed(1)} − ${vt.toFixed(2)} − ${(il * RSC).toFixed(2)}) × ${il.toFixed(2)} = <b>${fW(Math.max(0, vce) * il)}</b>`);
+        out += st('Junction temperature', `T<sub>j</sub> = T<sub>a</sub> + P × θ = 40 + ${(Math.max(0, vce) * il).toFixed(2)} × ${HS[hs]} = <b>${Math.round(40 + Math.max(0, vce) * il * HS[hs])} °C</b> ${hs === 'none' ? '(no heatsink: 62 °C/W)' : `(θ = 1.5 + 0.5 + ${hs})`} — must stay below 150 °C`);
+      } else if (il === null) {
+        out += st('Load current', s.short ? `Output shorted: the regulator can't hold V out, so the current limit sets the current.` : `No load: only the R1/R2 divider draws current from the output.`);
+      }
+      out += st('Current limit', `Q2 turns on at 0.6 V across R<sub>SC</sub>: ${I_('I<sub>limit</sub>')} = ${frac('0.6', '0.3')} = <b>2 A</b>${il !== null && il > ILIM ? ` — this load wants ${fI(il)}, so it is current-limited` : ''}`);
+      out += st('Crowbar', `Fires when V out > V<sub>ZD2</sub> + V<sub>GT</sub> = 15 + 0.6 = <b>15.6 V</b>${vt > 15 ? ` — <span class="eq-p">R1 is set so high that V out is close to the trip point</span>` : ''}`);
+      return out;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // FAULTS
+    // ══════════════════════════════════════════════════════════════════════
+    function fillFaults() {
+      $('fSel').innerHTML = FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('') + '<option value="mystery" disabled>Mystery fault (hidden)</option>';
+      $('dSel').innerHTML = '<option value="">Choose…</option>' + FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+    }
+    function pickFault(id) {
+      fault = FAULTS.find(f => f.id === id); hidden = false; $('fSel').value = id;
+      $('diagRow').hidden = true; $('dRes').textContent = ''; $('dRes').className = 'diag-result';
+      blown = false; event = ''; render();
+    }
+    function mystery() {
+      const pool = FAULTS.filter(f => f.id !== fault.id);
+      fault = pool[Math.floor(Math.random() * pool.length)]; hidden = true;
+      $('fSel').value = 'mystery'; $('dSel').value = ''; $('diagRow').hidden = false;
+      $('dRes').textContent = ''; $('dRes').className = 'diag-result';
+      blown = false; event = ''; render();
+    }
+    function diagnose() {
+      const v = $('dSel').value; if (!v) return;
+      const ok = v === fault.id;
+      $('dRes').className = 'diag-result ' + (ok ? 'ok' : 'bad');
+      $('dRes').innerHTML = ok ? `✓ Correct: <b>${fault.name}</b>.` : `✗ Not that one. Change V in, the load and R1, compare the readings with the course working, and look again.`;
+      if (ok) reveal(true);
+    }
+    function reveal(keep) {
+      hidden = false; $('fSel').value = fault.id; $('diagRow').hidden = true;
+      if (!keep) { $('dRes').className = 'diag-result'; $('dRes').innerHTML = `The fault was <b>${fault.name}</b>.`; }
+      draw(state(), solve(state()));
+    }
+
+    fillFaults();
+    pickFault('none');
+
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { $('backLink').style.display = ''; }
+  </script>
+</body>
+
+</html>
