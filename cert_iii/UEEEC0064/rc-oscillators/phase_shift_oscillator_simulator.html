@@ -1,0 +1,649 @@
+<!--
+  UEEEC0064 — RC phase-shift oscillator simulator (built 2026-12-07). Companion to rc_oscillators_knowledge.html: the same
+  circuit (C1–C3 in series, R1 and R2 to 0 V, R3 = U1's input resistor into the virtual earth, inverting U1 with Rf, ±12 V).
+  Defaults: R 10k, C 10n (f₀ = 1 ÷ (2πRC√6) ≈ 650 Hz), Rf 330k (A = Rf ÷ R3 = 33 against the 29 needed).
+  NETWORK: β = V(after C3) ÷ V out, solved as a complex ladder; at f₀ it is −1/29 (180°). The sections are not equal:
+    about +56°, +56° and +68° (×0.31, ×0.30, ×0.38) because each one loads the one before.
+  TIME SIMULATION (RK4, dt = RC/40): states are the three capacitor voltages q1–q3. With S = q1 + q2 + q3 the ladder gives
+    V(after C3) = V out − S, and V out = G(V after C3) is solved by bisection (G = −A·v clipped at ±10.5 V; with the zener
+    pairs fitted G = −7 V·tanh(A·v ÷ 7 V)). When U1 clips, its − input leaves 0 V (Rf / R3 divider).
+  FAULTS: Rf high (1M: A = 100), Rf low (270k: A = 27), R3 open, R1 open, C2 open (as in the quiz), C3 shorted. "Mystery fault" hides one.
+  Course working: f₀ = 1 ÷ (2πRC√6), A = Rf ÷ R3 ≥ 29.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <title>Phase-Shift Oscillator Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .sim-wrap { width: 100%; max-width: 1000px; margin: 0 auto; }
+    .circuit-panel { cursor: default; position: relative; }
+    .back-link-row { width: 100%; max-width: 1000px; margin: 0 auto .5rem; text-align: right; }
+    .intro { color: var(--colour-label); font-size: .85rem; line-height: 1.5; text-align: center; margin: 0 auto 1rem; max-width: 780px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem 1.2rem; max-width: 880px; margin: 0 auto .9rem; }
+    .ctl { font-size: .8rem; color: var(--colour-label); }
+    .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
+    .ctl input[type=range] { width: 100%; }
+    .ctl .ctl-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; }
+    .ctl .ctl-foot .mode-seg button { padding: .25rem .6rem; text-transform: none; white-space: nowrap; font-size: .72rem; letter-spacing: .02em; }
+    .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
+    .ctl.f input[type=range] { accent-color: var(--colour-signal); }
+    .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
+    .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
+    .mode-row button { font-size: .75rem; }
+    .panel { max-width: 880px; margin: 0 auto .9rem; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); }
+    .panel-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .5rem; }
+    .two-col { display: grid; grid-template-columns: 3fr 2fr; gap: .9rem; max-width: 1000px; margin: .9rem auto 0; }
+    @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+    .graph-box { border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: var(--colour-panel); padding: .5rem .6rem .3rem; }
+    .graph-box svg { width: 100%; height: auto; display: block; font-family: 'Share Tech Mono', monospace; }
+    .graph-cap { font-size: .8rem; line-height: 1.5; color: var(--colour-text); margin: .35rem .2rem .2rem; min-height: 2.6em; }
+    .graph-cap b.good { color: var(--colour-ui-correct); }
+    .graph-cap b.bad { color: var(--colour-ui-wrong); }
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 13px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .g-lab { fill: var(--colour-label); font-size: 11px; }
+    .g-head { fill: var(--colour-text-strong); font-size: 12px; font-weight: 700; }
+    .live { font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--colour-panel); stroke-width: 5px; stroke-linejoin: round; }
+    .tp-num { fill: #fff; font-size: 11px; font-weight: 700; }
+    .mini-label { font-size: 11px; font-weight: 700; }
+    .mini-val { font-size: 10px; fill: var(--colour-text); }
+    .mini-now { font-size: 11px; font-weight: 700; }
+    .open-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .short-link { stroke: var(--colour-ui-wrong); stroke-width: 4; stroke-linecap: round; fill: none; }
+    .state-caption { text-align: center; font-size: .88rem; line-height: 1.55; color: var(--colour-text); margin: .7rem auto 0; max-width: 780px; min-height: 3em; }
+    .state-caption b { color: var(--colour-ui-primary); }
+    .state-caption .warn { color: var(--colour-ui-wrong); font-weight: bold; }
+    .state-caption .good { color: var(--colour-ui-correct); font-weight: bold; }
+    .current-equations { max-width: 780px; margin: 1rem auto 0; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); font-family: 'Share Tech Mono', monospace; font-size: .8rem; line-height: 1.9; color: var(--colour-text); }
+    .current-equations sub, .ctl sub, .graph-cap sub, .state-caption sub, .fault-what sub { font-size: .7em; }
+    .steps-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .4rem; }
+    .eq-v { color: var(--colour-voltage-label); }
+    .eq-r { color: var(--colour-resistor-labels); }
+    .eq-c { color: var(--colour-capacitor-labels); }
+    .eq-f { color: var(--colour-signal-labels); }
+    .eq-g { color: var(--colour-gain); }
+    .eq-ok { color: var(--colour-ui-correct); font-weight: bold; }
+    .fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.15; margin: 0 .15em; }
+    .fr > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .2em; }
+    .model-note { max-width: 780px; margin: .8rem auto 0; font-size: .75rem; line-height: 1.5; color: var(--colour-label); text-align: center; }
+    .mode-seg.units button { text-transform: none; letter-spacing: .02em; font-size: .72rem; }  /* unit values: keep nF / µF lower case */
+  </style>
+</head>
+
+<body>
+  <script>Shapes.use('circuit-components');</script>
+
+  <div class="crumb" id="crumb" data-current="Phase-Shift Oscillator Simulator"></div>
+  <header>
+    <h1>Phase-Shift Oscillator Simulator</h1>
+    <p>Three RC Sections · Phase Build-up to 180° · Inverting Gain of 29 · Start-up from Noise · Clipping · Amplitude Limiting · Four Test Points · Faults · Interactive Simulator</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <p class="intro">U1 inverts (180°), so the three RC sections must add the other 180° to bring the signal back <b>in step</b> (360°). They manage that at only one frequency, f₀, and by then only <b>1/29</b> of V out is left, so U1 needs a gain of at least 29. Slide the test frequency to watch the phase build up, then press <b>Power on</b>.</p>
+
+  <div class="sim-wrap">
+    <div class="controls">
+      <div class="ctl r"><div class="ctl-head"><label for="sRf"><span class="eq-r">Rf</span> (sets gain <span class="eq-g">A</span>)</label><span class="ctl-val" id="vRf"></span></div>
+        <input type="range" id="sRf" min="200" max="500" step="5" value="330" oninput="changed()"></div>
+      <div class="ctl r"><div class="ctl-head"><label for="sR"><span class="eq-r">R1</span> = <span class="eq-r">R2</span> = <span class="eq-r">R3</span></label><span class="ctl-val" id="vR"></span></div>
+        <input type="range" id="sR" min="0" max="6" step="1" value="2" oninput="changed(true)"></div>
+      <div class="ctl f"><div class="ctl-head"><label for="sF"><span class="eq-f">Test frequency</span> (graphs only)</label><span class="ctl-val" id="vF"></span></div>
+        <input type="range" id="sF" min="-1" max="1" step="0.005" value="0" oninput="drawGraphs()">
+        <div class="ctl-foot"><span>The circuit runs at its own frequency.</span>
+          <div class="mode-seg"><button type="button" onclick="snapF()" title="Put the test frequency back on f₀, where the three sections give 180°">↺ Back to f₀</button></div></div></div>
+    </div>
+    <div class="mode-row">
+      <div class="grp"><span class="eq-c">C1</span> = <span class="eq-c">C2</span> = <span class="eq-c">C3</span>
+        <div class="mode-seg units" id="seg-c">
+          <button data-v="1e-9" onclick="setC('1e-9')">1 nF</button>
+          <button data-v="1e-8" onclick="setC('1e-8')">10 nF</button>
+          <button data-v="1e-7" onclick="setC('1e-7')">100 nF</button>
+        </div>
+      </div>
+      <div class="mode-seg">
+        <button type="button" id="btnDiodes" onclick="toggleDiodes()">Limiting diodes off</button>
+        <button type="button" id="btnPower" class="btn-check" onclick="power()">⏻ Power on</button>
+        <button type="button" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+
+    <div class="circuit-panel" id="circuitPanel">
+      <svg id="circuitSvg" viewBox="0 -20 980 430" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace">
+<!-- ════════════════════════════════════════════════════════════ -->
+<!--         RC PHASE-SHIFT OSCILLATOR (live circuit)          -->
+<!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── WIRES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── RC LADDER TOP (return column up, across through C1, C2, C3 and R3 to U1 −) ── -->
+        <polyline points="60,380 60,150 610,150" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="200" cy="150" r="4" style="fill: var(--colour-series)" />
+        <circle cx="340" cy="150" r="4" style="fill: var(--colour-series)" />
+        <circle cx="480" cy="150" r="4" style="fill: var(--colour-series)" />
+        <circle cx="590" cy="150" r="4" style="fill: var(--colour-series)" />
+        <!-- ── R1 VERTICAL (ladder down through R1 to the 0 V rail) ── -->
+        <polyline points="200,150 200,300" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── R2 VERTICAL (ladder down through R2 to the 0 V rail) ── -->
+        <polyline points="340,300 340,150" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── 0 V RAIL (under R1 and R2) ── -->
+        <polyline points="170,300 370,300" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="270" cy="300" r="4" style="fill: var(--colour-series)" />
+        <!-- ── GROUND STUB (0 V rail to ground) ── -->
+        <polyline points="270,300 270,310" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── Rf LOOP (U1 − up, across through Rf, down to the output column) ── -->
+        <polyline points="590,150 590,70 760,70 760,170" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="760" cy="170" r="4" style="fill: var(--colour-series)" />
+        <!-- ── U1 + to ground ── -->
+        <polyline points="610,190 590,190 590,215" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── OUTPUT (U1 out to the V out terminal) ── -->
+        <polyline points="682,170 820,170" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="820" cy="170" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── RETURN (output column down and back along the bottom to the ladder) ── -->
+        <polyline points="760,170 760,380 60,380" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LIMITING DIODES across Rf (zener pairs; whole group hidden when not fitted) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="diodes">
+          <!-- ── DIODE PATH (Rf left end up, across through the diodes, down to Rf right end) ── -->
+          <polyline points="620,70 620,30 730,30 730,70" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <g transform="translate(675,30)">  <!-- ══ D1–D4 (back-to-back zener pairs) ══ -->
+            <polygon points="-16,-8 -16,8 -2,0" style="fill: var(--colour-diode); stroke: var(--colour-diode)" stroke-width="2" /><polyline points="-5,-10 -2,-8 -2,8 1,10" fill="none" style="stroke: var(--colour-diode)" stroke-width="2" />
+            <polygon points="16,-8 16,8 2,0" style="fill: var(--colour-diode); stroke: var(--colour-diode)" stroke-width="2" /><polyline points="5,10 2,8 2,-8 -1,-10" fill="none" style="stroke: var(--colour-diode)" stroke-width="2" />
+            <text class="ckt-diode-label" x="0" y="-14" text-anchor="middle">limiting diodes</text>
+          </g>
+        </g>
+        <g style="fill: var(--colour-series)"><circle cx="620" cy="70" r="4" id="dotD1" /><circle cx="730" cy="70" r="4" id="dotD2" /></g>  <!-- diode junctions on the Rf line -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── COMPONENTS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(130,150)">  <!-- ══ C1 ══ -->
+          <use href="#cap-shape" />
+          <text class="ckt-cap-label" x="0" y="-20" text-anchor="middle">C1</text>
+          <text class="ckt-value" id="lC1" x="0" y="30" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(270,150)">  <!-- ══ C2 ══ -->
+          <use href="#cap-shape" />
+          <text class="ckt-cap-label" x="0" y="-20" text-anchor="middle">C2</text>
+          <text class="ckt-value" id="lC2" x="0" y="30" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(410,150)">  <!-- ══ C3 ══ -->
+          <use href="#cap-shape" />
+          <text class="ckt-cap-label" x="0" y="-20" text-anchor="middle">C3</text>
+          <text class="ckt-value" id="lC3" x="0" y="30" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(200,190)">  <!-- ══ R1 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="22" y="36">R1</text>
+          <text class="ckt-value" id="lR1" x="22" y="52"></text>
+        </g>
+        <g transform="translate(340,190)">  <!-- ══ R2 ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="22" y="36">R2</text>
+          <text class="ckt-value" id="lR2" x="22" y="52"></text>
+        </g>
+        <g transform="translate(535,150)">  <!-- ══ R3 (U1's input resistor: the third section's R) ══ -->
+          <use href="#resistor-horizontal" />
+          <text class="ckt-r-label" x="0" y="-20" text-anchor="middle">R3</text>
+          <text class="ckt-value" id="lR3" x="0" y="34" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(675,70)">  <!-- ══ Rf ══ -->
+          <use href="#resistor-horizontal" />
+          <text class="ckt-r-label" x="0" y="34" text-anchor="middle" dy="14">Rf</text>
+          <text class="ckt-value" id="lRf" x="0" y="34" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(270,310)">  <!-- ══ GND (ladder) ══ -->
+          <use href="#ground-shape" />
+        </g>
+        <g transform="translate(590,215)">  <!-- ══ GND (U1 +) ══ -->
+          <use href="#ground-shape" />
+        </g>
+        <g transform="translate(610,170)">  <!-- ══ U1 ══ -->
+          <polygon points="0,-40 0,40 72,0" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <text class="ckt-pin" x="8" y="-16" style="font-size:14px">−</text>
+          <text class="ckt-pin" x="8" y="24" style="font-size:14px">+</text>
+          <text class="ckt-block" x="40" y="62" text-anchor="middle">U1</text>
+          <text class="ckt-pin" x="40" y="76" text-anchor="middle">±12 V</text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LABELS & NOTES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <text class="ckt-rail-label" x="820" y="154" text-anchor="middle">V out</text>
+        <text class="ckt-note" x="270" y="365" text-anchor="middle">three RC sections (feedback, about 60° each)</text>
+        <text class="ckt-note" x="675" y="270" text-anchor="middle">inverting amplifier: 180°</text>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── TEST POINTS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(790,188)">  <!-- ══ TP1 V out ══ -->
+          <circle cx="0" cy="-18" r="4" style="fill: var(--colour-panel); stroke: var(--colour-signal)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-signal)" />
+          <text class="tp-num" y="4" text-anchor="middle">1</text>
+        </g>
+        <g transform="translate(200,132)">  <!-- ══ TP2 after C1 ══ -->
+          <circle cx="0" cy="18" r="4" style="fill: var(--colour-panel); stroke: var(--colour-capacitor)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-capacitor)" />
+          <text class="tp-num" y="4" text-anchor="middle">2</text>
+        </g>
+        <g transform="translate(340,132)">  <!-- ══ TP3 after C2 ══ -->
+          <circle cx="0" cy="18" r="4" style="fill: var(--colour-panel); stroke: var(--colour-input-a)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-input-a)" />
+          <text class="tp-num" y="4" text-anchor="middle">3</text>
+        </g>
+        <g transform="translate(480,132)">  <!-- ══ TP4 after C3 (R3 end) ══ -->
+          <circle cx="0" cy="18" r="4" style="fill: var(--colour-panel); stroke: var(--colour-input-b)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-input-b)" />
+          <text class="tp-num" y="4" text-anchor="middle">4</text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── MINI SCOPES (one beside each test point, built by drawMinis(); same window and cursor) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gMini"></g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── FAULT MARKS (drawn by the script) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="fx"></g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LIVE VALUES (filled by the script) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <text class="live" id="tA" x="675" y="292" text-anchor="middle" style="fill: var(--colour-gain)"></text>
+        <text class="live" id="tVO" x="887" y="345" text-anchor="middle" style="fill: var(--colour-signal-labels)"></text>
+        <text class="live" id="tF" x="887" y="365" text-anchor="middle" style="fill: var(--colour-signal-labels)"></text>
+      </svg>
+      <div class="state-caption" id="caption"></div>
+    </div>
+
+    <div class="two-col">
+      <div class="graph-box">
+        <div class="panel-title">RC network: how much comes back (β), and its phase</div>
+        <svg id="bode" viewBox="0 0 520 330"></svg>
+        <div class="graph-cap" id="bodeCap"></div>
+      </div>
+      <div class="graph-box">
+        <div class="panel-title">Phase build-up at the test frequency</div>
+        <svg id="build" viewBox="0 0 300 300"></svg>
+        <div class="graph-cap" id="buildCap"></div>
+      </div>
+    </div>
+
+    <div class="graph-box" style="max-width:1000px; margin:.9rem auto 0">
+      <div class="panel-title">V out since power-on (40 cycles of f₀ across)</div>
+      <svg id="strip" viewBox="0 0 900 200"></svg>
+    </div>
+
+    <div class="current-equations" id="working"></div>
+
+    <div class="panel" style="margin-top:.9rem">
+      <div class="panel-title">Faults</div>
+      <div class="diag-row">
+        <label>Show a fault <select id="fSel" onchange="pickFault(this.value)"></select></label>
+        <button type="button" class="btn btn-check" onclick="mystery()">Mystery fault</button>
+      </div>
+      <div class="diag-row" id="diagRow" style="margin-top:.6rem" hidden>
+        <label>Your diagnosis <select id="dSel"></select></label>
+        <button type="button" class="btn btn-check" onclick="diagnose()">Check</button>
+        <button type="button" class="btn btn-shuffle" onclick="reveal()">Reveal</button>
+      </div>
+      <div class="diag-result" id="dRes"></div>
+      <div class="fault-what" id="fWhat"></div>
+    </div>
+
+    <p class="model-note">Model: ideal op-amp clipping at ±10.5 V on ±12 V rails; the zener pairs are modelled as a soft limit near ±7 V; the circuit is solved step by step from tiny random noise at power-on. f₀ and the gain use the course formulas; the simulated frequency can differ slightly once the output is distorted.</p>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const R_OPTS = [4.7e3, 6.8e3, 10e3, 15e3, 22e3, 33e3, 47e3];
+    const VSAT = 10.5, VZ = 7;
+    const FAULTS = [
+      { id: 'none', name: 'No fault' },
+      { id: 'rhigh', name: 'Rf drifted high (1 MΩ)', what: 'A = 1M ÷ 10k = 100, more than three times the 29 needed. Aβ ≈ 3.4, so the wave grows hard into both rails: a flat-topped, nearly square output that runs well below f₀ (about 400 Hz), because hard clipping upsets the phase balance. Too much gain is as much a fault as too little.' },
+      { id: 'rlow', name: 'Rf drifted low (270k)', what: 'A = 270k ÷ 10k = 27, below the 29 needed. Aβ = 27 ÷ 29 ≈ 0.93: each trip round the loop comes back a little smaller, so it never starts. The scopes show nothing.' },
+      { id: 'r3', name: 'R3 open circuit', what: 'R3 is the last section\'s R and U1\'s input resistor. Open, nothing reaches U1, so β = 0 and it cannot start. U1\'s output sits at 0 V.' },
+      { id: 'r1', name: 'R1 open circuit', what: 'Without R1, C1 and C2 act as one capacitor in series: only two RC sections are left, and two can\'t reach 180° at any frequency. Nothing comes back in step, so it never starts.' },
+      { id: 'c2', name: 'C2 open circuit', what: 'C2 is in the only feedback path. Open, nothing is fed back to U1\'s input: β = 0, so Aβ = 0 and it can never start (as in the quiz).' },
+      { id: 'c3', name: 'C3 shorted', what: 'A shorted C3 removes the third section\'s phase shift: two sections can\'t reach 180°, so the signal never comes back in step and it stops.' },
+    ];
+    let C = 1e-8, diodes = false, fault = FAULTS[0], hidden = false;
+    let running = false, t = 0, q = [0, 0, 0], hist = [], raf = 0, dt = 0;
+
+    const fmtR = r => r >= 1e6 ? (r / 1e6).toFixed(r % 1e6 ? 1 : 0) + 'M' : r >= 1e3 ? (r / 1e3).toFixed(r % 1e3 ? 1 : 0) + 'k' : r.toFixed(0);
+    const fmtC = c => c >= 1e-7 ? '100n' : c >= 1e-8 ? '10n' : '1n';
+    const fmtF = f => f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2) + ' kHz' : f.toFixed(f >= 100 ? 0 : 1) + ' Hz';
+    const fr = (n, d) => `<span class="fr"><span>${n}</span><span>${d}</span></span>`;
+    const Rv = () => R_OPTS[+$('sR').value];
+    const Rf = () => (has('rlow') ? 270 : has('rhigh') ? 1000 : +$('sRf').value) * 1e3;
+    const A = () => has('r3') ? 0 : Rf() / Rv();
+    const f0 = () => 1 / (2 * Math.PI * Rv() * C * Math.sqrt(6));
+    const fTest = () => f0() * Math.pow(10, +$('sF').value);
+    const has = id => fault.id === id;
+
+    // ── complex helpers and the RC ladder: node voltages for V out = 1 ──
+    const cx = (re, im = 0) => ({ re, im });
+    const add = (a, b) => cx(a.re + b.re, a.im + b.im), mul = (a, b) => cx(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
+    const div = (a, b) => { const d = b.re * b.re + b.im * b.im; return cx((a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d); };
+    const cmag = a => Math.hypot(a.re, a.im), cph = a => Math.atan2(a.im, a.re) * 180 / Math.PI;
+    function ladder(f) {          // returns [n1, n2, n3] ÷ V out (n3 = the C3 / R3 junction; U1 − is the virtual earth)
+      const w = 2 * Math.PI * f, R = Rv();
+      const zc = cx(0, -1 / (w * C)), zc3 = has('c3') ? cx(0) : zc;
+      if (has('c2')) return [div(cx(R), add(cx(R), zc)), cx(0), cx(0)];   // C2 open: only C1–R1 is left, nothing beyond it
+      if (has('r3')) return twoSection(f);                                 // R3 open: no current in the last section
+      // work backwards from 1 V across R3 (n3), then scale so V out = 1
+      const g1 = has('r1') ? cx(0) : cx(1 / R);
+      const n3 = cx(1), i3 = cx(1 / R);
+      const n2 = add(n3, mul(i3, zc3)), i2 = add(i3, mul(n2, cx(1 / R)));
+      const n1 = add(n2, mul(i2, zc)), i1 = add(i2, mul(n1, g1));
+      const vo = add(n1, mul(i1, zc));
+      return [div(n1, vo), div(n2, vo), div(n3, vo)];
+    }
+    function twoSection(f) {      // R3 open: C1–R1, C2–R2, then C3 to an open end (n3 = n2)
+      const w = 2 * Math.PI * f, R = Rv(), zc = cx(0, -1 / (w * C));
+      const n2 = cx(1), i2 = cx(1 / R), n1 = add(n2, mul(i2, zc)), i1 = add(i2, mul(n1, cx(1 / R))), vo = add(n1, mul(i1, zc));
+      return [div(n1, vo), div(n2, vo), div(n2, vo)];
+    }
+    const beta = f => has('r3') ? cx(0) : ladder(f)[2];     // what reaches U1's input resistor
+
+    // ── time simulation ──
+    function G(v3) {             // U1's output for a given voltage at the C3 / R3 junction
+      if (has('r3')) return 0;
+      if (diodes) return -VZ * Math.tanh(A() * v3 / VZ);
+      return Math.max(-VSAT, Math.min(VSAT, -A() * v3));
+    }
+    function solve(qs) {         // node voltages and capacitor currents from the three capacitor voltages
+      const R = Rv(), [q1, q2, q3] = qs;
+      let vo, n1, n2, n3, i1, i2, i3;
+      if (has('c2')) {           // the ladder is cut after section 1: section 2/3 just decay
+        n2 = q3 * R / (2 * R); n3 = n2 - q3; i3 = n3 / R; vo = G(n3); n1 = vo - q1; i1 = n1 / R; i2 = 0;
+        return { vo, n: [n1, n2, n3], i: [i1, 0, -n2 / R] };
+      }
+      const S = q1 + q2 + (has('c3') ? 0 : q3);
+      let lo = -VSAT - 1, hi = VSAT + 1;
+      for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (m - G(m - S) < 0) lo = m; else hi = m; }
+      vo = (lo + hi) / 2; n1 = vo - q1; n2 = n1 - q2; n3 = n2 - (has('c3') ? 0 : q3);
+      let vm = 0;                                                     // U1 −
+      if (has('r3')) vm = n3;
+      else if (!diodes && Math.abs(-A() * n3) > VSAT) vm = (n3 * Rf() + vo * R) / (Rf() + R);
+      i3 = has('r3') ? 0 : (n3 - vm) / R;
+      i2 = i3 + n2 / R; i1 = i2 + (has('r1') ? 0 : n1 / R);
+      return { vo, n: [n1, n2, n3], i: [i1, i2, has('c3') ? 0 : i3] };
+    }
+    function deriv(qs) { const s = solve(qs); return s.i.map(x => x / C); }
+    function step() {
+      const k1 = deriv(q), k2 = deriv(q.map((v, j) => v + k1[j] * dt / 2)), k3 = deriv(q.map((v, j) => v + k2[j] * dt / 2)), k4 = deriv(q.map((v, j) => v + k3[j] * dt));
+      q = q.map((v, j) => v + dt * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]) / 6);
+      q[0] += (Math.random() - 0.5) * 2e-5;      // a whisper of noise on C1, always present
+      t += dt;
+    }
+
+    // ── circuit drawing ──
+    function drawCircuit() {
+      ['lR1', 'lR2', 'lR3'].forEach(id => $(id).textContent = fmtR(Rv()));
+      ['lC1', 'lC2', 'lC3'].forEach(id => $(id).textContent = fmtC(C));
+      $('lRf').textContent = fmtR(+$('sRf').value * 1e3);   // the fitted value; a drifted Rf is marked in red beside it
+      $('vRf').innerHTML = `${fmtR(+$('sRf').value * 1e3)}  (<span class="eq-g">A = ${(+$('sRf').value * 1e3 / Rv()).toFixed(1)}</span>)`;
+      $('vR').textContent = fmtR(Rv());
+      $('diodes').style.display = diodes ? '' : 'none';
+      $('dotD1').style.display = $('dotD2').style.display = diodes ? '' : 'none';
+      $('tA').textContent = hidden ? '' : `A = ${A().toFixed(1)}`;
+      const X = (x, y) => `<line class="open-x" x1="${x - 7}" y1="${y - 7}" x2="${x + 7}" y2="${y + 7}" /><line class="open-x" x1="${x - 7}" y1="${y + 7}" x2="${x + 7}" y2="${y - 7}" />`;
+      let s = '';
+      if (!hidden) {
+        if (has('rlow') || has('rhigh')) s = `<text x="675" y="128" text-anchor="middle" style="fill: var(--colour-ui-wrong); font-size:12px; font-weight:700">now ${has('rlow') ? '270k' : '1M'}</text>`;
+        if (has('r3')) s = X(535, 150);
+        if (has('r1')) s = X(200, 230);
+        if (has('c2')) s = X(270, 150);
+        if (has('c3')) s = `<path class="short-link" d="M 402,150 L 418,150" />`;
+      }
+      $('fx').innerHTML = s;
+    }
+
+    // ── network graph ──
+    function drawGraphs() {
+      const F0 = f0(), ft = fTest(), a = A();
+      $('vF').textContent = fmtF(ft);
+      const X = f => 40 + (Math.log10(f / F0) + 1) / 2 * 460;
+      const Ym = m => 20 + (1 - (Math.log10(Math.max(m, 1e-4)) + 3) / 3) * 130;     // |β| from 1 down to 0.001
+      const Yp = p => 185 + (270 - p) / 270 * 125;                                     // phase lead 0..270°
+      let mp = '', pp = '';
+      for (let k = 0; k <= 200; k++) {
+        const f = F0 * Math.pow(10, -1 + k / 100), b = beta(f), m = cmag(b);
+        let p = (cph(b) + 360) % 360; if (m < 1e-9) p = 0;
+        mp += `${X(f).toFixed(1)},${Ym(m).toFixed(1)} `; pp += `${X(f).toFixed(1)},${Yp(p).toFixed(1)} `;
+      }
+      const bt = beta(ft), mt = cmag(bt), ptv = mt < 1e-9 ? 0 : (cph(bt) + 360) % 360;
+      let g = '';
+      [1, 0.1, 0.01, 0.001].forEach(v => g += `<line x1="40" y1="${Ym(v)}" x2="500" y2="${Ym(v)}" style="stroke: var(--colour-grid)" /><text class="g-lab" x="36" y="${Ym(v) + 4}" text-anchor="end">${v}</text>`);
+      [0, 90, 180, 270].forEach(v => g += `<line x1="40" y1="${Yp(v)}" x2="500" y2="${Yp(v)}" style="stroke: var(--colour-grid)" /><text class="g-lab" x="36" y="${Yp(v) + 4}" text-anchor="end">${v}°</text>`);
+      g += `<line x1="${X(F0)}" y1="15" x2="${X(F0)}" y2="315" style="stroke: var(--colour-label)" stroke-dasharray="4 3" /><text class="g-lab" x="${X(F0) + 4}" y="14">f₀</text>`;
+      if (a > 0 && a < 1e4) g += `<line x1="40" y1="${Ym(1 / a)}" x2="500" y2="${Ym(1 / a)}" style="stroke: var(--colour-gain)" stroke-dasharray="6 3" /><text class="g-lab" x="500" y="${Ym(1 / a) - 4}" text-anchor="end" style="fill: var(--colour-gain)">1/A (needed to balance)</text>`;
+      g += `<line x1="40" y1="${Yp(180)}" x2="500" y2="${Yp(180)}" style="stroke: var(--colour-ui-correct)" stroke-dasharray="6 3" />`;
+      $('bode').innerHTML = `${g}<text class="g-head" x="44" y="34">|β|</text><text class="g-head" x="496" y="200" text-anchor="end">phase lead</text>
+        <polyline points="${mp}" fill="none" style="stroke: var(--colour-input-b)" stroke-width="2" />
+        <polyline points="${pp}" fill="none" style="stroke: var(--colour-signal)" stroke-width="2" />
+        <line x1="${X(ft)}" y1="15" x2="${X(ft)}" y2="315" style="stroke: var(--colour-text)" stroke-width="1" opacity=".6" />
+        <circle cx="${X(ft)}" cy="${Ym(mt)}" r="5" style="fill: var(--colour-input-b)" /><circle cx="${X(ft)}" cy="${Yp(ptv)}" r="5" style="fill: var(--colour-signal)" />
+        <text class="g-lab" x="40" y="328">${fmtF(F0 / 10)}</text><text class="g-lab" x="500" y="328" text-anchor="end">${fmtF(F0 * 10)}</text>`;
+      $('bodeCap').innerHTML = mt < 1e-9 ? '<b class="bad">Nothing comes back</b>: the feedback path is broken.'
+        : `At ${fmtF(ft)}: β = <b>${mt < 0.01 ? mt.toExponential(1) : mt.toFixed(3)}</b> (1/${(1 / mt).toFixed(0)}), phase lead <b>${ptv.toFixed(0)}°</b>. ${Math.abs(ptv - 180) < 2 ? '<b class="good">180°: the frequency it runs at.</b>' : ''}`;
+      drawBuild(ft);
+      drawWorking();
+    }
+    function drawBuild(ft) {
+      const ns = ladder(ft), a = A();
+      const valid = !has('r3') && ns.every(z => z && cmag(z) > 1e-12);
+      const ph = [0, 1, 2].map(k => valid ? (cph(ns[k]) - (k ? cph(ns[k - 1]) : 0) + 720) % 360 : 0);
+      const gn = [0, 1, 2].map(k => valid ? cmag(ns[k]) / (k ? cmag(ns[k - 1]) : 1) : 0);
+      const Xd = d => 20 + d / 360 * 260;
+      const cols = ['var(--colour-capacitor)', 'var(--colour-input-a)', 'var(--colour-input-b)', 'var(--colour-gain)'];
+      const names = ['Section 1 (C1, R1)', 'Section 2 (C2, R2)', 'Section 3 (C3, R3)', 'U1 (inverting)'];
+      const step = [...ph, 180];
+      let acc = 0, h = '';
+      for (let d = 0; d <= 360; d += 90) h += `<line x1="${Xd(d)}" y1="20" x2="${Xd(d)}" y2="232" style="stroke: var(--colour-grid)" /><text class="g-lab" x="${Xd(d)}" y="246" text-anchor="middle">${d}°</text>`;
+      h += `<line x1="${Xd(360)}" y1="14" x2="${Xd(360)}" y2="236" style="stroke: var(--colour-ui-correct)" stroke-width="2" stroke-dasharray="5 3" /><text class="g-lab" x="${Xd(360)}" y="12" text-anchor="end" style="fill: var(--colour-ui-correct)">in step</text>`;
+      step.forEach((s, k) => {
+        const y = 26 + k * 52, x0 = Xd(Math.min(acc, 400)), x1 = Xd(Math.min(acc + s, 400));
+        h += `<text class="g-lab" x="20" y="${y}" style="fill: ${cols[k]}; font-weight:700">${names[k]}</text>`;
+        h += `<rect x="${x0.toFixed(1)}" y="${y + 6}" width="${Math.max(0, x1 - x0).toFixed(1)}" height="16" rx="3" style="fill: ${cols[k]}" opacity=".8" />`;
+        const lab = `+${s.toFixed(0)}°  ×${k < 3 ? gn[k].toFixed(2) : a > 1e4 ? '∞' : a.toFixed(1)}`, right = x1 + 4 + lab.length * 6.2 < 296;
+        h += `<text class="g-lab" x="${(right ? x1 + 4 : x0 - 4).toFixed(1)}" y="${y + 19}" text-anchor="${right ? 'start' : 'end'}" style="fill: var(--colour-text)">${lab}</text>`;
+        acc += s;
+      });
+      const loopG = valid ? gn[0] * gn[1] * gn[2] * a : 0, tot = acc;
+      h += `<text class="g-head" x="20" y="272">Total ${tot.toFixed(0)}°, Aβ = ${a > 1e4 ? 'huge' : loopG.toFixed(2)}</text>`;
+      $('build').innerHTML = h;
+      $('buildCap').innerHTML = !valid ? '<b class="bad">The ladder is broken</b>: nothing reaches U1.'
+        : Math.abs(tot - 360) < 3 ? `Back <b class="good">in step</b> (360°). Aβ = ${loopG.toFixed(2)}: ${loopG >= 1 ? 'big enough to grow.' : '<b class="bad">too small, so it dies away.</b>'}`
+        : `${tot.toFixed(0)}°: not in step. The sections give ${(tot - 180).toFixed(0)}° here, ${tot < 360 ? 'less' : 'more'} than the 180° needed${has('r1') || has('c3') ? ': with only two working sections they can never reach it' : ft > f0() ? ' (the test frequency is above f₀)' : ' (the test frequency is below f₀)'}.`;
+    }
+    function drawWorking() {
+      const a = A(), R = Rv();
+      $('working').innerHTML = `<div class="steps-title">Course working</div>
+        <div>f₀ = ${fr('1', `2π<span class="eq-r">R</span><span class="eq-c">C</span>√6`)} = ${fr('1', `2π × <span class="eq-r">${fmtR(R)}</span> × <span class="eq-c">${fmtC(C)}</span> × √6`)} = <span class="eq-ok">${fmtF(f0())}</span></div>
+        <div>At f₀ the three sections give 180° and β = ${fr('1', '29')}, so U1 needs A ≥ 29</div>
+        <div><span class="eq-g">A</span> = ${fr('<span class="eq-r">Rf</span>', '<span class="eq-r">R3</span>')} = ${fr(`<span class="eq-r">${fmtR(+$('sRf').value * 1e3)}</span>`, `<span class="eq-r">${fmtR(R)}</span>`)} = <span class="eq-g">${(+$('sRf').value * 1e3 / R).toFixed(1)}</span>; Aβ = ${fr((+$('sRf').value * 1e3 / R).toFixed(1), '29')} = <span class="${(+$('sRf').value * 1e3 / R) >= 29 ? 'eq-ok' : 'eq-v'}">${((+$('sRf').value * 1e3 / R) / 29).toFixed(2)}</span></div>
+        <div>Smallest Rf: 29 × <span class="eq-r">${fmtR(R)}</span> = <span class="eq-ok">${fmtR(29 * R)}</span> (no "1 +": it is an inverting amplifier)</div>`;
+    }
+
+    // ── time views: strip, mini scopes, caption ──
+    const MW = 134, MH = 118, SWEEP = 3500;
+    const MINIS = [
+      { label: 'V out', col: 'var(--colour-signal)', x: 830, y: 190 },
+      { label: 'After C1', col: 'var(--colour-capacitor)', x: 133, y: -10 },
+      { label: 'After C2', col: 'var(--colour-input-a)', x: 273, y: -10 },
+      { label: 'After C3', col: 'var(--colour-input-b)', x: 413, y: -10 },
+    ];
+    const RANGES = [0.1, 0.2, 0.5, 1, 2, 5, 12];
+    const sgn = v => Math.abs(v) < 0.005 ? '0.00 V' : (v < 0 ? '−' : '+') + Math.abs(v).toFixed(Math.abs(v) < 1 ? 3 : 2) + ' V';
+    function drawTime() {
+      const T0 = 1 / f0(), W = 40 * T0, n = hist.length;
+      const X = tt => 10 + (tt - Math.max(0, t - W)) / W * 880, Y = v => 100 - v / 12 * 85;
+      let pts = '';
+      const stride = Math.max(1, Math.floor(n / 1800));
+      for (let k = 0; k < n; k += stride) pts += `${X(hist[k][0]).toFixed(1)},${Y(hist[k][1]).toFixed(1)} `;
+      $('strip').innerHTML = `<line x1="10" y1="${Y(VSAT)}" x2="890" y2="${Y(VSAT)}" style="stroke: var(--colour-ui-wrong)" stroke-dasharray="4 4" /><line x1="10" y1="${Y(-VSAT)}" x2="890" y2="${Y(-VSAT)}" style="stroke: var(--colour-ui-wrong)" stroke-dasharray="4 4" />
+        <text class="g-lab" x="890" y="${Y(VSAT) - 3}" text-anchor="end" style="fill: var(--colour-ui-wrong)">rail limit</text>
+        <line x1="10" y1="100" x2="890" y2="100" style="stroke: var(--colour-grid)" />
+        <polyline points="${pts}" fill="none" style="stroke: var(--colour-signal)" stroke-width="1.4" />
+        ${n ? '' : '<text class="g-head" x="450" y="94" text-anchor="middle">press ⏻ Power on</text>'}`;
+      // measurements over the last 25 periods
+      let mx = -99, mn = 99, zc = [];
+      for (let k = n - 1; k > 0 && hist[k][0] > t - 25 * T0; k--) {
+        mx = Math.max(mx, hist[k][1]); mn = Math.min(mn, hist[k][1]);
+        if (hist[k - 1][1] < 0 && hist[k][1] >= 0) zc.push(hist[k][0]);
+      }
+      const vpp = n ? mx - mn : 0, fm = zc.length >= 2 ? (zc.length - 1) / (zc[0] - zc[zc.length - 1]) : 0, live = n && vpp > 0.05, vdc = n ? (mx + mn) / 2 : 0;
+      // triggered window: 2.5 periods from a recent rising zero crossing of V out
+      const Tm = fm ? 1 / fm : T0, span = 2.5 * Tm;
+      let k0 = n - 1; while (k0 > 0 && hist[k0][0] > t - span) k0--;
+      let trig = -1;
+      for (let k = k0; k > 1 && hist[k][0] > t - 2 * span - 2 * T0; k--) if (hist[k - 1][1] < 0 && hist[k][1] >= 0) { trig = k; break; }
+      let i0 = -1, i1 = -1;
+      if (trig > 0) { i0 = i1 = trig; while (i1 + 1 < n && hist[i1 + 1][0] <= hist[trig][0] + span) i1++; }
+      else if (n > 1) { i0 = Math.max(0, k0); i1 = n - 1; }
+      let ic = i0;
+      if (i1 > i0) { const tc = hist[i0][0] + ((performance.now() % SWEEP) / SWEEP) * (hist[i1][0] - hist[i0][0]); while (ic < i1 && hist[ic][0] < tc) ic++; }
+      drawMinis(i0, i1, ic, trig, Tm, live && fm);
+      $('tVO').textContent = !n ? '' : live ? `${vpp.toFixed(1)} V p-p` : `${vdc.toFixed(1)} V DC`;
+      $('tF').textContent = live && fm ? fmtF(fm) : '';
+      const clipped = mx > VSAT - 0.05 || mn < -VSAT + 0.05;
+      $('caption').innerHTML = !n ? 'Set the gain with Rf, then press <b>Power on</b>. Nothing is fed in: any output has to grow from noise.'
+        : !live ? `<span class="warn">Not oscillating.</span> Whatever noise gets round the loop comes back smaller (or not at all), so it dies away.`
+        : clipped ? `<span class="warn">Clipping</span>: Aβ is still above 1 at full swing, so the wave grows until U1 hits its rails. Fit the limiting diodes, or bring Rf closer to 29 × R.`
+        : fm ? `<span class="good">Oscillating</span> at about ${fmtF(fm)}${diodes ? ': the zener pairs pull the gain back so that Aβ = 1' : ''}. Watch the scopes: each section leads the one before, and after C3 the wave is exactly upside down (180°).` : 'Starting up…';
+    }
+    function drawMinis(i0, i1, ic, trig, Tm, osc) {
+      const have = i0 >= 0 && i1 > i0;
+      let h = '';
+      // phase lead of each point against V out, from rising zero crossings near the trigger
+      const lead = j => {
+        if (!osc || trig < 1) return null;
+        const tt = hist[trig][0];
+        let best = null;
+        for (let k = Math.max(1, trig - 800); k < Math.min(hist.length, trig + 800); k++) {
+          const a = hist[k - 1][2][j], b = hist[k][2][j];
+          if (a < 0 && b >= 0) { const d = tt - hist[k][0]; if (best === null || Math.abs(d) < Math.abs(best)) best = d; }
+        }
+        return best === null ? null : ((best / Tm * 360) % 360 + 360) % 360;
+      };
+      MINIS.forEach((m, j) => {
+        const top = 22, ht = MH - 58;
+        h += `<g transform="translate(${m.x},${m.y})"><rect width="${MW}" height="${MH}" rx="5" style="fill: var(--colour-panel); stroke: var(--colour-border)" stroke-width="1.5" />`;
+        h += `<circle cx="11" cy="10" r="7" style="fill: ${m.col}" /><text class="tp-num" x="11" y="14" text-anchor="middle" style="font-size:10px">${j + 1}</text><text class="mini-label" x="22" y="14" style="fill: ${m.col}">${m.label}</text>`;
+        if (!have) { h += `<line x1="6" y1="${top + ht / 2}" x2="${MW - 6}" y2="${top + ht / 2}" style="stroke: var(--colour-label)" stroke-width=".7" stroke-dasharray="3,3" /><text class="mini-val" x="${MW / 2}" y="${MH - 10}" text-anchor="middle">power on to probe</text></g>`; return; }
+        const step = Math.max(1, Math.floor((i1 - i0) / 300)), vs = [];
+        for (let k = i0; k <= i1; k += step) vs.push([hist[k][0], hist[k][2][j]]);
+        const pk = Math.max(...vs.map(v => Math.abs(v[1]))), R = RANGES.find(r => r >= pk * 1.05) || 12;
+        const T = [hist[i0][0], hist[i1][0]], X = tt => 6 + (tt - T[0]) / (T[1] - T[0]) * (MW - 12), Y = v => top + (1 - v / R) / 2 * ht;
+        h += `<line x1="6" y1="${Y(0)}" x2="${MW - 6}" y2="${Y(0)}" style="stroke: var(--colour-label)" stroke-width=".7" stroke-dasharray="3,3" />`;
+        h += `<polyline points="${vs.map(v => X(v[0]).toFixed(1) + ',' + Y(v[1]).toFixed(1)).join(' ')}" fill="none" style="stroke: ${m.col}" stroke-width="1.6" stroke-linejoin="round" />`;
+        const xc = X(hist[ic][0]), now = hist[ic][2][j];
+        h += `<line x1="${xc.toFixed(1)}" y1="${top - 2}" x2="${xc.toFixed(1)}" y2="${top + ht + 2}" style="stroke: var(--colour-text)" stroke-width=".8" opacity=".5" /><circle cx="${xc.toFixed(1)}" cy="${Y(now).toFixed(1)}" r="3.5" style="fill: ${m.col}" />`;
+        const mxv = Math.max(...vs.map(v => v[1])), mnv = Math.min(...vs.map(v => v[1])), pp = mxv - mnv;
+        const ld = j ? lead(j) : null;
+        const info = pp < 0.002 ? '0 V' : `${pp < 1 ? pp.toFixed(3) : pp.toFixed(2)} p-p · ±${R} V`;
+        h += `<text class="mini-val" x="6" y="${MH - 22}">${info}</text>`;
+        h += `<text class="mini-now" x="6" y="${MH - 7}" style="fill: ${m.col}">${j && ld !== null ? `leads V out ${ld.toFixed(0)}°` : `now ${sgn(now)}`}</text></g>`;
+      });
+      $('gMini').innerHTML = h;
+    }
+
+    function frame() {
+      const T0 = 1 / f0(), per = 40 * T0 / (60 * 6);       // fill the 40-cycle strip in about 6 s
+      const steps = Math.ceil(per / dt);
+      for (let k = 0; k < steps; k++) {
+        step();
+        if (k % 2 === 0) { const s = solve(q); hist.push([t, s.vo, [s.vo, s.n[0], s.n[1], s.n[2]]]); }
+      }
+      const keep = 40 * T0 * 1.05;
+      while (hist.length && hist[0][0] < t - keep) hist.shift();
+      drawTime();
+      raf = requestAnimationFrame(frame);
+    }
+    function power() {
+      cancelAnimationFrame(raf);
+      t = 0; q = [0, 0, 0]; hist = []; dt = Rv() * C / 40; running = true;
+      $('btnPower').textContent = '⏻ Restart from switch-on';
+      raf = requestAnimationFrame(frame);
+    }
+    function stop() { cancelAnimationFrame(raf); running = false; hist = []; t = 0; $('btnPower').textContent = '⏻ Power on'; drawTime(); }
+    function changed(retime) { drawCircuit(); drawGraphs(); if (retime && running) power(); }
+    function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === v)); }
+    function setC(v) { C = +v; setSeg('seg-c', v); changed(true); }
+    function toggleDiodes() { diodes = !diodes; $('btnDiodes').classList.toggle('active', diodes); $('btnDiodes').textContent = diodes ? 'Limiting diodes fitted' : 'Limiting diodes off'; changed(); }
+    function snapF() { $('sF').value = 0; drawGraphs(); }
+    function resetAll() { $('sRf').value = 330; $('sR').value = 2; $('sF').value = 0; if (diodes) toggleDiodes(); setC('1e-8'); pickFault('none'); stop(); }
+
+    // ── faults ──
+    function fillFaults() {
+      $('fSel').innerHTML = FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+      $('dSel').innerHTML = FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+    }
+    function pickFault(id) {
+      fault = FAULTS.find(f => f.id === id); hidden = false;
+      $('fSel').value = id; $('diagRow').hidden = true; $('dRes').className = 'diag-result'; $('dRes').innerHTML = '';
+      $('fWhat').innerHTML = fault.what ? `<b>${fault.name}:</b> ${fault.what}` : '';
+      changed(); if (hist.length) power();
+    }
+    function mystery() {
+      const pool = FAULTS.filter(f => f.id !== 'none');
+      fault = pool[Math.floor(Math.random() * pool.length)]; hidden = true;
+      $('fSel').value = 'none'; $('diagRow').hidden = false; $('dSel').value = 'none';
+      $('dRes').className = 'diag-result'; $('dRes').innerHTML = 'A fault has been hidden. Power is on: check the scopes and the strip chart, then choose your diagnosis.';
+      $('fWhat').innerHTML = '';
+      changed(); power();
+    }
+    function diagnose() {
+      const v = $('dSel').value, ok = v === fault.id;
+      $('dRes').className = 'diag-result ' + (ok ? 'ok' : 'bad');
+      $('dRes').innerHTML = ok ? `✓ Correct: <b>${fault.name}</b>.` : '✗ Not that one. Is there any output? Is it clipped or square? Follow the scopes from V out through the ladder: where does the signal stop?';
+      if (ok) reveal(true);
+    }
+    function reveal(keep) {
+      hidden = false; $('fSel').value = fault.id; $('diagRow').hidden = true;
+      $('fWhat').innerHTML = `<b>${fault.name}:</b> ${fault.what}`;
+      if (!keep) { $('dRes').className = 'diag-result'; $('dRes').innerHTML = `The fault was <b>${fault.name}</b>.`; }
+      drawCircuit(); drawGraphs();
+    }
+
+    fillFaults();
+    setSeg('seg-c', '1e-8');
+    changed();
+    drawTime();
+
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { $('backLink').style.display = ''; }
+
+  </script>
+</body>
+
+</html>
