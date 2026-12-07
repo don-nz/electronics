@@ -1,0 +1,452 @@
+<!--
+  UEEEC0064 — LC tank simulator (built 2026-12-07). Companion to lc_crystal_oscillators_knowledge.html: the quiz tank
+  (L 100 µH, C 1 nF, f₀ ≈ 503 kHz; C × 4 halves f₀), charged from a 9 V battery through S1 (A) and then switched across the
+  coil (B), with a loss resistor R in series with L.
+  MODEL (RK4, dt = T ÷ 400): L dI/dt = V − R·I;  C dV/dt = −I + I_amp.  Amplifier top-up (off by default):
+    I_amp = g·V_lim·tanh(V ÷ V_lim), g = 4 × R·C ÷ L (4 × the tank's loss conductance), V_lim = 1.8 V, so the swing settles
+    at ±9 V (describing-function balance); a whisper of noise lets it start from rest. In position A: V = 9 V, I = 0.
+  ENERGY: C stores ½CV² (electric field), L stores ½LI² (magnetic field); gauges are full at the starting ½C × 9².
+  TIME: one fixed scale, 1 µs of circuit time = 1 s on screen, so a slower tank always looks slower (×4 C → half the speed).
+  Losses are exaggerated (5–20 Ω) so the dying-away shows within a few cycles; real coils lose far less per cycle.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <title>LC Tank Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .sim-wrap { width: 100%; max-width: 1000px; margin: 0 auto; }
+    .circuit-panel { cursor: default; position: relative; }
+    .back-link-row { width: 100%; max-width: 1000px; margin: 0 auto .5rem; text-align: right; }
+    .intro { color: var(--colour-label); font-size: .85rem; line-height: 1.5; text-align: center; margin: 0 auto 1rem; max-width: 780px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem 1.2rem; max-width: 880px; margin: 0 auto .9rem; }
+    .ctl { font-size: .8rem; color: var(--colour-label); }
+    .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
+    .ctl input[type=range] { width: 100%; }
+    .ctl .ctl-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; }
+    .ctl .ctl-foot .mode-seg button { padding: .25rem .6rem; text-transform: none; white-space: nowrap; font-size: .72rem; letter-spacing: .02em; }
+    .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
+    .ctl.f input[type=range] { accent-color: var(--colour-signal); }
+    .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
+    .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
+    .mode-row button { font-size: .75rem; }
+    .panel { max-width: 880px; margin: 0 auto .9rem; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); }
+    .panel-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .5rem; }
+    .two-col { display: grid; grid-template-columns: 3fr 2fr; gap: .9rem; max-width: 1000px; margin: .9rem auto 0; }
+    @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+    .graph-box { border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: var(--colour-panel); padding: .5rem .6rem .3rem; }
+    .graph-box svg { width: 100%; height: auto; display: block; font-family: 'Share Tech Mono', monospace; }
+    .graph-cap { font-size: .8rem; line-height: 1.5; color: var(--colour-text); margin: .35rem .2rem .2rem; min-height: 2.6em; }
+    .graph-cap b.good { color: var(--colour-ui-correct); }
+    .graph-cap b.bad { color: var(--colour-ui-wrong); }
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 13px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .g-lab { fill: var(--colour-label); font-size: 11px; }
+    .g-head { fill: var(--colour-text-strong); font-size: 12px; font-weight: 700; }
+    .live { font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--colour-panel); stroke-width: 5px; stroke-linejoin: round; }
+    .tp-num { fill: #fff; font-size: 11px; font-weight: 700; }
+    .mini-label { font-size: 11px; font-weight: 700; }
+    .mini-val { font-size: 10px; fill: var(--colour-text); }
+    .mini-now { font-size: 11px; font-weight: 700; }
+    .open-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .short-link { stroke: var(--colour-ui-wrong); stroke-width: 4; stroke-linecap: round; fill: none; }
+    .state-caption { text-align: center; font-size: .88rem; line-height: 1.55; color: var(--colour-text); margin: .7rem auto 0; max-width: 780px; min-height: 3em; }
+    .state-caption b { color: var(--colour-ui-primary); }
+    .state-caption .warn { color: var(--colour-ui-wrong); font-weight: bold; }
+    .state-caption .good { color: var(--colour-ui-correct); font-weight: bold; }
+    .current-equations { max-width: 780px; margin: 1rem auto 0; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); font-family: 'Share Tech Mono', monospace; font-size: .8rem; line-height: 1.9; color: var(--colour-text); }
+    .current-equations sub, .ctl sub, .graph-cap sub, .state-caption sub, .fault-what sub { font-size: .7em; }
+    .steps-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .4rem; }
+    .eq-v { color: var(--colour-voltage-label); }
+    .eq-r { color: var(--colour-resistor-labels); }
+    .eq-c { color: var(--colour-capacitor-labels); }
+    .eq-f { color: var(--colour-signal-labels); }
+    .eq-g { color: var(--colour-gain); }
+    .eq-ok { color: var(--colour-ui-correct); font-weight: bold; }
+    .fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.15; margin: 0 .15em; }
+    .fr > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .2em; }
+    .model-note { max-width: 780px; margin: .8rem auto 0; font-size: .75rem; line-height: 1.5; color: var(--colour-label); text-align: center; }
+    .mode-seg.units button { text-transform: none; letter-spacing: .02em; font-size: .72rem; }  /* unit values: keep nF / µF lower case */
+    .mode-seg.units button { text-transform: none; letter-spacing: .02em; font-size: .72rem; }  /* unit values: keep µH / nF / Ω as written */
+    .ckt-l-label { fill: var(--colour-inductor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-sw-label { fill: var(--colour-switch-labels); font-size: 14px; font-weight: 700; }
+    .gauge-name { font-size: 11px; font-weight: 700; }
+    .gauge-val { fill: var(--colour-text); font-size: 11px; font-weight: 700; }
+    .q-sign { font-size: 16px; font-weight: 700; fill: var(--colour-capacitor-labels); }
+    .speed-tag { font-size: 12px; font-weight: 700; fill: var(--colour-ui-primary); }
+    .eq-l { color: var(--colour-inductor-labels); }
+  </style>
+</head>
+
+<body>
+  <script>Shapes.use('circuit-components');</script>
+
+  <div class="crumb" id="crumb" data-current="LC Tank Simulator"></div>
+  <header>
+    <h1>LC Tank Simulator</h1>
+    <p>Charge C · Swap to L · Electric &amp; Magnetic Field Energy · Resonant Frequency · Losses &amp; Dying Away · Amplifier Top-up · Interactive Simulator</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <p class="intro">With S1 at <b>A</b>, the battery charges C. Flip S1 to <b>B</b> and C discharges through L: the energy swaps between C's <b>electric field</b> and L's <b>magnetic field</b>, back and forth at f₀. Watch the three gauges, then switch on the amplifier to keep it going.</p>
+
+  <div class="sim-wrap">
+    <div class="mode-row">
+      <div class="grp"><span class="eq-l">L</span>
+        <div class="mode-seg units" id="seg-l">
+          <button data-v="0" onclick="setL(0)">25 µH</button>
+          <button data-v="1" onclick="setL(1)">100 µH</button>
+          <button data-v="2" onclick="setL(2)">400 µH</button>
+        </div>
+      </div>
+      <div class="grp"><span class="eq-c">C</span>
+        <div class="mode-seg units" id="seg-c">
+          <button data-v="0" onclick="setC(0)">1 nF</button>
+          <button data-v="1" onclick="setC(1)">2.2 nF</button>
+          <button data-v="2" onclick="setC(2)">4 nF</button>
+        </div>
+      </div>
+      <div class="grp"><span class="eq-r">R</span> (losses)
+        <div class="mode-seg units" id="seg-r">
+          <button data-v="0" onclick="setR(0)">0 Ω (ideal)</button>
+          <button data-v="1" onclick="setR(1)">5 Ω</button>
+          <button data-v="2" onclick="setR(2)">10 Ω</button>
+          <button data-v="3" onclick="setR(3)">20 Ω</button>
+        </div>
+      </div>
+    </div>
+    <div class="mode-row">
+      <div class="mode-seg">
+        <button type="button" id="btnS1" class="btn-check" onclick="flip()">Flip S1 to B (connect C across L)</button>
+        <button type="button" id="btnAmp" onclick="toggleAmp()">Amplifier off</button>
+        <button type="button" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+
+    <div class="circuit-panel" id="circuitPanel">
+      <svg id="circuitSvg" viewBox="0 30 1000 515" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace">
+<!-- ════════════════════════════════════════════════════════════ -->
+<!--         LC TANK (live circuit: battery, S1, C, R + L, amplifier top-up)          -->
+<!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── WIRES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── BATTERY COLUMN (S1 contact A across and down through B1 to the 0 V rail) ── -->
+        <polyline points="330,100 140,100 140,400" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── 0 V RAIL (B1 across under C to the coil) ── -->
+        <polyline points="140,400 600,400" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="360" cy="400" r="4" style="fill: var(--colour-series)" />
+        <!-- ── C COLUMN (S1 pivot down through C to the 0 V rail) ── -->
+        <polyline points="360,140 360,400" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── COIL BRANCH (S1 contact B across, down through R and L to the 0 V rail) ── -->
+        <polyline points="390,100 600,100 600,400" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="330" cy="100" r="4" style="fill: var(--colour-panel); stroke: var(--colour-switch)" stroke-width="2" />
+        <circle cx="390" cy="100" r="4" style="fill: var(--colour-panel); stroke: var(--colour-switch)" stroke-width="2" />
+        <circle cx="360" cy="140" r="4" style="fill: var(--colour-switch)" />
+        <g id="gAmp">  <!-- ═══ AMPLIFIER TOP-UP (wires and block; faded while switched off) ═══ -->
+          <!-- ── AMPLIFIER FEED (coil branch top across and down to the amplifier) ── -->
+          <polyline points="600,100 840,100 840,210" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <!-- ── AMPLIFIER RETURN (amplifier down and across to the 0 V rail) ── -->
+          <polyline points="840,290 840,400 600,400" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <circle cx="600" cy="100" r="4" style="fill: var(--colour-series)" />
+          <circle cx="600" cy="400" r="4" style="fill: var(--colour-series)" />
+          <g transform="translate(840,250)">  <!-- ══ AMPLIFIER ══ -->
+            <rect x="-48" y="-40" width="96" height="80" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+            <polygon points="-12,-12 -12,12 12,0" style="fill: none; stroke: var(--colour-gain)" stroke-width="2" />
+            <text class="ckt-block" x="0" y="-20" text-anchor="middle" style="font-size:12px">amplifier</text>
+            <text class="ckt-pin" x="0" y="28" text-anchor="middle">tops up</text>
+            <text class="ckt-pin" x="56" y="4">from</text><text class="ckt-pin" x="56" y="18">+9 V</text>
+          </g>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── FIELD LINES ROUND L (brightness follows the current) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gField" opacity="0">
+          <ellipse cx="600" cy="300" rx="30" ry="64" style="fill: none; stroke: var(--colour-inductor)" stroke-width="1.5" stroke-dasharray="5 4" />
+          <ellipse cx="600" cy="300" rx="46" ry="76" style="fill: none; stroke: var(--colour-inductor)" stroke-width="1.5" stroke-dasharray="5 4" />
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── COMPONENTS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(140,245)">  <!-- ══ B1 (9 V battery, + at the top) ══ -->
+          <rect x="-13" y="1" width="26" height="8" style="fill: var(--colour-panel)" />
+          <use href="#battery-shape" />
+          <text class="ckt-rail-label" x="-22" y="0" text-anchor="end">B1</text>
+          <text class="ckt-value" x="-22" y="16" text-anchor="end">9 V</text>
+          <text class="ckt-pin" x="16" y="-4">+</text>
+        </g>
+        <g>  <!-- ══ S1 (changeover: A charges C from B1, B connects C across the coil) ══ -->
+          <line id="s1Blade" x1="360" y1="140" x2="330" y2="100" style="stroke: var(--colour-switch)" stroke-width="2.5" stroke-linecap="round" />
+          <text class="ckt-sw-label" x="360" y="76" text-anchor="middle">S1</text>
+          <text class="ckt-pin" x="322" y="90" text-anchor="end">A</text>
+          <text class="ckt-pin" x="398" y="90">B</text>
+        </g>
+        <g transform="translate(360,270)">  <!-- ══ C ══ -->
+          <use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="-22" y="4" text-anchor="end">C</text>
+          <text class="ckt-value" id="lC" x="-22" y="20" text-anchor="end"></text>
+          <text class="q-sign" id="qTop" x="20" y="-8" opacity="0">+</text>
+          <text class="q-sign" id="qBot" x="20" y="20" opacity="0">−</text>
+        </g>
+        <g transform="translate(600,130)">  <!-- ══ R (wire and core losses) ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="22" y="36">R</text>
+          <text class="ckt-value" id="lR" x="22" y="52"></text>
+          <text class="ckt-pin" x="22" y="68">losses</text>
+        </g>
+        <g transform="translate(600,300)">  <!-- ══ L ══ -->
+          <g transform="rotate(90)">
+            <rect x="-30" y="-2" width="60" height="4" style="fill: var(--colour-panel)" />
+            <use href="#inductor-shape" />
+          </g>
+          <text class="ckt-l-label" x="22" y="0">L</text>
+          <text class="ckt-value" id="lL" x="22" y="16"></text>
+          <polygon id="iArrow" points="-30,-14 -22,-14 -22,4 -16,4 -26,16 -36,4 -30,4" style="fill: var(--colour-current)" opacity="0" />
+          <text class="ckt-pin" id="iTxt" x="-42" y="4" text-anchor="end" style="fill: var(--colour-current)"></text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── ENERGY GAUGES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(455,255)">  <!-- ══ C ENERGY GAUGE (battery-style: empty to the starting energy) ══ -->
+          <g transform="scale(1.4)">
+            <use href="#charge-gauge-shape" />
+            <rect id="gFC" x="-11.5" y="25.5" width="23" height="0" rx="2" style="fill: var(--colour-capacitor)" opacity=".75" />
+          </g>
+          <text class="gauge-name" x="0" y="56" text-anchor="middle" style="fill: var(--colour-capacitor)">C energy</text>
+          <text class="gauge-val" id="gVC" x="0" y="71" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(700,290)">  <!-- ══ L ENERGY GAUGE (battery-style: empty to the starting energy) ══ -->
+          <g transform="scale(1.4)">
+            <use href="#charge-gauge-shape" />
+            <rect id="gFL" x="-11.5" y="25.5" width="23" height="0" rx="2" style="fill: var(--colour-inductor)" opacity=".75" />
+          </g>
+          <text class="gauge-name" x="0" y="56" text-anchor="middle" style="fill: var(--colour-inductor)">L energy</text>
+          <text class="gauge-val" id="gVL" x="0" y="71" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(950,250)">  <!-- ══ TOTAL GAUGE (battery-style: empty to the starting energy) ══ -->
+          <g transform="scale(1.4)">
+            <use href="#charge-gauge-shape" />
+            <rect id="gFT" x="-11.5" y="25.5" width="23" height="0" rx="2" style="fill: var(--colour-text-strong)" opacity=".75" />
+          </g>
+          <text class="gauge-name" x="0" y="56" text-anchor="middle" style="fill: var(--colour-text-strong)">Total</text>
+          <text class="gauge-val" id="gVT" x="0" y="71" text-anchor="middle"></text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LABELS & NOTES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <text class="ckt-rail-label" x="140" y="420" text-anchor="middle">0 V</text>
+        <text class="speed-tag" id="speedTag" x="990" y="54" text-anchor="end"></text>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── TEST POINTS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(378,190)">  <!-- ══ TP1 V across C ══ -->
+          <circle cx="-18" cy="0" r="4" style="fill: var(--colour-panel); stroke: var(--colour-capacitor)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-capacitor)" />
+          <text class="tp-num" y="4" text-anchor="middle">1</text>
+        </g>
+        <g transform="translate(618,232)">  <!-- ══ TP2 current through L ══ -->
+          <circle cx="-18" cy="0" r="4" style="fill: var(--colour-panel); stroke: var(--colour-current)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-current)" />
+          <text class="tp-num" y="4" text-anchor="middle">2</text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── MINI SCOPES (one under each test point, built by drawMinis()) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gMini"></g>
+      </svg>
+      <div class="state-caption" id="caption"></div>
+    </div>
+
+    <div class="graph-box" style="max-width:1000px; margin:.9rem auto 0">
+      <div class="panel-title">Energy since S1 was flipped: <span class="eq-c">in C</span>, <span class="eq-l">in L</span> and <b>total</b></div>
+      <svg id="eGraph" viewBox="0 0 900 220"></svg>
+      <div class="graph-cap" id="eCap"></div>
+    </div>
+
+    <div class="current-equations" id="working"></div>
+
+    <p class="model-note">Model: ideal L and C with the losses lumped into R; the amplifier is a current source that feeds in energy in step with V (limited so the swing settles near ±9 V). One fixed slow-motion scale: 1 µs of circuit time takes 1 s on screen. The losses are exaggerated so the dying-away shows within a few cycles.</p>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const VB = 9, SLOW = 1e-6, VLIM = 1.8;           // SLOW: circuit seconds per real second
+    const L_OPTS = [25e-6, 100e-6, 400e-6], C_OPTS = [1e-9, 2.2e-9, 4e-9], R_OPTS = [0, 5, 10, 20];
+    let li = 1, ci = 0, ri = 2, pos = 'A', amp = false;
+    let V = VB, I = 0, t = 0, tFlip = 0, hist = [], raf = 0, lastReal = 0;
+
+    const Lv = () => L_OPTS[li], Cv = () => C_OPTS[ci], Rv = () => R_OPTS[ri];
+    const f0 = () => 1 / (2 * Math.PI * Math.sqrt(Lv() * Cv())), T0 = () => 1 / f0();
+    const E0 = () => 0.5 * Cv() * VB * VB, Ipk = () => VB * Math.sqrt(Cv() / Lv());
+    const fmtL = l => (l * 1e6).toFixed(0) + 'µ', fmtC = c => (c * 1e9).toFixed(c < 2e-9 || c >= 4e-9 ? 0 : 1) + 'n';
+    const fmtF = f => f >= 1e6 ? (f / 1e6).toPrecision(3) + ' MHz' : (f / 1e3).toPrecision(3) + ' kHz';
+    const fmtT = s => s >= 1e-3 ? (s * 1e3).toPrecision(3) + ' ms' : (s * 1e6).toPrecision(3) + ' µs';
+    const fmtE = e => (e * 1e9).toFixed(1) + ' nJ';
+    const fr = (n, d) => `<span class="fr"><span>${n}</span><span>${d}</span></span>`;
+    const g = () => 4 * Rv() * Cv() / Lv();     // 4 × the tank's loss conductance: settles at ±9 V with VLIM 1.8 V
+
+    // ── the tank, one RK4 step ──
+    function deriv(v, i) {
+      const iAmp = amp ? g() * VLIM * Math.tanh(v / VLIM) : 0;
+      return [(-i + iAmp) / Cv(), (v - Rv() * i) / Lv()];
+    }
+    function step(dt) {
+      if (pos === 'A') { V = VB; I = 0; t += dt; return; }
+      const [a1, b1] = deriv(V, I), [a2, b2] = deriv(V + a1 * dt / 2, I + b1 * dt / 2);
+      const [a3, b3] = deriv(V + a2 * dt / 2, I + b2 * dt / 2), [a4, b4] = deriv(V + a3 * dt, I + b3 * dt);
+      V += dt * (a1 + 2 * a2 + 2 * a3 + a4) / 6; I += dt * (b1 + 2 * b2 + 2 * b3 + b4) / 6;
+      if (amp) V += (Math.random() - 0.5) * 2e-5;       // noise, so the amplifier can start it from rest
+      t += dt;
+    }
+    function frame(now) {
+      const real = Math.min(0.05, lastReal ? (now - lastReal) / 1000 : 0.016); lastReal = now;
+      const adv = SLOW * real, dt = T0() / 400, steps = Math.max(1, Math.round(adv / dt));
+      for (let k = 0; k < steps; k++) { step(adv / steps); hist.push([t, V, I]); }
+      const keep = 14 * T0();
+      while (hist.length > 2 && hist[0][0] < t - keep) hist.shift();
+      draw();
+      raf = requestAnimationFrame(frame);
+    }
+
+    // ── drawing ──
+    const clamp01 = x => Math.max(0, Math.min(1, x));
+    function draw() {
+      const ec = 0.5 * Cv() * V * V, el = 0.5 * Lv() * I * I, e0 = E0();
+      [['C', ec], ['L', el], ['T', ec + el]].forEach(([k, e]) => {
+        const h = clamp01(e / e0) * 51;
+        $('gF' + k).setAttribute('y', (25.5 - h).toFixed(1)); $('gF' + k).setAttribute('height', h.toFixed(1));
+        $('gV' + k).textContent = fmtE(e);
+      });
+      // charges on C's plates and current in L
+      const qa = clamp01(Math.abs(V) / VB);
+      $('qTop').textContent = V >= 0 ? '+' : '−'; $('qBot').textContent = V >= 0 ? '−' : '+';
+      $('qTop').setAttribute('opacity', qa < 0.05 ? 0 : 0.3 + 0.7 * qa); $('qBot').setAttribute('opacity', qa < 0.05 ? 0 : 0.3 + 0.7 * qa);
+      const ia = clamp01(Math.abs(I) / Ipk());
+      $('iArrow').setAttribute('opacity', ia < 0.05 ? 0 : 0.25 + 0.75 * ia);
+      $('iArrow').setAttribute('transform', I >= 0 ? '' : 'rotate(180 -26 1)');   // + = down through L (from the top of C)
+      $('iTxt').textContent = ia < 0.05 ? '' : `${(Math.abs(I) * 1e3).toFixed(1)} mA`;
+      $('gField').setAttribute('opacity', (0.9 * ia).toFixed(2));
+      $('s1Blade').setAttribute('x2', pos === 'A' ? 330 : 390);
+      $('gAmp').setAttribute('opacity', amp ? 1 : 0.3);
+      $('speedTag').textContent = `Slow motion: 1 s on screen = 1 µs`;
+      drawMinis(); drawEnergy(); drawCaption();
+    }
+    const MW = 134, MH = 118;
+    function drawMinis() {
+      const W = 3 * T0(), ip = Ipk();
+      const M = [{ label: 'V across C', col: 'var(--colour-capacitor)', x: 300, y: 425, v: h => h[1], now: V, sc: VB * 1.1, u: v => v.toFixed(2) + ' V' },
+                 { label: 'Current in L', col: 'var(--colour-current)', x: 540, y: 425, v: h => h[2], now: I, sc: ip * 1.1, u: v => (v * 1e3).toFixed(1) + ' mA' }];
+      let h = '';
+      M.forEach((m, j) => {
+        const Y = v => 22 + (1 - v / m.sc) / 2 * (MH - 58), X = tt => MW - 6 - (t - tt) / W * (MW - 12);
+        h += `<g transform="translate(${m.x},${m.y})"><rect width="${MW}" height="${MH}" rx="5" style="fill: var(--colour-panel); stroke: var(--colour-border)" stroke-width="1.5" />`;
+        h += `<circle cx="11" cy="10" r="7" style="fill: ${m.col}" /><text class="tp-num" x="11" y="14" text-anchor="middle" style="font-size:10px">${j + 1}</text><text class="mini-label" x="22" y="14" style="fill: ${m.col}">${m.label}</text>`;
+        h += `<line x1="6" y1="${Y(0)}" x2="${MW - 6}" y2="${Y(0)}" style="stroke: var(--colour-label)" stroke-width=".7" stroke-dasharray="3,3" />`;
+        let pts = '';
+        hist.forEach(p => { if (p[0] >= t - W) pts += `${X(p[0]).toFixed(1)},${Y(m.v(p)).toFixed(1)} `; });
+        h += `<polyline points="${pts}" fill="none" style="stroke: ${m.col}" stroke-width="1.6" stroke-linejoin="round" />`;
+        h += `<circle cx="${MW - 6}" cy="${Y(m.now).toFixed(1)}" r="3.5" style="fill: ${m.col}" />`;
+        const pk = Math.max(0, ...hist.filter(p => p[0] >= t - W).map(p => Math.abs(m.v(p))));
+        h += `<text class="mini-val" x="6" y="${MH - 22}">peak ${m.u(pk)}</text><text class="mini-now" x="6" y="${MH - 7}" style="fill: ${m.col}">now ${m.u(m.now)}</text></g>`;
+      });
+      $('gMini').innerHTML = h;
+    }
+    function drawEnergy() {
+      const W = 12 * T0(), e0 = E0(), X = tt => 70 + (tt - (t - W)) / W * 810, Y = e => 190 - e / e0 * 160;
+      const since = hist.filter(p => p[0] >= Math.max(t - W, tFlip));
+      const line = (f, col, w) => `<polyline points="${since.map(p => X(p[0]).toFixed(1) + ',' + Y(f(p)).toFixed(1)).join(' ')}" fill="none" style="stroke: ${col}" stroke-width="${w}" stroke-linejoin="round" />`;
+      let h = `<line x1="70" y1="${Y(0)}" x2="880" y2="${Y(0)}" style="stroke: var(--colour-grid)" /><line x1="70" y1="${Y(e0)}" x2="880" y2="${Y(e0)}" style="stroke: var(--colour-grid)" stroke-dasharray="4 4" />
+        <text class="g-lab" x="64" y="${Y(e0) + 4}" text-anchor="end">${fmtE(e0)}</text><text class="g-lab" x="64" y="${Y(0) + 4}" text-anchor="end">0</text>
+        <text class="g-lab" x="880" y="212" text-anchor="end">last 12 cycles of f₀ (${fmtT(W)})</text>`;
+      if (pos === 'B' && since.length > 1) {
+        h += line(p => 0.5 * Cv() * p[1] * p[1], 'var(--colour-capacitor)', 1.6) + line(p => 0.5 * Lv() * p[2] * p[2], 'var(--colour-inductor)', 1.6);
+        h += line(p => 0.5 * Cv() * p[1] * p[1] + 0.5 * Lv() * p[2] * p[2], 'var(--colour-text-strong)', 2.4);
+      } else h += `<text class="g-head" x="460" y="110" text-anchor="middle">flip S1 to B to start</text>`;
+      $('eGraph').innerHTML = h;
+      // energy lost per cycle (measured over the last full cycle)
+      const back = hist.find(p => p[0] >= t - T0()), et = 0.5 * Cv() * V * V + 0.5 * Lv() * I * I;
+      const eb = back ? 0.5 * Cv() * back[1] * back[1] + 0.5 * Lv() * back[2] * back[2] : 0;
+      $('eCap').innerHTML = pos === 'A' ? 'All the energy is in C (the electric field between its plates).'
+        : t - tFlip < T0() ? 'Watch C\'s energy fall as L\'s rises: they swap twice every cycle.'
+        : `C and L swap the energy twice per cycle (so their traces run at 2f₀). ${eb > 1e-15 ? `Over the last cycle the total ${et < eb * 0.995 ? `fell ${Math.round((1 - et / eb) * 100)}%: turned into heat in R` : et > eb * 1.005 ? `rose ${Math.round((et / eb - 1) * 100)}%: the amplifier is feeding in more than R loses` : 'held steady'}.` : ''}`;
+    }
+    function zeroF() {      // measured frequency from rising zero crossings of V
+      const z = [];
+      for (let k = 1; k < hist.length; k++) if (hist[k - 1][1] < 0 && hist[k][1] >= 0) z.push(hist[k][0]);
+      return z.length >= 2 ? (z.length - 1) / (z[z.length - 1] - z[0]) : 0;
+    }
+    function drawCaption() {
+      const et = 0.5 * Cv() * V * V + 0.5 * Lv() * I * I, frac = et / E0(), fm = zeroF();
+      let s;
+      if (pos === 'A') s = `S1 at <b>A</b>: B1 has charged C to 9 V. All ${fmtE(E0())} is stored in C. Press <b>Flip S1 to B</b>.`;
+      else if (amp && Rv() > 0) s = `<span class="good">Amplifier on</span>: each cycle it feeds in what R turns into heat, so the total stays steady and the tank keeps ringing${fm ? ` at ${fmtF(fm)}` : ''}. This is the job of the transistor in a Colpitts or Hartley oscillator.`;
+      else if (Rv() === 0) s = `<span class="good">Ideal tank</span> (no losses): the energy swaps between C and L for ever${fm ? `, at ${fmtF(fm)}` : ''}.`;
+      else if (frac < 0.02) s = `<span class="warn">Died away</span>: R has turned all the energy into heat. A real oscillator needs an amplifier to top it up.`;
+      else s = `<b>Ringing</b>${fm ? ` at ${fmtF(fm)}` : ''}: C empties into L, L's collapsing field charges C the other way, and back. ${Math.round(frac * 100)}% of the energy is left; R takes a little every cycle.`;
+      $('caption').innerHTML = s;
+    }
+    function drawWorking() {
+      const L_ = `<span class="eq-l">${fmtL(Lv())}H</span>`, C_ = `<span class="eq-c">${fmtC(Cv())}F</span>`;
+      const fm = 0;
+      $('working').innerHTML = `<div class="steps-title">Course working</div>
+        <div>f₀ = ${fr('1', `2π√(<span class="eq-l">L</span> × <span class="eq-c">C</span>)`)} = ${fr('1', `2π√(${L_} × ${C_})`)} = <span class="eq-ok">${fmtF(f0())}</span>, so one cycle takes ${fmtT(T0())}</div>
+        <div>Energy in C at the start = ½ <span class="eq-c">C</span> V² = ½ × ${C_} × 9² = <span class="eq-ok">${fmtE(E0())}</span> (electric field)</div>
+        <div>When C is empty it is all in L = ½ <span class="eq-l">L</span> I², so the peak current is 9 × √(${fr('C', 'L')}) = <span class="eq-ok">${(Ipk() * 1e3).toFixed(1)} mA</span> (magnetic field)</div>
+        <div class="eq-v" style="color: var(--colour-label)">Four times the C (or the L) makes √(LC) twice as big, so f₀ halves: compare 1 nF with 4 nF.</div>`;
+    }
+
+    // ── controls ──
+    function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === String(v))); }
+    function labels() { $('lL').textContent = fmtL(Lv()); $('lC').textContent = fmtC(Cv()); $('lR').textContent = Rv() + ' Ω'; drawWorking(); }
+    function toA() { pos = 'A'; V = VB; I = 0; hist = []; $('btnS1').textContent = 'Flip S1 to B (connect C across L)'; }
+    function setL(i) { li = i; setSeg('seg-l', i); labels(); toA(); draw(); }
+    function setC(i) { ci = i; setSeg('seg-c', i); labels(); toA(); draw(); }
+    function setR(i) { ri = i; setSeg('seg-r', i); labels(); draw(); }
+    function flip() {
+      if (pos === 'A') { pos = 'B'; tFlip = t; hist = [[t, V, I]]; $('btnS1').textContent = 'Flip S1 back to A (recharge C)'; }
+      else toA();
+      draw();
+    }
+    function toggleAmp() { amp = !amp; $('btnAmp').classList.toggle('active', amp); $('btnAmp').textContent = amp ? 'Amplifier on' : 'Amplifier off'; draw(); }
+    function resetAll() { if (amp) toggleAmp(); li = 1; ci = 0; ri = 2; setSeg('seg-l', 1); setSeg('seg-c', 0); setSeg('seg-r', 2); labels(); toA(); draw(); }
+
+    resetAll();
+    raf = requestAnimationFrame(frame);
+
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { $('backLink').style.display = ''; }
+
+  </script>
+</body>
+
+</html>
