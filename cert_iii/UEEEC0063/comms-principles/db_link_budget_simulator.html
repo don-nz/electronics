@@ -1,0 +1,419 @@
+<!--
+  UEEEC0063 — dB link budget simulator (built 2026-12-07). Companion to comms_principles_decibels_knowledge.html (amplifier
+  chain), optical_comms_knowledge.html (fibre budget) and rf_systems_antennas_knowledge.html (−90 dBm signal, −110 dBm noise).
+  SCENARIOS:
+    Amplifier chain: 0 dBm → amp 1 +20 dB → cable −6 dB → amp 2 +10 dB → 24 dBm ≈ 250 mW (as the quiz). Fault from the quiz:
+      cable losing 16 dB (TP3 4 dBm instead of 14 dBm).
+    Radio link: transmitter 30 dBm (1 W), feeders −2 dB each, antennas +6 / +3 dBi, free-space path loss
+      FSPL = 20 log(d km) + 20 log(f MHz) + 32.44 dB (reference only; real paths lose more). Receiver needs −90 dBm: 20 dB
+      above its −110 dBm noise floor.
+    Fibre link: 0 dBm, 2 connectors × 0.5 dB, 10 km × 0.35 dB/km (1310 nm), 4 splices × 0.1 dB → −4.9 dBm; receiver
+      sensitivity −28 dBm → margin 23.1 dB (as the optical quiz). 850 nm multimode taken as 2.5 dB/km, 1550 nm as 0.25 dB/km.
+  The level diagram is lined up under the blocks: expected levels dashed, measured solid, so a fault shows where they part.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <title>dB Link Budget Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .sim-wrap { width: 100%; max-width: 1000px; margin: 0 auto; }
+    .circuit-panel { cursor: default; position: relative; }
+    .back-link-row { width: 100%; max-width: 1000px; margin: 0 auto .5rem; text-align: right; }
+    .intro { color: var(--colour-label); font-size: .85rem; line-height: 1.5; text-align: center; margin: 0 auto 1rem; max-width: 780px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem 1.2rem; max-width: 880px; margin: 0 auto .9rem; }
+    .ctl { font-size: .8rem; color: var(--colour-label); }
+    .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
+    .ctl input[type=range] { width: 100%; }
+    .ctl .ctl-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; }
+    .ctl .ctl-foot .mode-seg button { padding: .25rem .6rem; text-transform: none; white-space: nowrap; font-size: .72rem; letter-spacing: .02em; }
+    .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
+    .ctl.f input[type=range] { accent-color: var(--colour-signal); }
+    .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
+    .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
+    .mode-row button { font-size: .75rem; }
+    .panel { max-width: 880px; margin: 0 auto .9rem; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); }
+    .panel-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .5rem; }
+    .two-col { display: grid; grid-template-columns: 3fr 2fr; gap: .9rem; max-width: 1000px; margin: .9rem auto 0; }
+    @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+    .graph-box { border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: var(--colour-panel); padding: .5rem .6rem .3rem; }
+    .graph-box svg { width: 100%; height: auto; display: block; font-family: 'Share Tech Mono', monospace; }
+    .graph-cap { font-size: .8rem; line-height: 1.5; color: var(--colour-text); margin: .35rem .2rem .2rem; min-height: 2.6em; }
+    .graph-cap b.good { color: var(--colour-ui-correct); }
+    .graph-cap b.bad { color: var(--colour-ui-wrong); }
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 13px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .g-lab { fill: var(--colour-label); font-size: 11px; }
+    .g-head { fill: var(--colour-text-strong); font-size: 12px; font-weight: 700; }
+    .live { font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--colour-panel); stroke-width: 5px; stroke-linejoin: round; }
+    .tp-num { fill: #fff; font-size: 11px; font-weight: 700; }
+    .mini-label { font-size: 11px; font-weight: 700; }
+    .mini-val { font-size: 10px; fill: var(--colour-text); }
+    .mini-now { font-size: 11px; font-weight: 700; }
+    .open-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .short-link { stroke: var(--colour-ui-wrong); stroke-width: 4; stroke-linecap: round; fill: none; }
+    .state-caption { text-align: center; font-size: .88rem; line-height: 1.55; color: var(--colour-text); margin: .7rem auto 0; max-width: 780px; min-height: 3em; }
+    .state-caption b { color: var(--colour-ui-primary); }
+    .state-caption .warn { color: var(--colour-ui-wrong); font-weight: bold; }
+    .state-caption .good { color: var(--colour-ui-correct); font-weight: bold; }
+    .current-equations { max-width: 780px; margin: 1rem auto 0; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); font-family: 'Share Tech Mono', monospace; font-size: .8rem; line-height: 1.9; color: var(--colour-text); }
+    .current-equations sub, .ctl sub, .graph-cap sub, .state-caption sub, .fault-what sub { font-size: .7em; }
+    .steps-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .4rem; }
+    .eq-v { color: var(--colour-voltage-label); }
+    .eq-r { color: var(--colour-resistor-labels); }
+    .eq-c { color: var(--colour-capacitor-labels); }
+    .eq-f { color: var(--colour-signal-labels); }
+    .eq-g { color: var(--colour-gain); }
+    .eq-ok { color: var(--colour-ui-correct); font-weight: bold; }
+    .fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.15; margin: 0 .15em; }
+    .fr > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .2em; }
+    .model-note { max-width: 780px; margin: .8rem auto 0; font-size: .75rem; line-height: 1.5; color: var(--colour-label); text-align: center; }
+    .mode-seg.units button { text-transform: none; letter-spacing: .02em; font-size: .72rem; }  /* unit values: keep nF / µF lower case */
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .ckt-blk { fill: var(--colour-text-strong); font-size: 13px; font-weight: 700; }
+    .ckt-sub { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .meter-db { font-size: 14px; font-weight: 700; fill: var(--colour-text-strong); }
+    .meter-w { font-size: 11px; font-weight: 700; fill: var(--colour-label); }
+    .fault-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .ctl input[type=range] { accent-color: var(--colour-signal); }
+  </style>
+</head>
+
+<body>
+  <div class="crumb" id="crumb" data-current="dB Link Budget Simulator"></div>
+  <header>
+    <h1>dB Link Budget Simulator</h1>
+    <p>dB &amp; dBm · Gains Add, Losses Subtract · dB ↔ Ratio · Level Diagram · Amplifier Chain · Radio Path Loss · Fibre Loss Budget · Margin &amp; SNR · Faults · Interactive Simulator</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <p class="intro">In decibels a whole link is just addition: start with the power in dBm, add every gain, subtract every loss. Change any stage and watch the power meters and the level diagram follow. Then hide a fault and find it the way a technician does, by comparing each reading with the budget.</p>
+
+  <div class="sim-wrap">
+    <div class="mode-row">
+      <div class="grp">Link
+        <div class="mode-seg" id="seg-sc">
+          <button data-v="chain" onclick="setSc('chain')">Amplifier chain</button>
+          <button data-v="radio" onclick="setSc('radio')">Radio link</button>
+          <button data-v="fibre" onclick="setSc('fibre')">Fibre link</button>
+        </div>
+      </div>
+      <div class="mode-seg">
+        <button type="button" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+    <div class="controls" id="controls"></div>
+
+    <div class="circuit-panel" id="circuitPanel">
+      <svg id="circuitSvg" viewBox="0 40 1000 520" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace">
+<!-- ════════════════════════════════════════════════════════════ -->
+<!--   LINK BLOCK DIAGRAM (top) + LEVEL DIAGRAM lined up underneath (dBm at every point)   -->
+<!--   The blocks change with the scenario, so everything below is built by drawLink().     -->
+<!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LEVEL DIAGRAM GRID & AXES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gGrid"></g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── WIRES (signal path, full length) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gWire"></g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── BLOCKS (source, each stage, receiver / load) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gBlocks"></g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LEVEL TRACES (expected dashed, measured solid) & REFERENCE LINE ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gLevel"></g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── TEST POINTS & POWER METER READINGS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gTP"></g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── FAULT MARKS (shown only when a fault is shown, not hidden) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gFault"></g>
+      </svg>
+      <div class="state-caption" id="caption"></div>
+    </div>
+
+    <div class="current-equations" id="working"></div>
+
+    <div class="panel" style="margin-top:.9rem">
+      <div class="panel-title">Faults</div>
+      <div class="diag-row">
+        <label>Show a fault <select id="fSel" onchange="pickFault(this.value)"></select></label>
+        <button type="button" class="btn btn-check" onclick="mystery()">Mystery fault</button>
+      </div>
+      <div class="diag-row" id="diagRow" style="margin-top:.6rem" hidden>
+        <label>Which part is faulty? <select id="dSel"></select></label>
+        <button type="button" class="btn btn-check" onclick="diagnose()">Check</button>
+        <button type="button" class="btn btn-shuffle" onclick="reveal()">Reveal</button>
+      </div>
+      <div class="diag-result" id="dRes"></div>
+      <div class="fault-what" id="fWhat"></div>
+    </div>
+
+    <p class="model-note">Model: every stage is a fixed gain or loss in dB; power meters read in dBm. Radio path loss is the free-space figure (open, line-of-sight paths); buildings, hills and trees add more. The fibre figures are typical values.</p>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const CG = 'var(--colour-gain)', CL = 'var(--colour-input-b)', CS = 'var(--colour-signal)', CE = 'var(--colour-input-a)', CP = 'var(--colour-current)';
+    const fx = (v, d = 1) => { const r = +v.toFixed(d); return (r < 0 ? '−' : '') + Math.abs(r); };
+    const sg = (v, d = 1) => (v >= 0 ? '+' : '−') + Math.abs(+v.toFixed(d));
+    const dbm = v => `${fx(v)} dBm`;
+    function watts(d) {                       // dBm → power with a sensible unit
+      const w = Math.pow(10, (d - 30) / 10), U = [[1, 'W'], [1e-3, 'mW'], [1e-6, 'µW'], [1e-9, 'nW'], [1e-12, 'pW'], [1e-15, 'fW']];
+      for (const [s, u] of U) if (w >= s * 0.9995) { const x = w / s; return `${x >= 100 ? Math.round(x) : x >= 10 ? +x.toFixed(1) : +x.toFixed(2)} ${u}`; }
+      return `${+(w / 1e-15).toPrecision(2)} fW`;
+    }
+    const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+    function num(r) {                         // plain number, powers of ten when very big or small
+      if (r >= 1e4 || r < 0.01) { const e = Math.floor(Math.log10(r)), m = r / Math.pow(10, e); return `${+m.toFixed(1)}×10${String(e).split('').map(c => SUP[c]).join('')}`; }
+      return r >= 10 ? `${+r.toPrecision(3)}` : r >= 1 ? `${+r.toFixed(2)}` : `${+r.toPrecision(2)}`;
+    }
+    const ratio = db => '×' + num(Math.pow(10, db / 10));
+
+    // ── scenarios ──
+    const SC = {
+      chain: {
+        ctl: [
+          { id: 'pin', label: 'Input power (TP1)', min: -20, max: 10, step: 1, val: 0, unit: 'dBm', col: 'eq-f' },
+          { id: 'g1', label: 'Amp 1 gain', min: 0, max: 30, step: 1, val: 20, unit: 'dB', col: 'eq-g' },
+          { id: 'l1', label: 'Cable loss', min: 0, max: 20, step: 1, val: 6, unit: 'dB', col: 'eq-c' },
+          { id: 'g2', label: 'Amp 2 gain', min: 0, max: 30, step: 1, val: 10, unit: 'dB', col: 'eq-g' }],
+        build: v => ({
+          src: { name: 'Signal', sub: 'source', dbm: v.pin, col: CS },
+          st: [{ name: 'Amp 1', sub: 'amplifier', db: v.g1, col: CG }, { name: 'Cable', sub: 'coax run', db: -v.l1, col: CL }, { name: 'Amp 2', sub: 'amplifier', db: v.g2, col: CG }],
+          end: { name: 'Load', sub: 'output', col: CE }, ref: null }),
+        faults: [
+          { id: 'cable', name: 'Cable damaged (losing 16 dB)', st: 1, extra: -10, what: 'TP2 → TP3 should drop 6 dB but drops 16 dB: a damaged cable or a bad connector. Both amplifiers still give their rated gain, so everything after the cable is 10 dB low.' },
+          { id: 'amp1', name: 'Amp 1 low gain (+6 dB, not +20)', st: 0, extra: -14, what: 'TP1 → TP2 is only +6 dB instead of +20 dB: amp 1 is faulty (a failing transistor or wrong supply). Every later stage is fine, but starts 14 dB low.' },
+          { id: 'amp2', name: 'Amp 2 not powered (−10 dB, not +10)', st: 2, extra: -20, what: 'An unpowered amplifier doesn\'t amplify; a little signal leaks through at about −10 dB. TP3 → TP4 falls instead of rising: check amp 2\'s supply.' }],
+        cap: r => `Total gain ${sg(r.total)} dB: ${dbm(r.pts[0])} in, ${dbm(r.out)} (${watts(r.out)}) out.`
+      },
+      radio: {
+        ctl: [
+          { id: 'ptx', label: 'Transmitter power', min: 0, max: 50, step: 1, val: 30, unit: 'dBm', col: 'eq-f' },
+          { id: 'lf', label: 'Each feeder loss', min: 0, max: 10, step: 0.5, val: 2, unit: 'dB', col: 'eq-c' },
+          { id: 'gt', label: 'TX antenna gain', min: 0, max: 15, step: 1, val: 6, unit: 'dBi', col: 'eq-g' },
+          { id: 'gr', label: 'RX antenna gain', min: 0, max: 15, step: 1, val: 3, unit: 'dBi', col: 'eq-g' },
+          { id: 'd', label: 'Distance', min: 1, max: 100, step: 1, val: 20, unit: 'km', col: 'eq-v' },
+          { id: 'f', label: 'Frequency', min: 30, max: 2400, step: 10, val: 450, unit: 'MHz', col: 'eq-v' }],
+        fspl: v => 20 * Math.log10(v.d) + 20 * Math.log10(v.f) + 32.44,
+        build: v => ({
+          src: { name: 'Transmitter', sub: 'TX', dbm: v.ptx, col: CS },
+          st: [{ name: 'Feeder', sub: 'TX coax', db: -v.lf, col: CL }, { name: 'TX antenna', sub: 'gain', db: v.gt, col: CG }, { name: 'Path', sub: `${v.d} km, ${v.f} MHz`, db: -SC.radio.fspl(v), col: CP, dash: true },
+            { name: 'RX antenna', sub: 'gain', db: v.gr, col: CG }, { name: 'Feeder', sub: 'RX coax', db: -v.lf, col: CL }],
+          end: { name: 'Receiver', sub: 'RX', col: CE }, ref: { dbm: -90, label: 'needed −90 dBm', noise: -110 } }),
+        faults: [
+          { id: 'feedwet', name: 'Water in the TX feeder (8 dB extra loss)', st: 0, extra: -8, what: 'TP1 → TP2 loses 10 dB instead of 2 dB. Water in coax raises its loss a lot (and the transmitter\'s SWR meter would show it). Everything after is 8 dB low, so the margin shrinks by 8 dB.' },
+          { id: 'rxant', name: 'RX antenna disconnected', st: 3, extra: -25, what: 'Instead of +3 dBi gain, the loose lead only picks up a weak, stray signal: about 25 dB lost at the receiving antenna. The path loss is normal; check the antenna connector.' },
+          { id: 'rxfeed', name: 'RX feeder crushed (10 dB extra loss)', st: 4, extra: -10, what: 'TP5 → TP6 loses 12 dB instead of 2 dB: a crushed or kinked coax. The signal arriving at the antenna is fine.' }],
+        cap: r => `Path loss ${fx(-r.st[2].db)} dB. Received ${dbm(r.out)} (${watts(r.out)}); the receiver needs −90 dBm, so the margin is ${sg(r.out + 90)} dB${r.out + 90 < 0 ? ': <b class="bad">the link fails</b>' : r.out + 90 < 10 ? ': <b class="bad">a thin margin; fading will drop it</b>' : ''}. SNR = ${fx(r.out)} − (−110) = ${fx(r.out + 110)} dB.`
+      },
+      fibre: {
+        ctl: [
+          { id: 'ptx', label: 'Transmitter launch power', min: -10, max: 5, step: 0.5, val: 0, unit: 'dBm', col: 'eq-f' },
+          { id: 'lc', label: 'Each connector loss', min: 0.2, max: 3, step: 0.1, val: 0.5, unit: 'dB', col: 'eq-c' },
+          { id: 'len', label: 'Fibre length', min: 1, max: 80, step: 1, val: 10, unit: 'km', col: 'eq-v' },
+          { id: 'ns', label: 'Number of splices', min: 0, max: 20, step: 1, val: 4, unit: '× 0.1 dB', col: 'eq-c' }],
+        seg: { id: 'win', label: 'Window', opts: [['850', '850 nm'], ['1310', '1310 nm'], ['1550', '1550 nm']], val: '1310' },
+        att: { 850: 2.5, 1310: 0.35, 1550: 0.25 },
+        build: v => ({
+          src: { name: 'Transmitter', sub: 'laser', dbm: v.ptx, col: CS },
+          st: [{ name: 'Connector', sub: 'TX end', db: -v.lc, col: CL }, { name: 'Fibre', sub: `${v.len} km × ${SC.fibre.att[v.win]} dB/km`, db: -v.len * SC.fibre.att[v.win], col: CP, dash: true },
+            { name: 'Splices', sub: `${v.ns} × 0.1 dB`, db: -0.1 * v.ns, col: CL }, { name: 'Connector', sub: 'RX end', db: -v.lc, col: CL }],
+          end: { name: 'Receiver', sub: 'photodiode', col: CE }, ref: { dbm: -28, label: 'sensitivity −28 dBm' } }),
+        faults: [
+          { id: 'dirty', name: 'Dirty TX connector (3 dB extra)', st: 0, extra: -3, what: 'TP1 → TP2 loses 3.5 dB instead of 0.5 dB. A speck of dust on a single-mode core (9 µm across) blocks a lot of light. Inspect and clean before anything else.' },
+          { id: 'bend', name: 'Fibre bent too tightly (6 dB extra)', st: 1, extra: -6, what: 'The fibre section loses 6 dB more than its length explains: a tight bend lets light escape. An OTDR would show a loss step at the bend, with no reflection.' },
+          { id: 'splice', name: 'Bad splice (2.5 dB extra)', st: 2, extra: -2.5, what: 'The splices should total 0.4 dB but lose 2.9 dB: one is badly aligned. An OTDR pinpoints which one.' }],
+        cap: r => `Total loss ${fx(-r.total)} dB. Received ${dbm(r.out)} (${watts(r.out)}); sensitivity −28 dBm, so the margin is ${sg(r.out + 28)} dB${r.out + 28 < 0 ? ': <b class="bad">the link fails</b>' : r.out + 28 < 3 ? ': <b class="bad">under the usual 3 dB safety margin</b>' : ''}.`
+      }
+    };
+    let sc = 'chain', vals = {}, fault = null, hidden = false;
+
+    function compute(withFault) {
+      const S = SC[sc], m = S.build(vals), st = m.st.map((s, i) => ({ ...s, db: s.db + (withFault && fault && fault.st === i ? fault.extra : 0) }));
+      const pts = [m.src.dbm]; st.forEach(s => pts.push(pts[pts.length - 1] + s.db));
+      return { ...m, st, pts, out: pts[pts.length - 1], total: pts[pts.length - 1] - pts[0] };
+    }
+
+    // ── drawing ──
+    function drawLink() {
+      const E = compute(false), M = compute(true), N = E.st.length + 2;
+      const X = i => 70 + i * 860 / (N - 1), BW = Math.min(118, 860 / (N - 1) - 34), BY = 150, BH = 66;
+      const tpx = k => (X(k) + X(k + 1)) / 2;
+      // level-diagram scale
+      const all = [...E.pts, ...M.pts]; if (E.ref) { all.push(E.ref.dbm); if (E.ref.noise) all.push(E.ref.noise); }
+      const top = Math.ceil((Math.max(...all) + 5) / 10) * 10, bot = Math.floor((Math.min(...all) - 5) / 10) * 10;
+      const Y0 = 285, Y1 = 535, Y = d => Y0 + (top - d) / (top - bot) * (Y1 - Y0);
+      const step = (top - bot) > 120 ? 20 : 10;
+      let g = '';
+      for (let d = bot; d <= top; d += step) g += `<line x1="40" y1="${Y(d)}" x2="960" y2="${Y(d)}" style="stroke: var(--colour-grid)" /><text class="g-lab" x="36" y="${Y(d) + 4}" text-anchor="end">${fx(d, 0)}</text>`;
+      for (let k = 0; k < N - 1; k++) g += `<line x1="${tpx(k)}" y1="${Y0 - 6}" x2="${tpx(k)}" y2="${Y1}" style="stroke: var(--colour-grid)" stroke-dasharray="3 4" />`;
+      g += `<text class="g-head" x="40" y="${Y0 - 14}">Level diagram (dBm)</text>`;
+      $('gGrid').innerHTML = g;
+      $('gWire').innerHTML = `<!-- ── SIGNAL PATH (source to receiver) ── --><line x1="${X(0)}" y1="${BY}" x2="${X(N - 1)}" y2="${BY}" style="stroke: var(--colour-series)" stroke-width="2" />`;
+      // blocks
+      const blocks = [{ ...E.src, kind: 'src' }, ...E.st, { ...E.end, kind: 'end' }];
+      g = '';
+      blocks.forEach((b, i) => {
+        const x = X(i);
+        g += `<g transform="translate(${x},${BY})"><rect x="${-BW / 2}" y="${-BH / 2}" width="${BW}" height="${BH}" rx="6" style="fill: var(--colour-panel); stroke: ${b.col}" stroke-width="2"${b.dash ? ' stroke-dasharray="7 4"' : ''} />`;
+        g += `<text class="ckt-blk" x="0" y="-8" text-anchor="middle" style="fill: ${b.col}">${b.name}</text><text class="ckt-sub" x="0" y="9" text-anchor="middle">${b.sub}</text>`;
+        if (b.kind === 'src') g += `<text class="ckt-value" x="0" y="${BH / 2 + 18}" text-anchor="middle">${dbm(b.dbm)}</text>`;
+        else if (b.kind !== 'end') g += `<text class="ckt-value" x="0" y="${BH / 2 + 18}" text-anchor="middle" style="fill: ${b.col}">${sg(b.db)} dB</text><text class="ckt-sub" x="0" y="${BH / 2 + 33}" text-anchor="middle">${ratio(b.db)}</text>`;
+        else if (E.ref) g += `<text class="ckt-sub" x="0" y="${BH / 2 + 18}" text-anchor="middle">${E.ref.label.replace(/-/g, '−')}</text>`;
+        g += `</g>`;
+      });
+      $('gBlocks').innerHTML = g;
+      // test points + meters (measured)
+      g = '';
+      M.pts.forEach((d, k) => {
+        const x = tpx(k), bad = Math.abs(d - E.pts[k]) > 0.05;
+        g += `<g transform="translate(${x},${BY})"><circle r="4" style="fill: var(--colour-panel); stroke: var(--colour-signal)" stroke-width="2" />`;
+        g += `<rect x="-44" y="-96" width="88" height="54" rx="5" style="fill: var(--colour-panel); stroke: var(--colour-border)" stroke-width="1.5" />`;
+        g += `<circle cx="-30" cy="-83" r="8" style="fill: var(--colour-signal)" /><text class="tp-num" x="-30" y="-79" text-anchor="middle">${k + 1}</text>`;
+        g += `<text class="meter-db" x="8" y="-77" text-anchor="middle">${fx(d)}</text><text class="meter-w" x="0" y="-62" text-anchor="middle">dBm</text><text class="meter-w" x="0" y="-48" text-anchor="middle">${watts(d)}</text>`;
+        g += `<line x1="0" y1="-42" x2="0" y2="-4" style="stroke: var(--colour-label)" stroke-dasharray="2 3" /></g>`;
+      });
+      $('gTP').innerHTML = g;
+      // level traces: step at each block centre
+      const trace = P => { let p = `${X(0)},${Y(P[0])}`; for (let i = 1; i < P.length; i++) p += ` ${X(i)},${Y(P[i - 1])} ${X(i)},${Y(P[i])}`; return p + ` ${X(N - 1)},${Y(P[P.length - 1])}`; };
+      g = '';
+      if (E.ref) {
+        g += `<line x1="40" y1="${Y(E.ref.dbm)}" x2="960" y2="${Y(E.ref.dbm)}" style="stroke: var(--colour-ui-wrong)" stroke-width="1.5" stroke-dasharray="8 4" /><text class="g-lab" x="44" y="${Y(E.ref.dbm) - 5}" style="fill: var(--colour-ui-wrong)">${E.ref.label.replace(/-/g, '−')}</text>`;
+        if (E.ref.noise) g += `<line x1="40" y1="${Y(E.ref.noise)}" x2="960" y2="${Y(E.ref.noise)}" style="stroke: var(--colour-label)" stroke-dasharray="3 4" /><text class="g-lab" x="44" y="${Y(E.ref.noise) - 5}">noise floor −110 dBm</text>`;
+        const xm = 962, a = Y(M.out), b = Y(E.ref.dbm), ok = M.out >= E.ref.dbm;
+        g += `<line x1="${xm}" y1="${a}" x2="${xm}" y2="${b}" style="stroke: ${ok ? 'var(--colour-ui-correct)' : 'var(--colour-ui-wrong)'}" stroke-width="2.5" /><text class="g-lab" text-anchor="middle" style="fill: ${ok ? 'var(--colour-ui-correct)' : 'var(--colour-ui-wrong)'}" transform="rotate(-90 ${xm + 14} ${(a + b) / 2})" x="${xm + 14}" y="${(a + b) / 2 + 4}">margin ${sg(M.out - E.ref.dbm)} dB</text>`;
+      }
+      const differ = M.pts.some((d, k) => Math.abs(d - E.pts[k]) > 0.05);
+      if (differ && !hidden) g += `<polyline points="${trace(E.pts)}" fill="none" style="stroke: var(--colour-label)" stroke-width="1.6" stroke-dasharray="6 4" /><text class="g-lab" x="${X(N - 1) - 4}" y="${Y(E.out) - 6}" text-anchor="end">expected</text>`;
+      g += `<polyline points="${trace(M.pts)}" fill="none" style="stroke: var(--colour-signal)" stroke-width="2.6" />`;
+      M.pts.forEach((d, k) => g += `<circle cx="${tpx(k)}" cy="${Y(d)}" r="4.5" style="fill: var(--colour-signal)" /><text class="g-lab" x="${tpx(k)}" y="${Y(d) - 9}" text-anchor="middle" style="fill: var(--colour-signal)">${fx(d)}</text>`);
+      if (!hidden) for (let i = 1; i <= E.st.length; i++) { const d = M.st[i - 1].db; g += `<text class="g-lab" x="${X(i) + 5}" y="${(Y(M.pts[i - 1]) + Y(M.pts[i])) / 2 + 4}" style="fill: ${M.st[i - 1].col}">${sg(d)}</text>`; }
+      $('gLevel').innerHTML = g;
+      $('gFault').innerHTML = fault && !hidden ? `<g transform="translate(${X(fault.st + 1) + BW / 2 - 4},${BY - BH / 2 + 4})"><line class="fault-x" x1="-8" y1="-8" x2="8" y2="8" /><line class="fault-x" x1="8" y1="-8" x2="-8" y2="8" /></g>` : '';
+      return { E, M };
+    }
+    function drawWorking(E, M) {
+      const S = SC[sc];
+      let h = '<div class="steps-title">Course working</div>';
+      const terms = E.st.map((s, i) => (i ? (s.db >= 0 ? ' + ' : ' − ') : (s.db >= 0 ? '' : '−')) + fx(Math.abs(s.db))).join('');
+      h += `<div>Total = ${terms} = <span class="eq-ok">${sg(E.total)} dB</span></div>`;
+      const rat = Math.pow(10, E.total / 10);
+      h += `<div>As plain ratios: ${E.st.map(s => ratio(s.db)).join(' × ')} = ${ratio(E.total)} (10 log ${num(rat)} = ${fx(E.total)} dB): the same answer, but adding is far easier.</div>`;
+      h += `<div>Output = ${dbm(E.pts[0])} ${E.total >= 0 ? '+' : '−'} ${fx(Math.abs(E.total))} dB = <span class="eq-ok">${dbm(E.out)}</span> = ${watts(E.out)}</div>`;
+      if (sc === 'radio') h += `<div>Path loss (free space) = 20 log(${vals.d}) + 20 log(${vals.f}) + 32.44 = <span class="eq-v">${fx(S.fspl(vals))} dB</span>. Double the distance: 6 dB more loss.</div>
+        <div>Margin = ${dbm(E.out)} − (−90 dBm) = <span class="eq-ok">${sg(E.out + 90)} dB</span>; SNR = ${fx(E.out)} − (−110) = <span class="eq-ok">${fx(E.out + 110)} dB</span></div>`;
+      if (sc === 'fibre') h += `<div>Margin = received − sensitivity = ${dbm(E.out)} − (−28 dBm) = <span class="eq-ok">${sg(E.out + 28)} dB</span> (aim for at least 3 dB for ageing and repairs)</div>`;
+      if (fault && !hidden) h += `<div><span class="eq-v">With the fault: ${dbm(M.out)}, ${fx(M.out - E.out)} dB from the budget.</span></div>`;
+      h += `<div style="margin-top:.3rem">Rules of thumb: +3 dB = ×2 · +10 dB = ×10 · +20 dB = ×100 · −3 dB = half · −10 dB = a tenth · 0 dBm = 1 mW · 30 dBm = 1 W</div>`;
+      $('working').innerHTML = h;
+    }
+    function drawAll() {
+      const { E, M } = drawLink();
+      drawWorking(E, M);
+      SC[sc].ctl.forEach(c => $('v_' + c.id).textContent = `${fx(vals[c.id])} ${c.unit}`);
+      $('caption').innerHTML = (fault && hidden ? '<b>Mystery fault:</b> compare each meter with the budget. ' : '') + SC[sc].cap(hidden || !fault ? (hidden ? M : E) : M);
+    }
+
+    // ── controls ──
+    function buildControls() {
+      const S = SC[sc];
+      let h = S.ctl.map(c => `<div class="ctl"><div class="ctl-head"><label for="s_${c.id}"><span class="${c.col}">${c.label}</span></label><span class="ctl-val" id="v_${c.id}"></span></div><input type="range" id="s_${c.id}" min="${c.min}" max="${c.max}" step="${c.step}" value="${vals[c.id]}" oninput="vals['${c.id}']=+this.value;drawAll()"></div>`).join('');
+      if (S.seg) h += `<div class="ctl"><div class="ctl-foot"><span class="eq-v">${S.seg.label}</span><div class="mode-seg units" id="seg-win">${S.seg.opts.map(([v, t]) => `<button type="button" data-v="${v}" onclick="setWin('${v}')">${t}</button>`).join('')}</div></div></div>`;
+      $('controls').innerHTML = h;
+      if (S.seg) setSeg('seg-win', vals.win);
+    }
+    function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === v)); }
+    function setWin(v) { vals.win = v; setSeg('seg-win', v); drawAll(); }
+    function setSc(s) {
+      sc = s; setSeg('seg-sc', s); vals = {}; SC[s].ctl.forEach(c => vals[c.id] = c.val); if (SC[s].seg) vals.win = SC[s].seg.val;
+      buildControls(); fillFaults(); pickFault('none');
+    }
+    function resetAll() { setSc(sc); }
+
+    // ── faults ──
+    function fillFaults() {
+      $('fSel').innerHTML = '<option value="none">No fault</option>' + SC[sc].faults.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+      const m = SC[sc].build(vals);
+      $('dSel').innerHTML = '<option value="">Choose a part…</option>' + m.st.map((s, i) => `<option value="${i}">${s.name} (${s.sub})</option>`).join('');
+    }
+    function pickFault(id) {
+      fault = SC[sc].faults.find(f => f.id === id) || null; hidden = false;
+      $('fSel').value = fault ? id : 'none'; $('diagRow').hidden = true; $('dRes').className = 'diag-result'; $('dRes').innerHTML = '';
+      $('fWhat').innerHTML = fault ? `<b>${fault.name}:</b> ${fault.what}` : '';
+      drawAll();
+    }
+    function mystery() {
+      const pool = SC[sc].faults; fault = pool[Math.floor(Math.random() * pool.length)]; hidden = true;
+      $('fSel').value = 'none'; $('diagRow').hidden = false; $('dSel').value = '';
+      $('dRes').className = 'diag-result'; $('dRes').innerHTML = 'A fault has been hidden. Work out what each test point should read from the budget, compare it with the meter, and find the stage where they part.';
+      $('fWhat').innerHTML = ''; drawAll();
+    }
+    function diagnose() {
+      const ok = +$('dSel').value === fault.st && $('dSel').value !== '';
+      $('dRes').className = 'diag-result ' + (ok ? 'ok' : 'bad');
+      $('dRes').innerHTML = ok ? `✓ Correct: <b>${fault.name}</b>.` : '✗ Not that one. Work out each stage\'s measured gain or loss (output reading − input reading) and compare it with its rating.';
+      if (ok) reveal(true);
+    }
+    function reveal(keep) {
+      hidden = false; $('fSel').value = fault.id; $('diagRow').hidden = true;
+      $('fWhat').innerHTML = `<b>${fault.name}:</b> ${fault.what}`;
+      if (!keep) { $('dRes').className = 'diag-result'; $('dRes').innerHTML = `The fault was <b>${fault.name}</b>.`; }
+      drawAll();
+    }
+
+    setSc(SC[new URLSearchParams(location.search).get('link')] ? new URLSearchParams(location.search).get('link') : 'chain');
+
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { $('backLink').style.display = ''; }
+
+  </script>
+</body>
+
+</html>
