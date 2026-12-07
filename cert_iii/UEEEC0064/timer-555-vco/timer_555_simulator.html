@@ -1,0 +1,746 @@
+<!--
+  UEEEC0064 — 555 timer simulator (built 2026-12-07). Companion to timer_555_vco_knowledge.html: same 9 V supply, the same
+  astable (RA, RB, C, pins 2/6 joined, C2 10n on pin 5) and monostable (R, C, pins 6/7 joined, pull-up RT 10k + push button S1 on
+  pin 2), with an LED (R3 1k + LED1) on pin 3 so the output can be seen.
+  MODEL (ideal 555): comparator levels U = V(pin 5) (6 V with C2, or the applied control voltage) and L = U ÷ 2.
+    RESET (pin 4) < 0.7 V → flip-flop reset; else TRIG < L → set (trigger wins); else THRESH > U → reset.
+    Output HIGH = 7.5 V (V CC − 1.5 V, as in the quiz), LOW = 0.1 V. Discharge transistor ON when the output is LOW: pin 7 = 0.1 V.
+    C moves exponentially towards its target between steps (exact for each step): astable charge via RA + RB to 9 V, discharge
+    via RB to pin 7; monostable charge via R, discharge through the transistor (≈ 20 Ω). dt = (shortest charge/discharge RC) ÷ 600.
+  TIME: a cycle (astable T, monostable pulse) of 2–8 s runs in real time. Shorter cycles are slowed to 2 × (T ÷ 2)^0.15 s on
+    screen (min 0.5 s), so the on-screen rate still falls steadily as R or C grows (10n → 0.55 s … 10µ → 1.7 s); longer ones are
+    sped up to 8 s. The tag at the top right of the drawing says which; the caption gives the real flash rate on the bench.
+  Course working: tH = 0.693(RA + RB)C, tL = 0.693 RB C, f = 1 ÷ T (= 1.44 ÷ ((RA + 2RB)C)), duty = tH ÷ T; monostable t = 1.1RC.
+  FAULTS (per mode): RA / RB / R open, C shorted, C open (stray 100 pF), pin 7 not connected, pin 4 held at 0 V, C2 shorted,
+    S1 stuck closed, R3 open. "Mystery fault" hides one to diagnose with the five test points.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <title>555 Timer Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .sim-wrap { width: 100%; max-width: 1000px; margin: 0 auto; }
+    .circuit-panel { cursor: default; position: relative; }
+    .back-link-row { width: 100%; max-width: 1000px; margin: 0 auto .5rem; text-align: right; }
+    .intro { color: var(--colour-label); font-size: .85rem; line-height: 1.5; text-align: center; margin: 0 auto 1rem; max-width: 780px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem 1.2rem; max-width: 880px; margin: 0 auto .9rem; }
+    .ctl { font-size: .8rem; color: var(--colour-label); }
+    .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
+    .ctl input[type=range] { width: 100%; }
+    .ctl .ctl-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; }
+    .ctl .ctl-foot .mode-seg button { padding: .25rem .6rem; text-transform: none; white-space: nowrap; font-size: .72rem; letter-spacing: .02em; }
+    .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
+    .ctl.f input[type=range] { accent-color: var(--colour-signal); }
+    .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
+    .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
+    .mode-row button { font-size: .75rem; }
+    .panel { max-width: 880px; margin: 0 auto .9rem; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); }
+    .panel-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .5rem; }
+    .two-col { display: grid; grid-template-columns: 3fr 2fr; gap: .9rem; max-width: 1000px; margin: .9rem auto 0; }
+    @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+    .graph-box { border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: var(--colour-panel); padding: .5rem .6rem .3rem; }
+    .graph-box svg { width: 100%; height: auto; display: block; font-family: 'Share Tech Mono', monospace; }
+    .graph-cap { font-size: .8rem; line-height: 1.5; color: var(--colour-text); margin: .35rem .2rem .2rem; min-height: 2.6em; }
+    .graph-cap b.good { color: var(--colour-ui-correct); }
+    .graph-cap b.bad { color: var(--colour-ui-wrong); }
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 13px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .g-lab { fill: var(--colour-label); font-size: 11px; }
+    .g-head { fill: var(--colour-text-strong); font-size: 12px; font-weight: 700; }
+    .live { font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--colour-panel); stroke-width: 5px; stroke-linejoin: round; }
+    .tp-num { fill: #fff; font-size: 11px; font-weight: 700; }
+    .mini-label { font-size: 11px; font-weight: 700; }
+    .mini-val { font-size: 10px; fill: var(--colour-text); }
+    .mini-now { font-size: 11px; font-weight: 700; }
+    .open-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .short-link { stroke: var(--colour-ui-wrong); stroke-width: 4; stroke-linecap: round; fill: none; }
+    .state-caption { text-align: center; font-size: .88rem; line-height: 1.55; color: var(--colour-text); margin: .7rem auto 0; max-width: 780px; min-height: 3em; }
+    .state-caption b { color: var(--colour-ui-primary); }
+    .state-caption .warn { color: var(--colour-ui-wrong); font-weight: bold; }
+    .state-caption .good { color: var(--colour-ui-correct); font-weight: bold; }
+    .current-equations { max-width: 780px; margin: 1rem auto 0; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); font-family: 'Share Tech Mono', monospace; font-size: .8rem; line-height: 1.9; color: var(--colour-text); }
+    .current-equations sub, .ctl sub, .graph-cap sub, .state-caption sub, .fault-what sub { font-size: .7em; }
+    .steps-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .4rem; }
+    .eq-v { color: var(--colour-voltage-label); }
+    .eq-r { color: var(--colour-resistor-labels); }
+    .eq-c { color: var(--colour-capacitor-labels); }
+    .eq-f { color: var(--colour-signal-labels); }
+    .eq-g { color: var(--colour-gain); }
+    .eq-ok { color: var(--colour-ui-correct); font-weight: bold; }
+    .fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.15; margin: 0 .15em; }
+    .fr > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .2em; }
+    .model-note { max-width: 780px; margin: .8rem auto 0; font-size: .75rem; line-height: 1.5; color: var(--colour-label); text-align: center; }
+    .mode-seg.units button { text-transform: none; letter-spacing: .02em; font-size: .72rem; }  /* unit values: keep nF / µF lower case */
+    .mode-seg.units button { text-transform: none; letter-spacing: .02em; font-size: .72rem; }  /* unit values: keep nF / µF lower case */
+    .ctl-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; }
+    .ctl input[type=range]:disabled { opacity: .35; }
+    .ctl.c input[type=range] { accent-color: var(--colour-capacitor); }
+    .ckt-pinname { fill: var(--colour-label); font-size: 10px; font-weight: 700; }
+    .ckt-ic { fill: var(--colour-dff); font-size: 18px; font-weight: 700; }
+    .speed-tag { font-size: 12px; font-weight: 700; fill: var(--colour-ui-primary); }
+    .btn-trig { touch-action: none; user-select: none; -webkit-user-select: none; }
+    .btn-trig.held { background: var(--colour-ui-primary) !important; color: var(--colour-bg) !important; }
+    .working-head { font-weight: 700; color: var(--colour-text-strong); }
+  </style>
+</head>
+
+<body>
+  <script>Shapes.use('circuit-components', 'diodes-led');</script>
+
+  <div class="crumb" id="crumb" data-current="555 Timer Simulator"></div>
+  <header>
+    <h1>555 Timer Simulator</h1>
+    <p>Astable · Monostable · ⅓ and ⅔ V<sub>CC</sub> · Charging &amp; Discharging · Pin 5 Control Voltage (VCO) · Five Test Points · Faults · Interactive Simulator</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <p class="intro">Inside the 555, two comparators watch the timing capacitor: above <b>⅔ V<sub>CC</sub></b> the output goes LOW and pin 7 empties C; below <b>⅓ V<sub>CC</sub></b> on pin 2 the output goes HIGH. Choose astable or monostable, set the parts, press <b>Power on</b>, then probe the five numbered points.</p>
+
+  <div class="sim-wrap">
+    <div class="mode-row">
+      <div class="grp">Mode
+        <div class="mode-seg" id="seg-mode">
+          <button data-v="a" onclick="setMode('a')">Astable</button>
+          <button data-v="m" onclick="setMode('m')">Monostable</button>
+        </div>
+      </div>
+      <div class="grp"><span class="eq-c">C</span>
+        <div class="mode-seg units" id="seg-c">
+          <button data-v="0" onclick="setC(0)">10 nF</button>
+          <button data-v="1" onclick="setC(1)">100 nF</button>
+          <button data-v="2" onclick="setC(2)">1 µF</button>
+          <button data-v="3" onclick="setC(3)">10 µF</button>
+          <button data-v="4" onclick="setC(4)">100 µF</button>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="ctl r" id="ctlRA"><div class="ctl-head"><label for="sRA"><span class="eq-r">R<sub>A</sub></span></label><span class="ctl-val" id="vRA"></span></div>
+        <input type="range" id="sRA" min="0" max="7" step="1" value="3" oninput="changed()"></div>
+      <div class="ctl r" id="ctlRB"><div class="ctl-head"><label for="sRB"><span class="eq-r">R<sub>B</sub></span></label><span class="ctl-val" id="vRB"></span></div>
+        <input type="range" id="sRB" min="0" max="7" step="1" value="5" oninput="changed()"></div>
+      <div class="ctl r" id="ctlRm" hidden><div class="ctl-head"><label for="sRm"><span class="eq-r">R</span></label><span class="ctl-val" id="vRm"></span></div>
+        <input type="range" id="sRm" min="0" max="7" step="1" value="6" oninput="changed()"></div>
+      <div class="ctl f"><div class="ctl-head"><label for="sCV"><span class="eq-v">Pin 5</span> control voltage</label><span class="ctl-val" id="vCV"></span></div>
+        <input type="range" id="sCV" min="3" max="8.5" step="0.1" value="6" oninput="changed()" disabled>
+        <div class="ctl-foot"><span>Normally C<sub>2</sub> holds pin 5 at ⅔ V<sub>CC</sub>.</span>
+          <div class="mode-seg" id="seg-cv"><button data-v="0" onclick="setCV(false)">C<sub>2</sub></button><button data-v="1" onclick="setCV(true)">Drive it</button></div></div></div>
+    </div>
+    <div class="mode-row">
+      <div class="mode-seg">
+        <button type="button" id="btnTrig" class="btn-trig" hidden>▼ Press S1 (trigger)</button>
+        <button type="button" id="btnPower" class="btn-check" onclick="power()">⏻ Power on</button>
+        <button type="button" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+
+    <div class="circuit-panel" id="circuitPanel">
+      <svg id="circuitSvg" viewBox="0 40 1000 572" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace">
+<!-- ════════════════════════════════════════════════════════════ -->
+<!--         555 TIMER (live circuit: astable or monostable)          -->
+<!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── WIRES (shared by both modes) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── +9 V RAIL (supply terminal across to pin 4) ── -->
+        <polyline points="220,70 540,70" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="460" cy="70" r="4" style="fill: var(--colour-series)" />
+        <circle cx="220" cy="70" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── 0 V RAIL (0 V terminal across to the LED column) ── -->
+        <polyline points="220,470 680,470" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="460" cy="470" r="4" style="fill: var(--colour-series)" />
+        <circle cx="540" cy="470" r="4" style="fill: var(--colour-series)" />
+        <circle cx="220" cy="470" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── PIN 8 VCC (rail down to the 555) ── -->
+        <polyline points="460,70 460,170" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── PIN 4 RESET (rail down to the 555) ── -->
+        <polyline points="540,70 540,170" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── PIN 1 GND (555 down to the 0 V rail) ── -->
+        <polyline points="460,370 460,470" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── PIN 5 CV (555 down through C2, or the control voltage, to the 0 V rail) ── -->
+        <polyline points="540,370 540,470" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── PIN 3 OUT (to the OUT terminal) ── -->
+        <polyline points="580,270 800,270" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="680" cy="270" r="4" style="fill: var(--colour-series)" />
+        <circle cx="800" cy="270" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── LED COLUMN (output row down through R3 and LED1 to the 0 V rail) ── -->
+        <polyline points="680,270 680,470" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+
+
+        <g id="gAst">  <!-- ═══ ASTABLE WIRING (RA, RB, C; pins 2 and 6 joined) ═══ -->
+          <!-- ── TIMING COLUMN (rail down through RA, RB and C to the 0 V rail) ── -->
+          <polyline points="280,70 280,470" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <circle cx="280" cy="70" r="4" style="fill: var(--colour-series)" />
+          <circle cx="280" cy="200" r="4" style="fill: var(--colour-series)" />
+          <circle cx="280" cy="320" r="4" style="fill: var(--colour-series)" />
+          <circle cx="280" cy="470" r="4" style="fill: var(--colour-series)" />
+          <!-- ── PIN 7 DISCH (RA/RB junction across) ── -->
+          <polyline points="280,200 420,200" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <!-- ── PIN 2 TRIG (RB/C junction across) ── -->
+          <polyline points="280,320 420,320" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <!-- ── PIN 6 THRESH (down to the pin 2 row) ── -->
+          <polyline points="420,260 370,260 370,320" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <circle cx="370" cy="320" r="4" style="fill: var(--colour-series)" />
+          <g transform="translate(280,100)">  <!-- ══ RA ══ -->
+            <use href="#resistor-vertical" />
+            <text class="ckt-r-label" x="-22" y="36" text-anchor="end">R<tspan baseline-shift="sub" font-size="10">A</tspan></text>
+            <text class="ckt-value" id="lRA" x="-22" y="52" text-anchor="end"></text>
+          </g>
+          <g transform="translate(280,220)">  <!-- ══ RB ══ -->
+            <use href="#resistor-vertical" />
+            <text class="ckt-r-label" x="-22" y="36" text-anchor="end">R<tspan baseline-shift="sub" font-size="10">B</tspan></text>
+            <text class="ckt-value" id="lRB" x="-22" y="52" text-anchor="end"></text>
+          </g>
+          <g transform="translate(280,395)">  <!-- ══ C (timing) ══ -->
+            <use href="#cap-shape-vertical" />
+            <text class="ckt-cap-label" x="18" y="4">C</text>
+            <text class="ckt-value" id="lCa" x="18" y="20"></text>
+          </g>
+          <g transform="translate(345,405)">  <!-- ══ C CHARGE GAUGE (battery-style: empty 0 V, full 9 V; dashed marks at the two comparator levels) ══ -->
+            <use href="#charge-gauge-shape" />
+            <rect id="gFilla" x="-11.5" y="25.5" width="23" height="0" rx="2" style="fill: var(--colour-capacitor)" opacity=".75" />
+            <line id="gUa" x1="-18" x2="18" style="stroke: var(--colour-label)" stroke-width="1.5" stroke-dasharray="3 2" />
+            <line id="gLa" x1="-18" x2="18" style="stroke: var(--colour-label)" stroke-width="1.5" stroke-dasharray="3 2" />
+            <text id="gUta" class="ckt-pinname" x="21" text-anchor="start"></text>
+            <text id="gLta" class="ckt-pinname" x="21" text-anchor="start"></text>
+            <text class="ckt-pinname" x="0" y="44" text-anchor="middle">charge</text>
+          </g>
+          <g transform="translate(262,350)">  <!-- ══ TP1 C (pins 2 and 6) ══ -->
+            <circle cx="18" cy="0" r="4" style="fill: var(--colour-panel); stroke: var(--colour-capacitor)" stroke-width="2" />
+            <circle r="8" style="fill: var(--colour-capacitor)" />
+            <text class="tp-num" y="4" text-anchor="middle">1</text>
+          </g>
+          <g transform="translate(340,184)">  <!-- ══ TP3 pin 7 DISCH ══ -->
+            <circle cx="0" cy="16" r="4" style="fill: var(--colour-panel); stroke: var(--colour-input-b)" stroke-width="2" />
+            <circle r="8" style="fill: var(--colour-input-b)" />
+            <text class="tp-num" y="4" text-anchor="middle">3</text>
+          </g>
+        </g>
+        <g id="gMono">  <!-- ═══ MONOSTABLE WIRING (R, C; pins 6 and 7 joined; S1 + RT on pin 2) ═══ -->
+          <!-- ── TIMING COLUMN (rail down through R and C to the 0 V rail) ── -->
+          <polyline points="370,70 370,470" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <circle cx="370" cy="70" r="4" style="fill: var(--colour-series)" />
+          <circle cx="370" cy="200" r="4" style="fill: var(--colour-series)" />
+          <circle cx="370" cy="260" r="4" style="fill: var(--colour-series)" />
+          <circle cx="370" cy="470" r="4" style="fill: var(--colour-series)" />
+          <!-- ── PIN 7 DISCH (R/C column across) ── -->
+          <polyline points="370,200 420,200" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <!-- ── PIN 6 THRESH (R/C column across) ── -->
+          <polyline points="370,260 420,260" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <!-- ── TRIGGER COLUMN (rail down through RT and S1 to the 0 V rail) ── -->
+          <polyline points="260,70 260,470" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <circle cx="260" cy="70" r="4" style="fill: var(--colour-series)" />
+          <circle cx="260" cy="320" r="4" style="fill: var(--colour-series)" />
+          <circle cx="260" cy="470" r="4" style="fill: var(--colour-series)" />
+          <!-- ── PIN 2 TRIG (trigger column across, hopping the timing column) ── -->
+          <path d="M 260,320 L 362,320 A 8,8 0 0 1 378,320 L 420,320" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <g transform="translate(370,100)">  <!-- ══ R ══ -->
+            <use href="#resistor-vertical" />
+            <text class="ckt-r-label" x="-22" y="36" text-anchor="end">R</text>
+            <text class="ckt-value" id="lRm" x="-22" y="52" text-anchor="end"></text>
+          </g>
+          <g transform="translate(370,400)">  <!-- ══ C (timing) ══ -->
+            <use href="#cap-shape-vertical" />
+            <text class="ckt-cap-label" x="-22" y="4" text-anchor="end">C</text>
+            <text class="ckt-value" id="lCm" x="-22" y="20" text-anchor="end"></text>
+          </g>
+          <g transform="translate(260,140)">  <!-- ══ RT (trigger pull-up) ══ -->
+            <use href="#resistor-vertical" />
+            <text class="ckt-r-label" x="-22" y="36" text-anchor="end">R<tspan baseline-shift="sub" font-size="10">T</tspan></text>
+            <text class="ckt-value" x="-22" y="52" text-anchor="end">10k</text>
+          </g>
+          <g transform="translate(260,400)">  <!-- ══ S1 (TRIGGER push button) ══ -->
+            <rect x="-6" y="-14" width="12" height="28" style="fill: var(--colour-panel)" />
+            <circle cx="0" cy="-14" r="3" style="fill: var(--colour-switch)" />
+            <circle cx="0" cy="14" r="3" style="fill: var(--colour-switch)" />
+            <line id="s1Blade" x1="0" y1="14" x2="11" y2="-11" style="stroke: var(--colour-switch)" stroke-width="2.5" stroke-linecap="round" />
+            <text class="ckt-switch-label" x="-22" y="0" text-anchor="end" style="fill: var(--colour-switch-labels); font-size:14px; font-weight:700">S1</text>
+            <text class="ckt-value" x="-22" y="16" text-anchor="end">TRIGGER</text>
+          </g>
+          <g transform="translate(400,405)">  <!-- ══ C CHARGE GAUGE (battery-style: empty 0 V, full 9 V; dashed marks at the two comparator levels) ══ -->
+            <use href="#charge-gauge-shape" />
+            <rect id="gFillm" x="-11.5" y="25.5" width="23" height="0" rx="2" style="fill: var(--colour-capacitor)" opacity=".75" />
+            <line id="gUm" x1="-18" x2="18" style="stroke: var(--colour-label)" stroke-width="1.5" stroke-dasharray="3 2" />
+            <line id="gLm" x1="-18" x2="18" style="stroke: var(--colour-label)" stroke-width="1.5" stroke-dasharray="3 2" />
+            <text id="gUtm" class="ckt-pinname" x="21" text-anchor="start"></text>
+            <text id="gLtm" class="ckt-pinname" x="21" text-anchor="start"></text>
+            <text class="ckt-pinname" x="0" y="44" text-anchor="middle">charge</text>
+          </g>
+          <g transform="translate(352,350)">  <!-- ══ TP1 C (pins 6 and 7) ══ -->
+            <circle cx="18" cy="0" r="4" style="fill: var(--colour-panel); stroke: var(--colour-capacitor)" stroke-width="2" />
+            <circle r="8" style="fill: var(--colour-capacitor)" />
+            <text class="tp-num" y="4" text-anchor="middle">1</text>
+          </g>
+          <g transform="translate(310,304)">  <!-- ══ TP3 pin 2 TRIG ══ -->
+            <circle cx="0" cy="16" r="4" style="fill: var(--colour-panel); stroke: var(--colour-input-b)" stroke-width="2" />
+            <circle r="8" style="fill: var(--colour-input-b)" />
+            <text class="tp-num" y="4" text-anchor="middle">3</text>
+          </g>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── COMPONENTS (shared) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(540,420)" id="gC2">  <!-- ══ C2 (pin 5 decoupling) ══ -->
+          <use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="18" y="4">C<tspan baseline-shift="sub" font-size="10">2</tspan></text>
+          <text class="ckt-value" x="18" y="20">10n</text>
+        </g>
+        <g transform="translate(540,420)" id="gCV" display="none">  <!-- ══ V CV (control voltage on pin 5) ══ -->
+          <circle r="15" style="fill: var(--colour-panel); stroke: var(--colour-supply)" stroke-width="2" />
+          <text x="0" y="-3" text-anchor="middle" style="fill: var(--colour-supply); font-size:13px; font-weight:700">+</text>
+          <text x="0" y="10" text-anchor="middle" style="fill: var(--colour-supply); font-size:13px; font-weight:700">−</text>
+          <text class="ckt-rail-label" x="22" y="0">V<tspan baseline-shift="sub" font-size="10">CV</tspan></text>
+          <text class="ckt-value" id="lCV" x="22" y="16"></text>
+        </g>
+        <g transform="translate(680,285)">  <!-- ══ R3 (LED resistor) ══ -->
+          <use href="#resistor-vertical" />
+          <text class="ckt-r-label" x="22" y="36">R<tspan baseline-shift="sub" font-size="10">3</tspan></text>
+          <text class="ckt-value" x="22" y="52">1k</text>
+        </g>
+        <g transform="translate(680,405)">  <!-- ══ LED1 ══ -->
+          <circle id="ledGlow" r="20" style="fill: var(--colour-diode)" opacity="0" />
+          <use href="#led-down" />
+          <text class="ckt-diode-label" x="22" y="4">LED1</text>
+        </g>
+        <g transform="translate(420,170)">  <!-- ══ U1 — 555 ══ -->
+          <rect x="0" y="0" width="160" height="200" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-dff)" stroke-width="2" />
+          <text class="ckt-ic" x="80" y="106" text-anchor="middle">555</text>
+          <text class="ckt-pin" x="34" y="16" text-anchor="end">8</text><text class="ckt-pinname" x="38" y="16">VCC</text>
+          <text class="ckt-pin" x="114" y="16" text-anchor="end">4</text><text class="ckt-pinname" x="118" y="16">RESET</text>
+          <text class="ckt-pin" x="8" y="34">7</text><text class="ckt-pinname" x="20" y="34">DISCH</text>
+          <text class="ckt-pin" x="8" y="94">6</text><text class="ckt-pinname" x="20" y="94">THRESH</text>
+          <text class="ckt-pin" x="8" y="154">2</text><text class="ckt-pinname" x="20" y="154">TRIG</text>
+          <text class="ckt-pin" x="152" y="104" text-anchor="end">3</text><text class="ckt-pinname" x="152" y="118" text-anchor="end">OUT</text>
+          <text class="ckt-pin" x="34" y="192" text-anchor="end">1</text><text class="ckt-pinname" x="38" y="192">GND</text>
+          <text class="ckt-pin" x="114" y="192" text-anchor="end">5</text><text class="ckt-pinname" x="118" y="192">CV</text>
+        </g>
+        <g transform="translate(680,470)">  <!-- ══ GND ══ -->
+          <use href="#ground-shape" />
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LABELS & NOTES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <text class="ckt-rail-label" x="220" y="56" text-anchor="middle">+9 V</text>
+        <text class="ckt-rail-label" x="220" y="494" text-anchor="middle">0 V</text>
+        <text class="ckt-rail-label" x="800" y="254" text-anchor="middle">OUT</text>
+        <text class="speed-tag" id="speedTag" x="990" y="60" text-anchor="end"></text>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── TEST POINTS (shared; TP1 and TP3 live in each mode group above) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(620,254)">  <!-- ══ TP2 pin 3 OUT ══ -->
+          <circle cx="0" cy="16" r="4" style="fill: var(--colour-panel); stroke: var(--colour-signal)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-signal)" />
+          <text class="tp-num" y="4" text-anchor="middle">2</text>
+        </g>
+        <g transform="translate(558,392)">  <!-- ══ TP4 pin 5 CV ══ -->
+          <circle cx="-18" cy="0" r="4" style="fill: var(--colour-panel); stroke: var(--colour-input-a)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-input-a)" />
+          <text class="tp-num" y="4" text-anchor="middle">4</text>
+        </g>
+        <g transform="translate(558,120)">  <!-- ══ TP5 pin 4 RESET ══ -->
+          <circle cx="-18" cy="0" r="4" style="fill: var(--colour-panel); stroke: var(--colour-input-c)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-input-c)" />
+          <text class="tp-num" y="4" text-anchor="middle">5</text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── MINI SCOPES (one beside each test point, built by drawMinis()) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gMini"></g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── FAULT MARKS (drawn by the script) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="fx"></g>
+      </svg>
+      <div class="state-caption" id="caption"></div>
+    </div>
+
+    <div class="current-equations" id="working"></div>
+
+    <div class="panel" style="margin-top:.9rem">
+      <div class="panel-title">Faults</div>
+      <div class="diag-row">
+        <label>Show a fault <select id="fSel" onchange="pickFault(this.value)"></select></label>
+        <button type="button" class="btn btn-check" onclick="mystery()">Mystery fault</button>
+      </div>
+      <div class="diag-row" id="diagRow" style="margin-top:.6rem" hidden>
+        <label>Your diagnosis <select id="dSel"></select></label>
+        <button type="button" class="btn btn-check" onclick="diagnose()">Check</button>
+        <button type="button" class="btn btn-shuffle" onclick="reveal()">Reveal</button>
+      </div>
+      <div class="diag-result" id="dRes"></div>
+      <div class="fault-what" id="fWhat"></div>
+    </div>
+
+    <p class="model-note">Model: an ideal 555 on 9 V — comparator levels ⅔ and ⅓ V<sub>CC</sub> (or the pin 5 voltage and half of it), output HIGH 7.5 V, discharge transistor ON whenever the output is LOW. The capacitor is solved step by step. Fast circuits are shown in slow motion and slow ones sped up; the tag at the top right of the drawing says which.</p>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const VCC = 9, VOH = 7.5, VOL = 0.1, VSAT7 = 0.1, RDIS = 20, CSTRAY = 100e-12;
+    const R_OPTS = [1e3, 2.2e3, 4.7e3, 10e3, 22e3, 47e3, 100e3, 220e3];
+    const C_OPTS = [10e-9, 100e-9, 1e-6, 10e-6, 100e-6];
+    const FAULTS = [
+      { id: 'none', name: 'No fault', modes: 'am' },
+      { id: 'ra', name: 'RA open circuit', modes: 'a', what: 'RA is the only path from +9 V, so nothing can charge C. Pins 2/6 sit at 0 V, below ⅓ V<sub>CC</sub>, so the 555 holds its output HIGH. Pin 7 reads 0 V: with the discharge transistor off, it only sees C through RB.' },
+      { id: 'rb', name: 'RB open circuit', modes: 'a', what: 'C can\'t charge, because RB is its only path from pin 7. Pins 2/6 stay at 0 V and the output stays HIGH. Pin 7 reads the full 9 V through RA, since the discharge transistor is off — that 9 V is what separates it from RA open.' },
+      { id: 'rm', name: 'R open circuit', modes: 'm', what: 'A trigger sets the output HIGH, but C has no charging path, so it never reaches ⅔ V<sub>CC</sub>: the output stays HIGH until power is removed or RESET is pulled LOW. Pins 6/7 stay at 0 V.' },
+      { id: 'cshort', name: 'C shorted', modes: 'a', what: 'Pins 2/6 are held at 0 V, so the output stays HIGH. RA and RB now just divide the supply: pin 7 reads 9 × RB ÷ (RA + RB). (An electrolytic fitted backwards can fail this way.)' },
+      { id: 'copen', name: 'C open circuit', modes: 'am', what: 'Only about 100 pF of stray capacitance is left on the timing pins, so everything runs thousands of times faster. Astable: a very high frequency, and LED1 just looks steadily lit. Monostable: the pulse lasts microseconds, so LED1 never visibly lights.' },
+      { id: 'p7open', name: 'Pin 7 not connected (dry joint)', modes: 'a', what: 'Nothing can empty C. It charges to ⅔ V<sub>CC</sub>, the output goes LOW, but C carries on charging towards 9 V and never falls back to ⅓ V<sub>CC</sub>: output stuck LOW with pins 2/6 near 9 V.' },
+      { id: 'p4gnd', name: 'Pin 4 RESET held at 0 V', modes: 'am', what: 'RESET overrides everything: while it is LOW the output is LOW and pin 7 holds C empty. Check the link from pin 4 to pin 8, and for a bridge to 0 V.' },
+      { id: 'c2short', name: 'C2 (pin 5 capacitor) shorted', modes: 'am', what: 'Pin 5 is the ⅔ V<sub>CC</sub> point. Shorted to 0 V, both comparator levels become 0 V: the threshold comparator always wins, so the 555 sits reset (output LOW, C empty). Unlike a RESET fault, pin 4 still reads 9 V; pin 5 reads 0 V.' },
+      { id: 's1short', name: 'S1 stuck closed', modes: 'm', what: 'Pin 2 is held at 0 V, so the trigger comparator keeps the flip-flop set: the output stays HIGH even after C has charged past 6 V (all the way to 9 V). A trigger must be shorter than the pulse.' },
+      { id: 'r3open', name: 'R3 open circuit (LED resistor)', modes: 'am', what: 'The 555 is fine: pin 3 still switches between 0 V and 7.5 V. Only the LED path is broken, so LED1 never lights. The scope on pin 3 proves the fault is after the 555.' },
+    ];
+    // test points: [label, colour, value index into the node vector]
+    // node vector: [0 C, 1 pin 3 OUT, 2 pin 7, 3 pin 2 TRIG, 4 pin 5 CV, 5 pin 4 RESET]
+    const TPCOL = ['var(--colour-capacitor)', 'var(--colour-signal)', 'var(--colour-input-b)', 'var(--colour-input-a)', 'var(--colour-input-c)'];
+    const MINIS = {
+      a: [{ label: 'C (pins 2, 6)', k: 0, x: 60, y: 290 }, { label: 'Pin 3 OUT', k: 1, x: 830, y: 150 }, { label: 'Pin 7 DISCH', k: 2, x: 60, y: 140 }, { label: 'Pin 5 CV', k: 4, x: 470, y: 488 }, { label: 'Pin 4 RESET', k: 5, x: 600, y: 80 }],
+      m: [{ label: 'C (pins 6, 7)', k: 0, x: 60, y: 400 }, { label: 'Pin 3 OUT', k: 1, x: 830, y: 150 }, { label: 'Pin 2 TRIG', k: 3, x: 60, y: 262 }, { label: 'Pin 5 CV', k: 4, x: 470, y: 488 }, { label: 'Pin 4 RESET', k: 5, x: 600, y: 80 }],
+    };
+    const MW = 134, MH = 118;
+
+    let mode = 'a', cIdx = 3, cvDriven = false, fault = FAULTS[0], hidden = false, pressed = false;
+    let running = false, t = 0, vc = 0, ff = 0, hist = [], raf = 0, lastReal = 0, lastStore = -1, lastFF = -1;
+
+    const has = id => fault.id === id;
+    const fmtR = r => r >= 1e3 ? (r / 1e3).toFixed(r % 1e3 ? 1 : 0) + 'k' : r.toFixed(0);
+    const fmtC = c => c >= 1e-6 ? (c * 1e6).toFixed(0) + 'µ' : (c * 1e9).toFixed(0) + 'n';
+    const fmtT = s => s >= 1 ? s.toFixed(s >= 10 ? 1 : 2) + ' s' : s >= 1e-3 ? (s * 1e3).toPrecision(3) + ' ms' : (s * 1e6).toPrecision(3) + ' µs';
+    const fmtF = f => f >= 1e3 ? (f / 1e3).toPrecision(3) + ' kHz' : f.toPrecision(3) + ' Hz';
+    const fr = (n, d) => `<span class="fr"><span>${n}</span><span>${d}</span></span>`;
+    const RA = () => R_OPTS[+$('sRA').value], RB = () => R_OPTS[+$('sRB').value], Rm = () => R_OPTS[+$('sRm').value];
+    const C = () => C_OPTS[cIdx];
+    const Ceff = () => has('copen') ? CSTRAY : C();
+    const upper = () => has('c2short') ? 0 : cvDriven ? +$('sCV').value : VCC * 2 / 3;
+
+    // ── expected timing (for the time scale and the course working) ──
+    function timing(cap) {
+      const U = cvDriven ? +$('sCV').value : 6, L = U / 2;
+      if (mode === 'a') {
+        const tH = (RA() + RB()) * cap * Math.log((VCC - L) / (VCC - U)), tL = RB() * cap * Math.log(U / L);
+        return { tH, tL, T: tH + tL };
+      }
+      const tw = Rm() * cap * Math.log(VCC / (VCC - U));
+      return { tw, T: tw };
+    }
+    // on-screen cycle time: real time for 2–8 s cycles; shorter cycles are slowed, but less and less as they get longer,
+    // so a bigger R or C always flashes slower on screen too (never the other way round); longer cycles are capped at 8 s
+    function screenT(T) { return T >= 8 ? 8 : T >= 2 ? T : Math.max(0.5, 2 * Math.pow(T / 2, 0.15)); }
+    function rateOf(T) { return T / screenT(T); }   // circuit seconds per real second
+    const cycle = () => timing(Ceff()).T;
+    const windowSim = () => 3 * cycle();
+
+    // ── the 555 and its parts, one step of dt ──
+    function nodesNow() {
+      const U = upper(), rst = has('p4gnd') ? 0 : VCC;
+      const trig = mode === 'a' ? vc : (pressed || has('s1short')) ? 0 : VCC;
+      const out = ff ? VOH : VOL;
+      let p7;
+      if (mode === 'm') p7 = vc;
+      else if (!ff && !has('p7open')) p7 = VSAT7;
+      else if (has('ra')) p7 = has('rb') ? 0 : vc;
+      else if (has('rb')) p7 = VCC;
+      else p7 = VCC - (VCC - vc) * RA() / (RA() + RB());
+      return [vc, out, p7, trig, U, rst];
+    }
+    function logic() {
+      const U = upper(), L = U / 2, n = nodesNow();
+      if (n[5] < 0.7) ff = 0;
+      else if (n[3] < L) ff = 1;
+      else if (vc > U) ff = 0;
+    }
+    function step(dt) {
+      logic();
+      const cap = Ceff(), dis = !ff && !(mode === 'a' && has('p7open'));
+      let vinf = vc, tau = Infinity;
+      if (mode === 'a') {
+        if (dis) { if (!has('rb')) { vinf = VSAT7; tau = RB() * cap; } }
+        else if (!has('ra') && !has('rb')) { vinf = VCC; tau = (RA() + RB()) * cap; }
+      } else {
+        if (dis) { vinf = VSAT7; tau = RDIS * cap; }
+        else if (!has('rm')) { vinf = VCC; tau = Rm() * cap; }
+      }
+      if (isFinite(tau)) vc = vinf + (vc - vinf) * Math.exp(-dt / tau);
+      if (has('cshort')) vc = 0;
+      t += dt;
+    }
+    function dtSim() {
+      const cap = Ceff();
+      return (mode === 'a' ? RB() : Rm()) * cap / 600;
+    }
+
+    // ── animation ──
+    function frame(now) {
+      const real = Math.min(0.05, lastReal ? (now - lastReal) / 1000 : 0.016); lastReal = now;
+      const T = cycle(), adv = rateOf(T) * real, W = windowSim();
+      let dt = dtSim(), steps = Math.ceil(adv / dt);
+      if (steps > 6000) { steps = 6000; dt = adv / steps; }
+      for (let i = 0; i < steps; i++) {
+        step(dt);
+        if (t - lastStore >= W / 900 || ff !== lastFF) { hist.push([t, nodesNow()]); lastStore = t; lastFF = ff; }
+      }
+      while (hist.length > 2 && hist[0][0] < t - W * 1.05) hist.shift();
+      drawLive();
+      raf = requestAnimationFrame(frame);
+    }
+    function power() {
+      cancelAnimationFrame(raf);
+      t = 0; vc = 0; ff = 0; hist = []; lastReal = 0; lastStore = -1; lastFF = -1;
+      logic(); hist.push([0, nodesNow()]);
+      running = true; $('btnPower').textContent = '⏻ Restart from switch-on';
+      raf = requestAnimationFrame(frame);
+    }
+    function stop() {
+      cancelAnimationFrame(raf); running = false; t = 0; vc = 0; ff = 0; hist = [];
+      $('btnPower').textContent = '⏻ Power on'; drawLive();
+    }
+
+    // ── measurements from the stored output ──
+    function measure() {
+      const up = [], dn = [];
+      for (let i = 1; i < hist.length; i++) {
+        const a = hist[i - 1][1][1], b = hist[i][1][1];
+        if (a < 3.75 && b >= 3.75) up.push(hist[i][0]);
+        if (a >= 3.75 && b < 3.75) dn.push(hist[i][0]);
+      }
+      const m = { up, dn };
+      if (up.length >= 2) {
+        m.T = up[up.length - 1] - up[up.length - 2];
+        const d = dn.filter(x => x > up[up.length - 2] && x < up[up.length - 1]);
+        if (d.length) { m.tH = d[0] - up[up.length - 2]; m.tL = m.T - m.tH; }
+      }
+      if (mode === 'm' && up.length && dn.length && dn[dn.length - 1] > up[up.length - 1]) m.tw = dn[dn.length - 1] - up[up.length - 1];
+      return m;
+    }
+
+    // ── drawing: circuit state ──
+    function drawCircuit() {
+      $('gAst').style.display = mode === 'a' ? '' : 'none';
+      $('gMono').style.display = mode === 'm' ? '' : 'none';
+      $('lRA').textContent = fmtR(RA()); $('lRB').textContent = fmtR(RB()); $('lRm').textContent = fmtR(Rm());
+      $('lCa').textContent = $('lCm').textContent = fmtC(C());
+      $('vRA').textContent = fmtR(RA()); $('vRB').textContent = fmtR(RB()); $('vRm').textContent = fmtR(Rm());
+      $('vCV').textContent = cvDriven ? (+$('sCV').value).toFixed(1) + ' V' : '6.0 V (⅔ × 9)';
+      $('lCV').textContent = (+$('sCV').value).toFixed(1) + ' V';
+      $('gC2').setAttribute('display', cvDriven ? 'none' : 'inline'); $('gCV').setAttribute('display', cvDriven ? 'inline' : 'none');
+      $('sCV').disabled = !cvDriven;
+      $('ctlRA').hidden = $('ctlRB').hidden = mode !== 'a'; $('ctlRm').hidden = mode !== 'm'; $('btnTrig').hidden = mode !== 'm';
+      const X = (x, y) => `<line class="open-x" x1="${x - 7}" y1="${y - 7}" x2="${x + 7}" y2="${y + 7}" /><line class="open-x" x1="${x - 7}" y1="${y + 7}" x2="${x + 7}" y2="${y - 7}" />`;
+      let s = '';
+      if (!hidden) {
+        const cx = mode === 'a' ? 280 : 370, cy = mode === 'a' ? 395 : 400;
+        if (has('ra')) s = X(280, 140);
+        if (has('rb')) s = X(280, 260);
+        if (has('rm')) s = X(370, 140);
+        if (has('cshort')) s = `<path class="short-link" d="M ${cx},${cy - 11} L ${cx},${cy + 11}" />`;
+        if (has('copen')) s = X(cx - 26, cy);
+        if (has('p7open')) s = X(400, 200);
+        if (has('p4gnd')) s = X(540, 95) + `<text x="548" y="160" style="fill: var(--colour-ui-wrong); font-size:12px; font-weight:700">0 V</text>`;
+        if (has('c2short')) s = `<path class="short-link" d="M 540,409 L 540,431" />`;
+        if (has('s1short')) s = `<path class="short-link" d="M 260,386 L 260,414" />`;
+        if (has('r3open')) s = X(680, 325);
+      }
+      $('fx').innerHTML = s;
+      drawWorking();
+    }
+
+    // ── drawing: everything that moves ──
+    const sgn = v => v.toFixed(2) + ' V';
+    function drawLive() {
+      const n = running ? nodesNow() : null, lit = running && ff && !has('r3open');
+      $('ledGlow').setAttribute('opacity', lit ? 0.45 : 0);
+      // C charge gauges (one per mode drawing): fill = V C ÷ 9 V; marks at the comparator levels
+      const U = upper(), GY = v => (25.5 - Math.min(1, Math.max(0, v / VCC)) * 51).toFixed(1);
+      ['a', 'm'].forEach(k => {
+        const h = running ? Math.min(1, Math.max(0, vc / VCC)) * 51 : 0;
+        $('gFill' + k).setAttribute('y', (25.5 - h).toFixed(1)); $('gFill' + k).setAttribute('height', h.toFixed(1));
+        [['gU', U], ['gL', U / 2]].forEach(([id, v]) => {
+          const show = v > 0.05, y = GY(v);
+          [id + k, id + 't' + k].forEach(e => $(e).setAttribute('display', show ? 'inline' : 'none'));
+          $(id + k).setAttribute('y1', y); $(id + k).setAttribute('y2', y);
+          $(id + 't' + k).setAttribute('y', +y + 3.5); $(id + 't' + k).textContent = (v % 1 ? v.toFixed(1) : v.toFixed(0)) + ' V';
+        });
+      });
+      const closed = pressed || has('s1short');
+      $('s1Blade').setAttribute('x2', closed ? 0 : 11); $('s1Blade').setAttribute('y2', closed ? -14 : -11);
+      // speed tag
+      const T = cycle(), r = rateOf(T);
+      $('speedTag').textContent = !running ? '' : r === 1 ? 'Real time' : r < 1 ? `Slow motion: 1 s on screen = ${fmtT(r)}` : `Sped up ×${r.toFixed(1)}`;
+      drawMinis(n);
+      drawCaption();
+    }
+    function drawMinis(now) {
+      const W = windowSim(), U = upper(), L = U / 2, Y = v => 22 + (1 - v / 10) * (MH - 58);
+      let h = '';
+      MINIS[mode].forEach((m, j) => {
+        const col = TPCOL[j];
+        h += `<g transform="translate(${m.x},${m.y})">`;
+        h += `<rect x="0" y="0" width="${MW}" height="${MH}" rx="5" style="fill: var(--colour-panel); stroke: var(--colour-border)" stroke-width="1.5" />`;
+        h += `<circle cx="11" cy="10" r="7" style="fill: ${col}" /><text class="tp-num" x="11" y="14" text-anchor="middle" style="font-size:10px">${j + 1}</text>`;
+        h += `<text class="mini-label" x="22" y="14" style="fill: ${col}">${m.label}</text>`;
+        h += `<line x1="6" y1="${Y(0)}" x2="${MW - 6}" y2="${Y(0)}" style="stroke: var(--colour-label)" stroke-width=".7" />`;
+        if (m.k === 0 || m.k === 3) [U, L].forEach(v => { if (v > 0) h += `<line x1="6" y1="${Y(v).toFixed(1)}" x2="${MW - 6}" y2="${Y(v).toFixed(1)}" style="stroke: var(--colour-label)" stroke-width=".7" stroke-dasharray="3,3" />`; });
+        if (!now || hist.length < 2) { h += `<text class="mini-val" x="${MW / 2}" y="${MH - 10}" text-anchor="middle">power on to probe</text></g>`; return; }
+        const X = tt => MW - 6 - (t - tt) / W * (MW - 12);
+        let pts = '', prev = null, mx = -1, mn = 99;
+        hist.forEach(([tt, v]) => {
+          if (tt < t - W) return;
+          const x = X(tt).toFixed(1);
+          if (prev !== null && Math.abs(prev - v[m.k]) > 0.5) pts += `${x},${Y(prev).toFixed(1)} `;   // square edges stay square
+          pts += `${x},${Y(v[m.k]).toFixed(1)} `; prev = v[m.k];
+          mx = Math.max(mx, v[m.k]); mn = Math.min(mn, v[m.k]);
+        });
+        pts += `${MW - 6},${Y(now[m.k]).toFixed(1)}`;
+        h += `<polyline points="${pts}" fill="none" style="stroke: ${col}" stroke-width="1.6" stroke-linejoin="round" />`;
+        h += `<circle cx="${MW - 6}" cy="${Y(now[m.k]).toFixed(1)}" r="3.5" style="fill: ${col}" />`;
+        const meas = m.k === 1 && mode === 'a' ? measure() : null;
+        const span = mx - mn > 0.2 ? `${mn.toFixed(1)}–${mx.toFixed(1)} V` : `${((mx + mn) / 2).toFixed(1)} V DC`;
+        h += `<text class="mini-val" x="6" y="${MH - 22}">${span}${meas && meas.T ? ' · ' + fmtF(1 / meas.T) : ''}</text>`;
+        h += `<text class="mini-now" x="6" y="${MH - 7}" style="fill: ${col}">now ${sgn(now[m.k])}</text></g>`;
+      });
+      $('gMini').innerHTML = h;
+    }
+
+    // ── caption under the drawing ──
+    function bench(T, duty) {      // what the LED looks like at the real speed
+      const f = 1 / T;
+      if (f < 12) return `On the bench LED1 flashes ${f < 1 ? 'once every ' + fmtT(T) : 'about ' + f.toFixed(1) + ' times a second'}.`;
+      if (f < 50) return `On the bench LED1 flickers (${fmtF(f)} is near the limit of what the eye can follow).`;
+      return `On the bench LED1 just looks steadily lit (about ${Math.round(duty * 100)}% brightness): ${fmtF(f)} is far too fast to see.`;
+    }
+    function drawCaption() {
+      if (!running) { $('caption').innerHTML = mode === 'a' ? 'Set R<sub>A</sub>, R<sub>B</sub> and C, then press <b>Power on</b>.' : 'Set R and C, press <b>Power on</b>, then press <b>S1</b> to trigger a pulse.'; return; }
+      const U = upper(), L = U / 2, n = nodesNow(), m = measure(), recent = hist.length && hist[0][0] <= t - windowSim() * 0.95;
+      let s;
+      if (mode === 'a') {
+        if (m.T && m.up[m.up.length - 1] > t - 2.5 * cycle()) s = `<span class="good">Oscillating</span>: C charges through R<sub>A</sub> + R<sub>B</sub> up to ${U.toFixed(1)} V, then pin 7 empties it through R<sub>B</sub> down to ${L.toFixed(1)} V. ${bench(m.T, m.tH ? m.tH / m.T : 0.5)}`;
+        else if (!recent) s = ff ? `Output HIGH: C is charging from 0 V. The first HIGH lasts longer, because C starts below ⅓ V<sub>CC</sub>.` : 'Output LOW.';
+        else s = `<span class="warn">Output stuck ${ff ? 'HIGH' : 'LOW'}</span>: nothing is switching. Probe the numbered points to find out why.`;
+      } else {
+        if (n[3] < L && ff) s = `<b>S1 is closed</b>: pin 2 is below ${L.toFixed(1)} V, so the output is HIGH${vc > U ? ' — and stays HIGH while S1 is held, even though C is above ' + U.toFixed(1) + ' V' : ''}.`;
+        else if (ff) s = `<b>Output HIGH</b>: pin 7 has let go, so C can charge through R; the pulse ends when C reaches ${U.toFixed(1)} V. C is at ${vc.toFixed(2)} V now.`;
+        else s = `<b>Waiting</b> (the one stable state): output LOW, pin 7 holding C empty. ${m.tw ? `Last pulse: <b>${fmtT(m.tw)}</b>.` : 'Press S1 to trigger.'}`;
+        if (n[5] < 0.7) s = '<span class="warn">Held reset</span>: pin 4 is LOW, so the output stays LOW whatever pin 2 does.';
+      }
+      $('caption').innerHTML = s;
+    }
+
+    // ── course working ──
+    function drawWorking() {
+      const tm = timing(C()), Rs = v => `<span class="eq-r">${fmtR(v)}</span>`, Cs = `<span class="eq-c">${fmtC(C())}</span>`;
+      let h = '<div class="steps-title">Course working (no fault)</div>';
+      if (mode === 'a') {
+        const T = 0.693 * (RA() + 2 * RB()) * C(), tH = 0.693 * (RA() + RB()) * C(), tL = 0.693 * RB() * C();
+        h += `<div>t<sub>H</sub> = 0.693 × (<span class="eq-r">R<sub>A</sub></span> + <span class="eq-r">R<sub>B</sub></span>) × <span class="eq-c">C</span> = 0.693 × (${Rs(RA())} + ${Rs(RB())}) × ${Cs} = <span class="eq-ok">${fmtT(tH)}</span></div>
+          <div>t<sub>L</sub> = 0.693 × <span class="eq-r">R<sub>B</sub></span> × <span class="eq-c">C</span> = 0.693 × ${Rs(RB())} × ${Cs} = <span class="eq-ok">${fmtT(tL)}</span></div>
+          <div>T = t<sub>H</sub> + t<sub>L</sub> = ${fmtT(T)}, so <span class="eq-f">f</span> = ${fr('1', 'T')} = <span class="eq-ok">${fmtF(1 / T)}</span>; duty = ${fr('t<sub>H</sub>', 'T')} = <span class="eq-ok">${Math.round(tH / T * 100)}%</span></div>`;
+        if (cvDriven) h += `<div><span class="eq-v">Pin 5</span> is driven to ${(+$('sCV').value).toFixed(1)} V, so the levels are ${(+$('sCV').value).toFixed(1)} V and ${(+$('sCV').value / 2).toFixed(2)} V, not 6 V and 3 V: the 0.693 formulas no longer apply. From the charging curves: t<sub>H</sub> ≈ ${fmtT(tm.tH)}, t<sub>L</sub> ≈ ${fmtT(tm.tL)}, <span class="eq-f">f</span> ≈ ${fmtF(1 / tm.T)}. That is a voltage-controlled oscillator.</div>`;
+      } else {
+        const tw = 1.1 * Rm() * C();
+        h += `<div>t = 1.1 × <span class="eq-r">R</span> × <span class="eq-c">C</span> = 1.1 × ${Rs(Rm())} × ${Cs} = <span class="eq-ok">${fmtT(tw)}</span> (C charges from 0 V to ⅔ V<sub>CC</sub>)</div>`;
+        if (cvDriven) h += `<div><span class="eq-v">Pin 5</span> is driven to ${(+$('sCV').value).toFixed(1)} V, so C must reach that instead of 6 V: t ≈ ${fmtT(tm.tw)}.</div>`;
+      }
+      $('working').innerHTML = h;
+    }
+
+    // ── controls ──
+    function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === String(v))); }
+    function changed() { drawCircuit(); drawLive(); }
+    function setC(i) { cIdx = i; setSeg('seg-c', i); changed(); if (running) power(); }
+    function setCV(on) { cvDriven = on; if (on && has('c2short')) pickFault('none'); setSeg('seg-cv', on ? 1 : 0); changed(); }
+    function setMode(m) {
+      mode = m; setSeg('seg-mode', m);
+      cIdx = 3; setSeg('seg-c', 3);
+      if (!fault.modes.includes(m)) fault = FAULTS[0];
+      fillFaults(); stop(); changed();
+    }
+    function resetAll() {
+      $('sRA').value = 3; $('sRB').value = 5; $('sRm').value = 6; $('sCV').value = 6; cvDriven = false; setSeg('seg-cv', 0);
+      pickFault('none'); setMode(mode);
+    }
+    // S1: held while the button is held
+    const trig = $('btnTrig');
+    const press = on => { pressed = on; trig.classList.toggle('held', on); drawLive(); };
+    trig.addEventListener('pointerdown', e => { e.preventDefault(); trig.setPointerCapture(e.pointerId); press(true); });
+    ['pointerup', 'pointercancel'].forEach(ev => trig.addEventListener(ev, () => press(false)));
+    trig.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(true); } });
+    trig.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') press(false); });
+
+    // ── faults ──
+    function fillFaults() {
+      const list = FAULTS.filter(f => f.modes.includes(mode)).map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+      $('fSel').innerHTML = list; $('dSel').innerHTML = list;
+      $('fSel').value = hidden ? 'none' : fault.id;
+    }
+    function pickFault(id) {
+      fault = FAULTS.find(f => f.id === id); hidden = false;
+      if (id === 'c2short' && cvDriven) { cvDriven = false; setSeg('seg-cv', 0); }
+      $('fSel').value = id; $('diagRow').hidden = true; $('dRes').className = 'diag-result'; $('dRes').innerHTML = '';
+      $('fWhat').innerHTML = fault.what ? `<b>${fault.name}:</b> ${fault.what}` : '';
+      changed(); if (running) power();
+    }
+    function mystery() {
+      const pool = FAULTS.filter(f => f.id !== 'none' && f.modes.includes(mode));
+      fault = pool[Math.floor(Math.random() * pool.length)]; hidden = true;
+      if (fault.id === 'c2short' && cvDriven) { cvDriven = false; setSeg('seg-cv', 0); }
+      $('fSel').value = 'none'; $('diagRow').hidden = false; $('dSel').value = 'none';
+      $('dRes').className = 'diag-result'; $('dRes').innerHTML = `A fault has been hidden. Power is on: watch LED1, probe the five numbered points${mode === 'm' ? ', try S1' : ''}, then choose your diagnosis.`;
+      $('fWhat').innerHTML = '';
+      changed(); power();
+    }
+    function diagnose() {
+      const v = $('dSel').value, ok = v === fault.id;
+      $('dRes').className = 'diag-result ' + (ok ? 'ok' : 'bad');
+      $('dRes').innerHTML = ok ? `✓ Correct: <b>${fault.name}</b>.` : '✗ Not that one. Is the output stuck HIGH or LOW? Where is C sitting compared with ⅓ and ⅔ V<sub>CC</sub>? What do pins 7, 4 and 5 read?';
+      if (ok) reveal(true);
+    }
+    function reveal(keep) {
+      hidden = false; $('fSel').value = fault.id; $('diagRow').hidden = true;
+      $('fWhat').innerHTML = `<b>${fault.name}:</b> ${fault.what}`;
+      if (!keep) { $('dRes').className = 'diag-result'; $('dRes').innerHTML = `The fault was <b>${fault.name}</b>.`; }
+      drawCircuit();
+    }
+
+    setSeg('seg-cv', 0);
+    setMode('a');
+
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { $('backLink').style.display = ''; }
+
+  </script>
+</body>
+
+</html>
