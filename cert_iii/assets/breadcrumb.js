@@ -24,6 +24,12 @@
         UEEEC0069: 'UEEEC0069',
         UEEEC0075: 'UEEEC0075',
         UEEEC0028: 'UEEEC0028',
+        UEEEC0064: 'UEEEC0064',
+        UEEEC0063: 'UEEEC0063',
+        'rc-oscillators': 'RC Oscillators',
+        'lc-crystal-oscillators': 'LC & Crystal Oscillators',
+        'timer-555-vco': '555 Timer & VCO',
+        'rf-systems': 'RF Systems',
         bjt: 'BJT'
     };
 
