@@ -48,7 +48,8 @@
     .q-readings td { padding: .25rem .9rem .25rem 0; border-bottom: 1px solid var(--colour-border); }
     .q-readings td.val { font-weight: bold; color: var(--colour-voltage-label); padding-right: 0; }
     .q-readings td.norm { color: var(--colour-label); font-size: .8rem; padding-left: .6rem; }
-  </style>
+      .live-tag { font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--colour-panel); stroke-width: 5px; stroke-linejoin: round; }
+</style>
 </head>
 
 <body>
@@ -162,6 +163,9 @@
         <text class="ckt-rail-label" x="18" y="65" text-anchor="end">A</text><text class="ckt-rail-label" x="18" y="165" text-anchor="end">N</text>
         <text class="ckt-rail-label" x="440" y="44" text-anchor="middle">bus +</text><text class="ckt-pin" x="440" y="182" text-anchor="middle">bus −</text>
         <text class="ckt-note" x="230" y="210" text-anchor="middle">at switch-on C1 is empty: it acts like a short circuit</text>
+              <!-- live reading tags (showTags) -->
+        <text class="live-tag" data-tag="pk" x="2" y="124" text-anchor="start"></text>
+        <text class="live-tag" data-tag="wr" x="370" y="142" text-anchor="end"></text>
       </g>
 
       <!-- ════════════════════ FIG-CAP — bulk electrolytic with its sleeve markings ════════════════════ -->
@@ -174,6 +178,8 @@
         <text class="ckt-rail-label" x="146" y="286" text-anchor="end">+</text><text class="ckt-rail-label" x="244" y="286">−</text>
         <g id="rvLife" display="none"><rect rx="3" style="fill: var(--colour-highlight)" />
           <text class="rv-text" x="300" y="150"><tspan style="fill: var(--colour-capacitor-labels)">Life at 65 °C</tspan><tspan style="fill: var(--colour-text)"> ≈ 32 000 h</tspan></text></g>
+              <!-- live reading tags (showTags) -->
+        <text class="live-tag" data-tag="rip" x="290" y="110" text-anchor="start"></text>
       </g>
 
       <!-- ════════════════════ FIG-REG — CRO of a 7805's input (C1) with 100 Hz ripple ════════════════════ -->
@@ -216,6 +222,8 @@
         <text class="ckt-rail-label" x="412" y="65">4 C</text><text class="ckt-rail-label" x="412" y="165">3 E</text>
         <text class="ckt-pin" x="230" y="210" text-anchor="middle">I<tspan baseline-shift="sub" font-size="9">F</tspan> into the LED → light → I<tspan baseline-shift="sub" font-size="9">C</tspan> in the transistor</text>
         <text class="ckt-diode-label" x="150" y="80" text-anchor="end">LED</text>
+              <!-- live reading tags (showTags) -->
+        <text class="live-tag" data-tag="if" x="46" y="50" text-anchor="start"></text>
       </g>
     </defs>
   </svg>
@@ -472,6 +480,7 @@
         ...INR,
         readingsTitle: 'Bridge data sheet and circuit',
         readings: [['<span class="colour-current">I<sub>FSM</sub></span> (surge, one 10 ms half-cycle)', '200 A'], ['Wiring + C1 resistance', 'about 0.5 Ω'], ['NTC1 cold resistance', '5 Ω']],
+        tags: { pk: '325 V peak', wr: '0.5 Ω' },
         text: () => `Why does this supply have NTC1, given DB1's <span class="colour-current">I<sub>FSM</sub></span> rating?`,
         hint: () => `At switch-on near the mains peak, C1 looks like a short. Work out the surge with and without 5 Ω, using the 325 V peak.`,
         options: () => shuffle([
@@ -507,6 +516,7 @@
         ...CAP,
         readingsTitle: 'Capacitor data sheet and circuit',
         readings: [['Rated ripple current (100 Hz, 105 °C)', '1.2 A'], ['Measured ripple current in circuit', '1.6 A']],
+        tags: { rip: 'ripple 1.6 A' },
         text: () => `What will happen to this capacitor, and what should you fit instead?`,
         hint: () => `Ripple current flows through the ESR. What does I² × ESR do?`,
         options: () => shuffle([
@@ -575,6 +585,7 @@
         ...OPTO,
         readingsTitle: 'Optocoupler data sheet',
         readings: [[`CTR (${frac('<span class="colour-current">I<sub>C</sub></span>', '<span class="colour-current">I<sub>F</sub></span>')} × 100%) at <span class="colour-current">I<sub>F</sub></span> = 10 mA`, '50% min, 600% max']],
+        tags: { if: '10 mA' },
         text: () => `In an SMPS feedback loop, this opto's LED carries 10 mA. What is the <b>least</b> collector current it is guaranteed to give?`,
         hint: () => `Current transfer ratio: <span class="colour-current">I<sub>C</sub></span> = CTR × <span class="colour-current">I<sub>F</sub></span>. Use the minimum.`,
         options: () => shuffle([
@@ -627,7 +638,19 @@
       box.hidden = !r;
       box.innerHTML = r ? `<table><caption>${q.readingsTitle || 'Readings'}</caption>${r.map(([k, v, n]) => `<tr><td>${k}</td><td class="val">${v}</td>${n ? `<td class="norm">(${n})</td>` : ''}</tr>`).join('')}</table>` : '';
     }
-    RENDER_EXTRA = () => { showReveals(); showReadings(); };
+    // Live tags on the drawing: a question's given readings (tags) appear beside the points they were measured at,
+    // and anything that is the answer (tagsAfter) only once it has been answered. Coloured by unit.
+    function showTags() {
+      const q = QUESTIONS[cur] || {}, st = Q[cur] || {};
+      const t = { ...(q.tags || {}), ...(st.ans ? q.tagsAfter || {} : {}) };
+      document.querySelectorAll('[data-tag]').forEach(el => {
+        const v = t[el.dataset.tag] || '';
+        el.textContent = v;
+        el.style.fill = /Ω/.test(v) ? 'var(--colour-resistor-labels)' : /\d\s*V\b|p-p/.test(v) ? 'var(--colour-voltage-label)'
+          : /\d\s*[mµ]?A\b/.test(v) ? 'var(--colour-current)' : 'var(--colour-text-strong)';
+      });
+    }
+    RENDER_EXTRA = () => { showReveals(); showReadings(); showTags(); };
 
     initQuizNav();
     resetQuiz();

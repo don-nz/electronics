@@ -48,7 +48,8 @@
     .q-readings td { padding: .25rem .9rem .25rem 0; border-bottom: 1px solid var(--colour-border); }
     .q-readings td.val { font-weight: bold; color: var(--colour-voltage-label); padding-right: 0; }
     .q-readings td.norm { color: var(--colour-label); font-size: .8rem; padding-left: .6rem; }
-  </style>
+      .live-tag { font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--colour-panel); stroke-width: 5px; stroke-linejoin: round; }
+</style>
 </head>
 
 <body>
@@ -146,6 +147,10 @@
         <line x1="0" y1="432" x2="700" y2="432" style="stroke: var(--colour-border)" stroke-width="1" />
         <g id="rvDI" display="none"><rect rx="3" style="fill: var(--colour-highlight)" />
           <text class="rv-text" x="20" y="460"><tspan style="fill: var(--colour-current)">ΔI<tspan baseline-shift="sub" font-size="10">L1</tspan></tspan><tspan style="fill: var(--colour-text)"> = 0.6 A p-p</tspan></text></g>
+              <!-- live reading tags (showTags) -->
+        <text class="live-tag" data-tag="vo" x="660" y="150" text-anchor="middle"></text>
+        <text class="live-tag" data-tag="l1a" x="320" y="150" text-anchor="middle"></text>
+        <text class="live-tag" data-tag="l1b" x="320" y="232" text-anchor="middle"></text>
       </g>
 
       <!-- ════════════════════ FIG-PWM — CRO trace of the switch node X to 0 V ════════════════════ -->
@@ -170,6 +175,8 @@
           <text class="rv-text" x="390" y="310"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out</tspan></tspan><tspan style="fill: var(--colour-text)"> = 12 V</tspan></text>
           <line x1="70" y1="168" x2="520" y2="168" style="stroke: var(--colour-voltage-label)" stroke-width="2" stroke-dasharray="8 5" />
           <text class="ckt-pin" x="528" y="172" style="fill: var(--colour-voltage-label)">average</text></g>
+              <!-- live reading tags (showTags) -->
+        <text class="live-tag" data-tag="vin" x="290" y="72" text-anchor="start"></text>
       </g>
 
       <!-- ════════════════════ FIG-TOPO — four converter topologies (switch drawn as a plain switch Q) ════════════════════ -->
@@ -252,6 +259,8 @@
         <g class="bd-letter"><text x="40" y="128">A</text><text x="460" y="128">B</text><text x="40" y="340">C</text><text x="460" y="340">D</text></g>
         <line x1="415" y1="10" x2="415" y2="410" style="stroke: var(--colour-border)" stroke-width="1.5" />
         <line x1="0" y1="205" x2="830" y2="205" style="stroke: var(--colour-border)" stroke-width="1.5" />
+              <!-- live reading tags (showTags) -->
+        <text class="live-tag" data-tag="c" x="200" y="408" text-anchor="middle"></text>
       </g>
     </defs>
   </svg>
@@ -378,6 +387,7 @@
       },
       {
         ...BUCK,
+        tags: { vo: '12 V' },
         text: () => `A linear regulator and this switching regulator both supply 12 V at 2 A from 24 V. Why does the switching regulator waste so much less power?`,
         hint: () => `Power in a transistor = V across it × I through it. What are V and I in Q1 when it is fully on? Fully off?`,
         options: () => shuffle([
@@ -441,6 +451,7 @@
       },
       {
         ...PWM,
+        tags: { vin: 'input now 30 V' },
         text: () => `The input rises from 24 V to 30 V. To hold ${V('V out')} at 12 V, what must the controller change the on-time to (still at 100 kHz)?`,
         hint: () => `Find the new D = ${frac(V('V<sub>out</sub>'), V('V<sub>in</sub>'))}, then t<sub>on</sub> = D × T.`,
         options: () => shuffle([
@@ -490,6 +501,7 @@
       },
       {
         ...BUCK, reveal: 'rvDI',
+        tags: { l1a: '12 V across', vo: '12 V' },
         text: () => `While Q1 is on (5 µs), L1 has 24 − 12 = 12 V across it. How much does L1's current rise during the on-time (the ripple current)?`,
         hint: () => `${V('V')} = ${L_('L')} × ${frac(I('ΔI'), 'Δt')}, so ${I('ΔI')} = ${frac(`${V('V')} × Δt`, L_('L'))}.`,
         options: () => shuffle([
@@ -544,6 +556,7 @@
         ...TOPO,
         readingsTitle: 'Flyback transformer (circuit C)',
         readings: [['Primary inductance', '200 µH'], ['Peak primary current', '1 A'], ['Switching frequency', '50 kHz']],
+        tags: { c: '200 µH, 1 A peak, 50 kHz' },
         text: () => `Circuit C stores energy in its transformer every cycle. How much power can it deliver?`,
         hint: () => `Energy stored in an inductor: E = ½ × L × I². It is delivered once per cycle, so P = E × f.`,
         options: () => shuffle([
@@ -576,6 +589,7 @@
       },
       {
         ...BUCK,
+        tags: { l1b: 'saturates at 1.5 A' },
         text: () => `L1 is replaced with an inductor that saturates at 1.5 A. What happens when the 2 A load is connected?`,
         hint: () => `Above its saturation current, a core can't take any more flux. What happens to its inductance?`,
         options: () => shuffle([
@@ -685,7 +699,19 @@
       box.hidden = !r;
       box.innerHTML = r ? `<table><caption>${q.readingsTitle || 'Readings'}</caption>${r.map(([k, v, n]) => `<tr><td>${k}</td><td class="val">${v}</td>${n ? `<td class="norm">(${n})</td>` : ''}</tr>`).join('')}</table>` : '';
     }
-    RENDER_EXTRA = () => { showReveals(); showReadings(); blocksNamed(); };
+    // Live tags on the drawing: a question's given readings (tags) appear beside the points they were measured at,
+    // and anything that is the answer (tagsAfter) only once it has been answered. Coloured by unit.
+    function showTags() {
+      const q = QUESTIONS[cur] || {}, st = Q[cur] || {};
+      const t = { ...(q.tags || {}), ...(st.ans ? q.tagsAfter || {} : {}) };
+      document.querySelectorAll('[data-tag]').forEach(el => {
+        const v = t[el.dataset.tag] || '';
+        el.textContent = v;
+        el.style.fill = /Ω/.test(v) ? 'var(--colour-resistor-labels)' : /\d\s*V\b|p-p/.test(v) ? 'var(--colour-voltage-label)'
+          : /\d\s*[mµ]?A\b/.test(v) ? 'var(--colour-current)' : 'var(--colour-text-strong)';
+      });
+    }
+    RENDER_EXTRA = () => { showReveals(); showReadings(); blocksNamed(); showTags(); };
 
     initQuizNav();
     resetQuiz();
