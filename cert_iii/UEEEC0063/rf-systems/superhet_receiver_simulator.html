@@ -1,0 +1,547 @@
+<!--
+  UEEEC0063 — Superheterodyne AM receiver simulator (built 2026-12-07). Companion to rf_systems_antennas_knowledge.html, using
+  its numbers: tuned to 1000 kHz, IF 455 kHz, LO above the signal → LO 1455 kHz, image 1910 kHz; wanted signal −90 dBm, noise
+  −110 dBm → SNR 20 dB.
+  MODEL: six transmitters on the air (levels at the antenna in dBm, each with its own audio tone). The RF stage is two tuned
+  circuits (Q 30) ganged to the dial; the mixer makes |f − f_LO| and f + f_LO; the IF filter is a 455 kHz band-pass, ±5 kHz
+  wide (6th-order shape; ±15 kHz in the wide-filter fault). The detector output is each station's tone in proportion to its
+  carrier at the IF, plus a whistle at the difference between two IF carriers, plus noise. AGC scales the audio so the
+  strongest IF carrier sets the level; with nothing in the IF passband it turns the gain right up, so hiss fills the speaker.
+  "Listen" plays the same mix through Web Audio.
+  FAULTS: RF tuned circuits shorted (no front-end selectivity: the image gets in), RF amp dead (signal leaks past 20 dB down:
+  noisy), LO dead, LO drifted 9 kHz high (stations off the dial), IF filter damaged (wide: adjacent station and whistle),
+  detector diode open, audio amp dead. "Mystery fault" hides one.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <title>Superhet Receiver Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .sim-wrap { width: 100%; max-width: 1000px; margin: 0 auto; }
+    .circuit-panel { cursor: default; position: relative; }
+    .back-link-row { width: 100%; max-width: 1000px; margin: 0 auto .5rem; text-align: right; }
+    .intro { color: var(--colour-label); font-size: .85rem; line-height: 1.5; text-align: center; margin: 0 auto 1rem; max-width: 780px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem 1.2rem; max-width: 880px; margin: 0 auto .9rem; }
+    .ctl { font-size: .8rem; color: var(--colour-label); }
+    .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
+    .ctl input[type=range] { width: 100%; }
+    .ctl .ctl-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; }
+    .ctl .ctl-foot .mode-seg button { padding: .25rem .6rem; text-transform: none; white-space: nowrap; font-size: .72rem; letter-spacing: .02em; }
+    .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
+    .ctl.f input[type=range] { accent-color: var(--colour-signal); }
+    .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
+    .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
+    .mode-row button { font-size: .75rem; }
+    .panel { max-width: 880px; margin: 0 auto .9rem; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); }
+    .panel-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .5rem; }
+    .two-col { display: grid; grid-template-columns: 3fr 2fr; gap: .9rem; max-width: 1000px; margin: .9rem auto 0; }
+    @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+    .graph-box { border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: var(--colour-panel); padding: .5rem .6rem .3rem; }
+    .graph-box svg { width: 100%; height: auto; display: block; font-family: 'Share Tech Mono', monospace; }
+    .graph-cap { font-size: .8rem; line-height: 1.5; color: var(--colour-text); margin: .35rem .2rem .2rem; min-height: 2.6em; }
+    .graph-cap b.good { color: var(--colour-ui-correct); }
+    .graph-cap b.bad { color: var(--colour-ui-wrong); }
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 13px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .g-lab { fill: var(--colour-label); font-size: 11px; }
+    .g-head { fill: var(--colour-text-strong); font-size: 12px; font-weight: 700; }
+    .live { font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--colour-panel); stroke-width: 5px; stroke-linejoin: round; }
+    .tp-num { fill: #fff; font-size: 11px; font-weight: 700; }
+    .mini-label { font-size: 11px; font-weight: 700; }
+    .mini-val { font-size: 10px; fill: var(--colour-text); }
+    .mini-now { font-size: 11px; font-weight: 700; }
+    .open-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .short-link { stroke: var(--colour-ui-wrong); stroke-width: 4; stroke-linecap: round; fill: none; }
+    .state-caption { text-align: center; font-size: .88rem; line-height: 1.55; color: var(--colour-text); margin: .7rem auto 0; max-width: 780px; min-height: 3em; }
+    .state-caption b { color: var(--colour-ui-primary); }
+    .state-caption .warn { color: var(--colour-ui-wrong); font-weight: bold; }
+    .state-caption .good { color: var(--colour-ui-correct); font-weight: bold; }
+    .current-equations { max-width: 780px; margin: 1rem auto 0; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); font-family: 'Share Tech Mono', monospace; font-size: .8rem; line-height: 1.9; color: var(--colour-text); }
+    .current-equations sub, .ctl sub, .graph-cap sub, .state-caption sub, .fault-what sub { font-size: .7em; }
+    .steps-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .4rem; }
+    .eq-v { color: var(--colour-voltage-label); }
+    .eq-r { color: var(--colour-resistor-labels); }
+    .eq-c { color: var(--colour-capacitor-labels); }
+    .eq-f { color: var(--colour-signal-labels); }
+    .eq-g { color: var(--colour-gain); }
+    .eq-ok { color: var(--colour-ui-correct); font-weight: bold; }
+    .fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.15; margin: 0 .15em; }
+    .fr > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .2em; }
+    .model-note { max-width: 780px; margin: .8rem auto 0; font-size: .75rem; line-height: 1.5; color: var(--colour-label); text-align: center; }
+    .mode-seg.units button { text-transform: none; letter-spacing: .02em; font-size: .72rem; }  /* unit values: keep nF / µF lower case */
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .ckt-blk { fill: var(--colour-text-strong); font-size: 13px; font-weight: 700; }
+    .ckt-sub { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .speed-tag { font-size: 12px; font-weight: 700; fill: var(--colour-ui-primary); }
+    .ctl.d input[type=range] { accent-color: var(--colour-signal); }
+    .fault-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .stn-list { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .8rem; margin-top: .5rem; color: var(--colour-text); }
+    .stn-list span b { font-family: 'Share Tech Mono', monospace; }
+  </style>
+</head>
+
+<body>
+  <div class="crumb" id="crumb" data-current="Superhet Receiver Simulator"></div>
+  <header>
+    <h1>Superhet Receiver Simulator</h1>
+    <p>Tuning · Ganged RF &amp; LO · Mixer · 455 kHz IF · Image Frequency · Adjacent Channel · AGC · Signal-to-Noise · Five Test Points · Faults · Interactive Simulator</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <p class="intro">Turn the dial and the local oscillator moves with it, always 455 kHz above. The mixer shifts whichever station you pick down to 455 kHz, where the IF filter and amplifier do the real work. Follow the signal through the five test points, see where every station lands on the frequency map, and press <b>Listen</b> to hear the result.</p>
+
+  <div class="sim-wrap">
+    <div class="mode-row">
+      <div class="mode-seg">
+        <button type="button" id="btnListen" onclick="toggleListen()">🔊 Listen</button>
+        <button type="button" id="btnRun" class="btn-check" onclick="toggleRun()">❚❚ Pause</button>
+        <button type="button" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="ctl d" style="flex-basis:100%"><div class="ctl-head"><label for="sDial"><span class="eq-f">Tuning dial</span> (moves the RF tuned circuits and the LO together)</label><span class="ctl-val" id="vDial"></span></div>
+        <input type="range" id="sDial" min="531" max="1602" step="1" value="1000" oninput="changed()">
+        <div class="ctl-foot"><span>Jump to:</span><div class="mode-seg units" id="seg-dial"></div></div>
+      </div>
+    </div>
+
+    <div class="circuit-panel" id="circuitPanel">
+      <svg id="circuitSvg" viewBox="0 0 1000 470" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace">
+<!-- ════════════════════════════════════════════════════════════ -->
+<!--   SUPERHET RECEIVER (antenna → RF amp → mixer ← LO → IF amp + filter → detector → audio amp → speaker)   -->
+<!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── WIRES (signal paths) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── SIGNAL PATH (antenna down, through every block, to the speaker) ── -->
+        <polyline points="40,170 40,230 905,230" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── LOCAL OSCILLATOR up into the mixer ── -->
+        <polyline points="300,340 300,230" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── GANGED TUNING (one knob turns the RF tuned circuits and the LO together) ── -->
+        <polyline points="150,262 150,372 240,372" fill="none" style="stroke: var(--colour-series)" stroke-width="2" stroke-dasharray="6 4" />
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── COMPONENTS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(40,170)">  <!-- ══ ANTENNA ══ -->
+          <polyline points="-20,-40 0,0 20,-40" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <line x1="0" y1="0" x2="0" y2="-44" style="stroke: var(--colour-series)" stroke-width="2" />
+        </g>
+        <g transform="translate(150,230)">  <!-- ══ RF AMP (tuned, tracks the dial) ══ -->
+          <rect x="-55" y="-32" width="110" height="64" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <text class="ckt-blk" x="0" y="-6" text-anchor="middle" style="fill: var(--colour-gain)">RF amp</text>
+          <text class="ckt-sub" x="0" y="10" text-anchor="middle">tuned</text>
+          <text class="ckt-value" id="lRf" x="0" y="50" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(300,230)">  <!-- ══ MIXER ══ -->
+          <circle r="26" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <text class="ckt-blk" x="0" y="7" text-anchor="middle" style="font-size:20px">×</text>
+          <text class="ckt-sub" x="0" y="-34" text-anchor="middle">mixer</text>
+        </g>
+        <g transform="translate(300,372)">  <!-- ══ LOCAL OSCILLATOR ══ -->
+          <rect x="-60" y="-32" width="120" height="64" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-signal)" stroke-width="2" />
+          <text class="ckt-blk" x="0" y="-6" text-anchor="middle" style="fill: var(--colour-signal)">Local</text>
+          <text class="ckt-sub" x="0" y="10" text-anchor="middle">oscillator</text>
+          <text class="ckt-value" id="lLo" x="0" y="50" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(470,230)">  <!-- ══ IF AMP + FILTER (fixed at 455 kHz) ══ -->
+          <rect x="-60" y="-32" width="120" height="64" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <text class="ckt-blk" x="0" y="-6" text-anchor="middle" style="fill: var(--colour-gain)">IF amp</text>
+          <text class="ckt-sub" x="0" y="10" text-anchor="middle">+ filter, 455 kHz</text>
+          <text class="ckt-value" id="lIf" x="0" y="50" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(630,230)">  <!-- ══ DETECTOR (diode envelope detector) ══ -->
+          <rect x="-55" y="-32" width="110" height="64" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-diode)" stroke-width="2" />
+          <text class="ckt-blk" x="0" y="-6" text-anchor="middle" style="fill: var(--colour-diode)">Detector</text>
+          <text class="ckt-sub" x="0" y="10" text-anchor="middle">diode + RC</text>
+          <text class="ckt-value" id="lDet" x="0" y="50" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(780,230)">  <!-- ══ AUDIO AMP ══ -->
+          <rect x="-55" y="-32" width="110" height="64" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-input-a)" stroke-width="2" />
+          <text class="ckt-blk" x="0" y="-6" text-anchor="middle" style="fill: var(--colour-input-a)">Audio amp</text>
+          <text class="ckt-sub" x="0" y="10" text-anchor="middle">+ volume</text>
+          <text class="ckt-value" id="lAud" x="0" y="50" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(905,230)">  <!-- ══ SPEAKER ══ -->
+          <polygon points="0,-12 12,-12 28,-28 28,28 12,12 0,12" style="fill: var(--colour-panel); stroke: var(--colour-input-a)" stroke-width="2" />
+          <g id="gWaves" style="stroke: var(--colour-input-a)" stroke-width="2" fill="none"><path d="M36,-14 Q44,0 36,14" /><path d="M44,-22 Q56,0 44,22" /></g>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LABELS & NOTES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <text class="ckt-sub" x="160" y="388">ganged tuning</text>
+        <text class="speed-tag" x="990" y="16" text-anchor="end">RF scopes: 20 µs shown (envelope speeded up)</text>
+        <text class="speed-tag" x="990" y="32" text-anchor="end">Audio scope: 5 ms shown</text>
+        <text class="ckt-value" id="lAnt" x="40" y="114" text-anchor="middle"></text>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── FAULT MARKS (shown only when a fault is shown, not hidden) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gFault"></g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── TEST POINTS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(222,212)">  <!-- ══ TP1 RF amp out ══ -->
+          <circle cx="0" cy="18" r="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-gain)" />
+          <text class="tp-num" y="4" text-anchor="middle">1</text>
+        </g>
+        <g transform="translate(318,305)">  <!-- ══ TP2 LO out ══ -->
+          <circle cx="-18" cy="0" r="4" style="fill: var(--colour-panel); stroke: var(--colour-signal)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-signal)" />
+          <text class="tp-num" y="4" text-anchor="middle">2</text>
+        </g>
+        <g transform="translate(375,212)">  <!-- ══ TP3 mixer out ══ -->
+          <circle cx="0" cy="18" r="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-gain)" />
+          <text class="tp-num" y="4" text-anchor="middle">3</text>
+        </g>
+        <g transform="translate(552,212)">  <!-- ══ TP4 IF out ══ -->
+          <circle cx="0" cy="18" r="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-gain)" />
+          <text class="tp-num" y="4" text-anchor="middle">4</text>
+        </g>
+        <g transform="translate(706,212)">  <!-- ══ TP5 detector out ══ -->
+          <circle cx="0" cy="18" r="4" style="fill: var(--colour-panel); stroke: var(--colour-diode)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-diode)" />
+          <text class="tp-num" y="4" text-anchor="middle">5</text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── MINI SCOPES (one beside each test point, built by drawMinis()) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gMini"></g>
+      </svg>
+      <div class="state-caption" id="caption"></div>
+    </div>
+
+    <div class="graph-box" style="max-width:1000px; margin:.9rem auto 0">
+      <div class="panel-title">Frequency map: where every station is at each stage</div>
+      <svg id="map" viewBox="0 0 900 500"></svg>
+      <div class="stn-list" id="stnList"></div>
+      <div class="graph-cap" id="mapCap"></div>
+    </div>
+
+    <div class="graph-box" style="max-width:1000px; margin:.9rem auto 0">
+      <div class="panel-title">Speaker audio (10 ms across)</div>
+      <svg id="cro" viewBox="0 0 900 190"></svg>
+      <div class="graph-cap" id="croCap"></div>
+    </div>
+
+    <div class="current-equations" id="working"></div>
+
+    <div class="panel" style="margin-top:.9rem">
+      <div class="panel-title">Faults</div>
+      <div class="diag-row">
+        <label>Show a fault <select id="fSel" onchange="pickFault(this.value)"></select></label>
+        <button type="button" class="btn btn-check" onclick="mystery()">Mystery fault</button>
+      </div>
+      <div class="diag-row" id="diagRow" style="margin-top:.6rem" hidden>
+        <label>Your diagnosis <select id="dSel"></select></label>
+        <button type="button" class="btn btn-check" onclick="diagnose()">Check</button>
+        <button type="button" class="btn btn-shuffle" onclick="reveal()">Reveal</button>
+      </div>
+      <div class="diag-result" id="dRes"></div>
+      <div class="fault-what" id="fWhat"></div>
+    </div>
+
+    <p class="model-note">Model: ideal mixer and envelope detector; two tuned RF circuits (Q 30) tracking the dial; a 455 kHz IF filter ±5 kHz wide; AGC sets the audio from the strongest carrier in the IF. The six transmitters and their levels are made up for this page. RF waveforms on the mini scopes show 20 µs with the audio envelope speeded up so it can be seen.</p>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const IF = 455, NOISE = -110, QRF = 30;
+    const ST = [
+      { f: 612, dbm: -65, tone: 300, col: 'var(--colour-resistor-combo1)' },
+      { f: 774, dbm: -80, tone: 500, col: 'var(--colour-resistor-combo2)' },
+      { f: 1000, dbm: -90, tone: 400, col: 'var(--colour-signal)' },
+      { f: 1009, dbm: -85, tone: 700, col: 'var(--colour-resistor-combo3)' },
+      { f: 1500, dbm: -75, tone: 600, col: 'var(--colour-resistor-combo4)' },
+      { f: 1910, dbm: -55, tone: 1000, col: 'var(--colour-ui-wrong)' }];
+    const FAULTS = [
+      { id: 'none', name: 'No fault' },
+      { id: 'rfshort', name: 'RF tuned circuits shorted out', what: 'With no tuned circuit ahead of the mixer, every station reaches it at full strength. Tuned to 1000 kHz the LO is at 1455 kHz, and the strong 1910 kHz transmitter (1910 − 1455 = 455) lands right on the IF along with the wanted station: you hear both, with the image far louder. The IF filter can\'t help: once both are at 455 kHz they look the same. This is why the image must be removed before the mixer.' },
+      { id: 'rfdead', name: 'RF amp dead (signal leaks past it)', what: 'A little signal still leaks through the dead stage, about 20 dB down, but the mixer adds its own noise at the same level as before. Signal-to-noise drops from 20 dB to about 0 dB: the station is buried in hiss. TP1 shows the RF signal far smaller than it should be. The first stage sets the receiver\'s noise performance.' },
+      { id: 'lodead', name: 'Local oscillator dead', what: 'No LO means nothing is shifted to 455 kHz, so nothing passes the IF filter whatever the dial says. AGC turns the gain right up and the speaker gives only hiss. TP2 is flat; TP1 still shows the RF signal, TP3 and TP4 show nothing useful.' },
+      { id: 'lohigh', name: 'LO drifted 9 kHz high', what: 'The LO runs at dial + 464 kHz instead of dial + 455 kHz, so each station is heard 9 kHz lower on the dial than its real frequency: the 1009 kHz station appears at 1000 on the dial, and 1000 kHz has to be tuned at 991. A misaligned oscillator; the receiver still works, but the dial reads wrong.' },
+      { id: 'ifwide', name: 'IF filter damaged (passband far too wide)', what: 'The filter now passes about ±15 kHz instead of ±5 kHz. The 1009 kHz station is only 9 kHz away, so it comes through with 1000 kHz: you hear both tones and a 9 kHz whistle where their carriers beat together. Adjacent-channel selectivity is the IF filter\'s job.' },
+      { id: 'det', name: 'Detector diode open', what: 'The IF signal at TP4 is perfect, but nothing gets past the detector: TP5 is flat and the speaker is silent, not even hiss.' },
+      { id: 'aud', name: 'Audio amp dead', what: 'Everything is right up to TP5 (the recovered audio is there), but the speaker is silent. The fault is after the last test point that is good.' }];
+    let fault = FAULTS[0], hidden = false, running = true, tms = 0, lastReal = 0, listen = null;
+    const has = id => fault.id === id;
+    const dial = () => +$('sDial').value;
+    const lo = () => dial() + IF + (has('lohigh') ? 9 : 0);
+    const db = x => 20 * Math.log10(x), lin = d => Math.pow(10, d / 20);
+    const fk = v => (Math.round(v * 10) / 10).toString().replace('-', '−');
+    const dk = v => String(Math.round(v)).replace('-', '−');
+
+    // ── receiver model ──
+    function rfGain(f) {                         // dB through the RF stage (two tuned circuits at the dial)
+      if (has('rfshort')) return 0;
+      const x = QRF * (f / dial() - dial() / f);
+      return 2 * -10 * Math.log10(1 + x * x) + (has('rfdead') ? -20 : 0);
+    }
+    const ifGain = (d, wide) => -10 * Math.log10(1 + Math.pow(Math.abs(d) / (wide ? 15 : 5), 12));
+    function solve() {
+      const L = lo(), out = ST.map(s => {
+        const rf = s.dbm + rfGain(s.f), fi = Math.abs(s.f - L), fs = s.f + L;
+        const at = has('lodead') ? -300 : rf + ifGain(fi - IF, has('ifwide'));
+        return { ...s, rf, fi, fs, at };
+      });
+      const nz = NOISE;                           // noise referred to the mixer input (the RF amp's gain doesn't change it here)
+      const best = out.reduce((a, b) => b.at > a.at ? b : a);
+      const ref = Math.max(best.at, nz + 6);      // AGC: strongest IF carrier sets the gain; with none, the hiss rises to fill
+      const comp = [];
+      out.forEach(s => { const a = lin(s.at - ref); if (a > 0.01 && s.at > NOISE - 6) comp.push({ kind: 'tone', hz: s.tone, a: 0.5 * a, s }); });
+      out.forEach(s => { if (s === best) return; const a = lin(s.at - ref), beat = Math.abs(s.fi - best.fi) * 1000; if (a > 0.01 && s.at > NOISE - 6 && beat > 40 && beat < 12000) comp.push({ kind: 'whistle', hz: beat, a: 0.6 * a, s }); });
+      const nA = 0.5 * lin(nz - ref);
+      const detOK = !has('det'), spk = detOK && !has('aud');
+      return { out, best, ref, comp, nA, snr: best.at - nz, detOK, spk, L };
+    }
+    let R = null;
+
+    // ── drawing helpers ──
+    const MW = 134, MH = 118;
+    function poly(f, x0, w, y0, sc, n) { let p = ''; for (let k = 0; k <= n; k++) { const u = k / n; p += `${(x0 + w * u).toFixed(1)},${(y0 - f(u) * sc).toFixed(1)} `; } return p; }
+    let noiseSeed = 1; const rnd = () => (noiseSeed = (noiseSeed * 16807) % 2147483647) / 2147483647 - 0.5;
+    function audio(t) {                         // t in ms; detector output (before the audio amp)
+      if (!R.detOK) return 0;
+      let v = 0; R.comp.forEach(c => v += c.a * Math.sin(2 * Math.PI * c.hz * t / 1000 + c.hz * 0.37));
+      return v + R.nA * 2.4 * rnd();
+    }
+    function drawMinis() {
+      const E = tms * 0.9;                       // envelope phase (speeded up)
+      const rfAmp = R.out.map(s => lin(s.rf)), rfMax = Math.max(...rfAmp);
+      const rfSig = u => R.out.reduce((v, s, i) => v + rfAmp[i] / rfMax * (1 + 0.5 * Math.sin(2 * Math.PI * (u + E * s.tone / 400))) * Math.sin(2 * Math.PI * s.f * 0.02 * u + i), 0);
+      const loSig = u => has('lodead') ? 0 : Math.sin(2 * Math.PI * R.L * 0.02 * u);
+      const ifAmp = R.out.map(s => lin(s.at)), ifMax = Math.max(...ifAmp, lin(NOISE + 6));
+      const ifSig = u => R.out.reduce((v, s, i) => v + ifAmp[i] / ifMax * (1 + 0.5 * Math.sin(2 * Math.PI * (u + E * s.tone / 400))) * Math.sin(2 * Math.PI * s.fi * 0.02 * u + i), 0);
+      noiseSeed = 7 + Math.floor(tms * 40) % 1000;
+      const aud = []; for (let k = 0; k <= 300; k++) aud.push(audio(tms + 5 * k / 300));
+      const M = [
+        { n: 1, label: 'RF amp out', col: 'var(--colour-gain)', x: 155, y: 50, f: rfSig, sc: 1.5, info: `strongest ${fk(R.out[rfAmp.indexOf(rfMax)].f)} kHz` },
+        { n: 2, label: 'LO out', col: 'var(--colour-signal)', x: 380, y: 322, f: loSig, sc: 1, info: has('lodead') ? 'no oscillation' : `${fk(R.L)} kHz` },
+        { n: 3, label: 'Mixer out', col: 'var(--colour-gain)', x: 305, y: 50, f: u => rfSig(u) * loSig(u), sc: 1.5, info: has('lodead') ? 'no products' : 'sums + differences' },
+        { n: 4, label: 'IF out', col: 'var(--colour-gain)', x: 470, y: 50, f: ifSig, sc: 1.5, info: R.best.at > NOISE ? `${fk(R.best.fi)} kHz carrier` : 'nothing in the passband' },
+        { n: 5, label: 'Detector out', col: 'var(--colour-diode)', x: 640, y: 50, f: u => aud[Math.round(u * 300)], sc: 1, info: R.detOK ? 'audio (5 ms)' : 'flat: 0 V' }];
+      let h = '';
+      M.forEach(m => {
+        h += `<g transform="translate(${m.x},${m.y})"><rect width="${MW}" height="${MH}" rx="5" style="fill: var(--colour-panel); stroke: var(--colour-border)" stroke-width="1.5" />`;
+        h += `<circle cx="11" cy="10" r="7" style="fill: ${m.col}" /><text class="tp-num" x="11" y="14" text-anchor="middle" style="font-size:10px">${m.n}</text><text class="mini-label" x="22" y="14" style="fill: ${m.col}">${m.label}</text>`;
+        h += `<line x1="6" y1="52" x2="${MW - 6}" y2="52" style="stroke: var(--colour-label)" stroke-width=".7" stroke-dasharray="3,3" />`;
+        h += `<polyline points="${poly(m.f, 6, MW - 12, 52, 30 / m.sc, m.n === 5 ? 300 : 500)}" fill="none" style="stroke: ${m.col}" stroke-width="1.1" />`;
+        h += `<text class="mini-val" x="6" y="${MH - 14}">${m.info}</text></g>`;
+      });
+      $('gMini').innerHTML = h;
+    }
+    function drawCRO() {
+      const X0 = 50, W = 830, y0 = 90;
+      let g = '';
+      for (let k = 0; k <= 10; k++) g += `<line x1="${X0 + k * W / 10}" y1="10" x2="${X0 + k * W / 10}" y2="170" style="stroke: var(--colour-grid)" />`;
+      g += `<line x1="${X0}" y1="${y0}" x2="${X0 + W}" y2="${y0}" style="stroke: var(--colour-grid)" /><text class="g-lab" x="${X0 - 6}" y="${y0 + 4}" text-anchor="end">0 V</text><text class="g-lab" x="${X0 + W}" y="186" text-anchor="end">10 ms across (1 ms per division)</text>`;
+      noiseSeed = 3 + Math.floor(tms * 40) % 1000;
+      if (R.spk) g += `<polyline points="${poly(u => Math.max(-1.5, Math.min(1.5, audio(tms + 10 * u))), X0, W, y0, 52, 1600)}" fill="none" style="stroke: var(--colour-input-a)" stroke-width="1.3" />`;
+      else g += `<line x1="${X0}" y1="${y0}" x2="${X0 + W}" y2="${y0}" style="stroke: var(--colour-input-a)" stroke-width="1.8" />`;
+      $('cro').innerHTML = g;
+    }
+    function hearText() {
+      if (!R.spk) return 'Silence.';
+      const tones = R.comp.filter(c => c.kind === 'tone').sort((a, b) => b.a - a.a), wh = R.comp.filter(c => c.kind === 'whistle');
+      const nzDb = R.snr;
+      if (!tones.length) return 'Just hiss: no station in the IF passband, so the AGC turns the gain right up.';
+      let t = tones.map((c, i) => `the ${fk(c.s.f)} kHz station (${c.hz} Hz tone${i ? `, ${-Math.round(db(c.a / tones[0].a))} dB down` : ''})`).join(' with ');
+      t = t[0].toUpperCase() + t.slice(1);
+      if (wh.length) t += `, plus a ${fk(wh[0].hz / 1000)} kHz whistle where two carriers beat in the IF`;
+      t += nzDb >= 30 ? ', clean.' : nzDb >= 15 ? `, with a little hiss (SNR ${Math.round(nzDb)} dB).` : `, buried in hiss (SNR ${Math.round(nzDb)} dB).`;
+      return t;
+    }
+    function drawMap() {
+      const X0 = 50, W = 830, rows = [{ y: 40, h: 110, title: 'At the antenna, and after the RF tuned circuits (0–2600 kHz)' }, { y: 200, h: 110, title: 'Mixer output: every station moved to f<tspan dy="3" font-size="9">LO</tspan><tspan dy="-3"> − f and f + f</tspan><tspan dy="3" font-size="9">LO</tspan>' }, { y: 360, h: 110, title: 'IF filter close-up (430–480 kHz): only what lands here is heard' }];
+      const Xw = f => X0 + f / 2600 * W, Xz = f => X0 + (f - 430) / 50 * W;
+      const Yd = (r, d) => r.y + r.h - Math.max(0, Math.min(1, (d + 125) / 85)) * r.h;   // −125 … −40 dBm
+      let g = '', used = [];
+      rows.forEach((r, i) => {
+        g += `<text class="g-head" x="${X0}" y="${r.y - 14}">${r.title}</text><line x1="${X0}" y1="${r.y + r.h}" x2="${X0 + W}" y2="${r.y + r.h}" style="stroke: var(--colour-label)" />`;
+        g += `<line x1="${X0}" y1="${Yd(r, NOISE)}" x2="${X0 + W}" y2="${Yd(r, NOISE)}" style="stroke: var(--colour-label)" stroke-dasharray="3 4" /><text class="g-lab" x="${X0 - 4}" y="${Yd(r, NOISE) + 4}" text-anchor="end">noise</text>`;
+        g += `<text class="g-lab" x="${X0 - 4}" y="${Yd(r, -50) + 4}" text-anchor="end">−50</text><text class="g-lab" x="${X0 - 4}" y="${Yd(r, -80) + 4}" text-anchor="end">−80</text>`;
+        const ticks = i < 2 ? [0, 500, 1000, 1500, 2000, 2500] : [430, 440, 450, 455, 460, 470, 480];
+        ticks.forEach(f => { const x = i < 2 ? Xw(f) : Xz(f); g += `<line x1="${x}" y1="${r.y + r.h}" x2="${x}" y2="${r.y + r.h + 4}" style="stroke: var(--colour-label)" /><text class="g-lab" x="${x}" y="${r.y + r.h + 16}" text-anchor="middle">${f}</text>`; });
+      });
+      g += `<text class="g-lab" x="${X0 + W}" y="${rows[2].y + rows[2].h + 30}" text-anchor="end">kHz · heights in dBm</text>`;
+      const A = rows[0], B = rows[1], C = rows[2];
+      // row A: RF response curve, stations, LO and image
+      let p = ''; for (let k = 0; k <= 400; k++) { const f = 20 + 2580 * k / 400; p += `${Xw(f).toFixed(1)},${(A.y + A.h - Math.max(0, 1 + rfGain(f) / 70) * A.h).toFixed(1)} `; }
+      g += `<polyline points="${p}" fill="none" style="stroke: var(--colour-gain)" stroke-width="1.4" stroke-dasharray="6 3" opacity=".75" /><text class="g-lab" x="${Xw(dial()) + 8}" y="${A.y + 8}" style="fill: var(--colour-gain)">RF tuned circuits</text>`;
+      const L = R.L, img = L + IF;
+      if (!has('lodead')) {
+        g += `<line x1="${Xw(L)}" y1="${A.y - 4}" x2="${Xw(L)}" y2="${B.y + B.h}" style="stroke: var(--colour-signal)" stroke-width="1.5" /><text class="g-lab" x="${Xw(L) + 4}" y="${A.y + 24}" style="fill: var(--colour-signal)">LO ${fk(L)}</text>`;
+        g += `<line x1="${Xw(img)}" y1="${A.y + 30}" x2="${Xw(img)}" y2="${A.y + A.h}" style="stroke: var(--colour-ui-wrong)" stroke-width="1.3" stroke-dasharray="4 3" /><text class="g-lab" x="${Xw(img) + 4}" y="${A.y + 40}" style="fill: var(--colour-ui-wrong)">image ${fk(img)}</text>`;
+      }
+      R.out.forEach(s => {
+        const x = Xw(s.f);
+        g += `<rect x="${x - 4}" y="${Yd(A, s.dbm)}" width="8" height="${A.y + A.h - Yd(A, s.dbm)}" fill="none" style="stroke: ${s.col}" stroke-width="1" opacity=".7" />`;
+        g += `<rect x="${x - 4}" y="${Yd(A, s.rf)}" width="8" height="${A.y + A.h - Yd(A, s.rf)}" style="fill: ${s.col}" />`;
+        if (!has('lodead')) {
+          [[s.fi, 1], [s.fs, .4]].forEach(([f, op]) => { if (f < 2600) { const xb = Xw(f); g += `<rect x="${xb - 3}" y="${Yd(B, s.rf)}" width="6" height="${B.y + B.h - Yd(B, s.rf)}" style="fill: ${s.col}" opacity="${op}" />`; } });
+          if (s.fi > 430 && s.fi < 480) {
+            const xc = Xz(s.fi);
+            g += `<rect x="${xc - 5}" y="${Yd(C, s.rf)}" width="10" height="${C.y + C.h - Yd(C, s.rf)}" fill="none" style="stroke: ${s.col}" stroke-width="1" opacity=".7" />`;
+            g += `<rect x="${xc - 5}" y="${Yd(C, s.at)}" width="10" height="${C.y + C.h - Yd(C, s.at)}" style="fill: ${s.col}" />`;
+            let ly = Math.min(...R.out.filter(o => !has('lodead') && Math.abs(Xz(o.fi) - xc) < 12).map(o => Yd(C, Math.max(o.rf, o.at)))) - 5; used.filter(u => Math.abs(u.x - xc) < 30 && Math.abs(u.y - ly) < 13).forEach(u => ly = Math.min(ly, u.y - 13));
+            used.push({ x: xc, y: ly }); g += `<text class="g-lab" x="${xc}" y="${ly}" text-anchor="middle" style="fill: ${s.col}">${s.f}</text>`;
+          }
+        }
+      });
+      // IF window on row B, passband on row C
+      g += `<rect x="${Xw(IF - 15)}" y="${B.y - 4}" width="${Xw(IF + 15) - Xw(IF - 15)}" height="${B.h + 4}" style="fill: var(--colour-gain)" opacity=".12" /><text class="g-lab" x="${Xw(IF)}" y="${B.y - 6}" text-anchor="middle" style="fill: var(--colour-gain)">IF</text>`;
+      p = ''; for (let k = 0; k <= 300; k++) { const f = 430 + 50 * k / 300; p += `${Xz(f).toFixed(1)},${(C.y + C.h - Math.max(0, 1 + ifGain(f - IF, has('ifwide')) / 60) * C.h).toFixed(1)} `; }
+      g += `<polyline points="${p}" fill="none" style="stroke: var(--colour-gain)" stroke-width="1.4" stroke-dasharray="6 3" opacity=".75" /><text class="g-lab" x="${Xz(IF + 12)}" y="${C.y + 24}" style="fill: var(--colour-gain)">IF filter</text>`;
+      $('map').innerHTML = g;
+      $('stnList').innerHTML = R.out.map(s => `<span style="color:${s.col}">■</span> <span><b>${s.f} kHz</b> ${dk(s.dbm)} dBm, ${s.tone} Hz tone</span>`).join('');
+      const im = R.out.find(s => Math.abs(s.f - img) < 6 && !has('lodead'));
+      $('mapCap').innerHTML = `Outlines: level before the filter; solid: after it. ` + (has('lodead') ? 'With no LO nothing is converted, so nothing reaches 455 kHz.' : `Tuned to ${fk(dial())} kHz, the LO is at ${fk(L)} kHz, so the image is at ${fk(img)} kHz.`)
+        + (im ? (has('rfshort') ? ` <b class="bad">The ${im.f} kHz transmitter sits on the image and nothing stops it before the mixer.</b>` : ` The ${im.f} kHz transmitter sits on the image, but the RF tuned circuits cut it by ${Math.round(-rfGain(im.f))} dB, below the noise.`) : '');
+    }
+    function drawWorking() {
+      const D = dial(), L = R.L, sel = R.best;
+      let h = '<div class="steps-title">Course working</div>';
+      h += `<div>LO = dial + IF = ${fk(D)} + 455 = <span class="eq-ok">${fk(D + IF)} kHz</span>${has('lohigh') ? ` <span class="eq-v">(but this LO is running at ${fk(L)} kHz)</span>` : ''}</div>`;
+      h += `<div>Wanted: f<sub>LO</sub> − f<sub>signal</sub> = ${fk(D + IF)} − ${fk(D)} = <span class="eq-ok">455 kHz</span>; the sum ${fk(D + IF)} + ${fk(D)} = ${fk(2 * D + IF)} kHz is rejected by the IF filter.</div>`;
+      h += `<div>Image = f<sub>signal</sub> + 2 × IF = ${fk(D)} + 910 = <span class="eq-ok">${fk(D + 910)} kHz</span> (${fk(D + 910)} − ${fk(D + IF)} = 455, so it must be stopped before the mixer).</div>`;
+      if (sel.at > NOISE - 3 && !has('lodead')) h += `<div>Strongest station in the IF: ${sel.f} kHz at <span class="eq-v">${dk(sel.at)} dBm</span>; noise ${dk(NOISE)} dBm, so SNR = ${dk(sel.at)} − (${dk(NOISE)}) = <span class="eq-ok">${Math.round(sel.at - NOISE)} dB</span></div>`;
+      $('working').innerHTML = h;
+    }
+    function drawFaultMarks() {
+      const show = !hidden && fault.id !== 'none', X = (x, y) => `<g transform="translate(${x},${y})"><line class="fault-x" x1="-9" y1="-9" x2="9" y2="9" /><line class="fault-x" x1="9" y1="-9" x2="-9" y2="9" /></g>`;
+      const pos = { rfshort: [150, 186], rfdead: [150, 186], lodead: [300, 328], lohigh: [300, 328], ifwide: [470, 186], det: [630, 186], aud: [780, 186] };
+      $('gFault').innerHTML = show ? X(...pos[fault.id]) : '';
+    }
+    function drawStatic() {
+      R = solve();
+      const D = dial();
+      $('vDial').textContent = `${D} kHz`;
+      document.querySelectorAll('#seg-dial button').forEach(b => b.classList.toggle('active', +b.dataset.v === D));
+      $('lAnt').textContent = 'antenna';
+      $('lRf').textContent = `${D} kHz`;
+      $('lLo').textContent = has('lodead') ? 'dead' : `${fk(R.L)} kHz`;
+      $('lIf').textContent = `${IF} kHz`;
+      $('lDet').textContent = ''; $('lAud').textContent = '';
+      $('gWaves').setAttribute('display', R.spk && R.comp.length ? 'inline' : 'none');
+      $('caption').innerHTML = `<b>You hear:</b> ${hearText()}`;
+      $('croCap').innerHTML = hearText();
+      drawMap(); drawWorking(); drawFaultMarks(); updateSound();
+    }
+    function frame(now) {
+      const real = Math.min(0.05, lastReal ? (now - lastReal) / 1000 : 0.016); lastReal = now;
+      if (running) tms += real;
+      drawMinis(); drawCRO();
+      requestAnimationFrame(frame);
+    }
+
+    // ── sound (Web Audio) ──
+    function updateSound() {
+      if (!listen) return;
+      const c = listen.ctx, now = c.currentTime;
+      listen.nodes.forEach(n => { n.g.gain.setTargetAtTime(0, now, 0.03); n.o.stop(now + 0.2); });
+      listen.nodes = [];
+      const on = R.spk;
+      if (on) R.comp.forEach(k => { const o = c.createOscillator(), gg = c.createGain(); o.frequency.value = k.hz; gg.gain.value = 0; o.connect(gg).connect(listen.master); o.start(); gg.gain.setTargetAtTime(Math.min(1, k.a) * (k.kind === 'whistle' ? 0.5 : 1), now, 0.03); listen.nodes.push({ o, g: gg }); });
+      listen.nz.gain.setTargetAtTime(on ? Math.min(0.9, R.nA * 1.6) : 0, now, 0.03);
+    }
+    function toggleListen() {
+      if (listen) { listen.ctx.close(); listen = null; }
+      else {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)(), master = ctx.createGain(); master.gain.value = 0.18; master.connect(ctx.destination);
+        const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; const nz = ctx.createGain(); nz.gain.value = 0; src.connect(nz).connect(master); src.start();
+        listen = { ctx, master, nz, nodes: [] }; updateSound();
+      }
+      $('btnListen').classList.toggle('active', !!listen); $('btnListen').textContent = listen ? '🔊 Listening' : '🔊 Listen';
+    }
+
+    function changed() { drawStatic(); drawMinis(); drawCRO(); }
+    function setDial(v) { $('sDial').value = v; changed(); }
+    function toggleRun() { running = !running; $('btnRun').textContent = running ? '❚❚ Pause' : '▶ Run'; }
+    function resetAll() { if (listen) toggleListen(); if (!running) toggleRun(); $('sDial').value = 1000; pickFault('none'); }
+
+    // ── faults ──
+    function fillFaults() {
+      $('fSel').innerHTML = FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+      $('dSel').innerHTML = FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+    }
+    function pickFault(id) {
+      fault = FAULTS.find(f => f.id === id); hidden = false;
+      $('fSel').value = id; $('diagRow').hidden = true; $('dRes').className = 'diag-result'; $('dRes').innerHTML = '';
+      $('fWhat').innerHTML = fault.what ? `<b>${fault.name}:</b> ${fault.what}` : '';
+      changed();
+    }
+    function mystery() {
+      const pool = FAULTS.filter(f => f.id !== 'none');
+      fault = pool[Math.floor(Math.random() * pool.length)]; hidden = true;
+      $('fSel').value = 'none'; $('diagRow').hidden = false; $('dSel').value = 'none';
+      $('dRes').className = 'diag-result'; $('dRes').innerHTML = 'A fault has been hidden. Tune around, listen, and follow the test points from the antenna to the speaker, then choose your diagnosis.';
+      $('fWhat').innerHTML = '';
+      changed();
+    }
+    function diagnose() {
+      const v = $('dSel').value, ok = v === fault.id;
+      $('dRes').className = 'diag-result ' + (ok ? 'ok' : 'bad');
+      $('dRes').innerHTML = ok ? `✓ Correct: <b>${fault.name}</b>.` : '✗ Not that one. Which is the last test point that looks right? Try tuning to other stations too: does the dial read true, and is anything else coming through?';
+      if (ok) reveal(true);
+    }
+    function reveal(keep) {
+      hidden = false; $('fSel').value = fault.id; $('diagRow').hidden = true;
+      $('fWhat').innerHTML = `<b>${fault.name}:</b> ${fault.what}`;
+      if (!keep) { $('dRes').className = 'diag-result'; $('dRes').innerHTML = `The fault was <b>${fault.name}</b>.`; }
+      changed();
+    }
+
+    $('seg-dial').innerHTML = [612, 774, 1000, 1009, 1300, 1500].map(v => `<button type="button" data-v="${v}" onclick="setDial(${v})">${v} kHz</button>`).join('');
+    fillFaults();
+    resetAll();
+    requestAnimationFrame(frame);
+
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { $('backLink').style.display = ''; }
+
+  </script>
+</body>
+
+</html>
