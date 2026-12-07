@@ -1,0 +1,418 @@
+<!--
+  UEEEC0063 — AM / FM / PM modulator simulator (built 2026-12-07). Companion to modulation_knowledge.html, using its numbers:
+  AM carrier 1000 kHz, 10 V peak, 100 W; message tone 5 kHz; m = (Vmax − Vmin) ÷ (Vmax + Vmin); sidebands fc ± fm; B = 2fm;
+  Pt = Pc(1 + m²/2). FM carrier 100 MHz; deviation ±75 kHz at full level; Carson B ≈ 2(Δf + fm). PM: phase swing ±1 rad at
+  full level, so the frequency swing = φ × fm (grows with pitch).
+  SPECTRUM (real frequencies): AM lines from the Fourier series of the envelope max(0, 1 + m sin), so over-modulation shows
+  its splatter at fc ± 2fm, ± 3fm …; FM / PM lines are Bessel functions Jn(β) at fc ± n·fm (β = Δf ÷ fm, or φ for PM); lines
+  below 1% of the unmodulated carrier are left out.
+  WAVEFORMS: a fixed 1 ms window that scrolls at 1 ms per 4 s. The carrier is drawn at 60 cycles per ms so its cycles can be
+  seen; FM's swing on the drawing is exaggerated in proportion (±40% of the drawn carrier at ±75 kHz).
+  NOISE: "Lightning" adds short amplitude bursts. The AM receiver's envelope detector passes them as clicks; the FM / PM
+  receiver's limiter clips the amplitude flat before detection, so they vanish.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <title>AM / FM Modulator Simulator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .sim-wrap { width: 100%; max-width: 1000px; margin: 0 auto; }
+    .circuit-panel { cursor: default; position: relative; }
+    .back-link-row { width: 100%; max-width: 1000px; margin: 0 auto .5rem; text-align: right; }
+    .intro { color: var(--colour-label); font-size: .85rem; line-height: 1.5; text-align: center; margin: 0 auto 1rem; max-width: 780px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem 1.2rem; max-width: 880px; margin: 0 auto .9rem; }
+    .ctl { font-size: .8rem; color: var(--colour-label); }
+    .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
+    .ctl input[type=range] { width: 100%; }
+    .ctl .ctl-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; }
+    .ctl .ctl-foot .mode-seg button { padding: .25rem .6rem; text-transform: none; white-space: nowrap; font-size: .72rem; letter-spacing: .02em; }
+    .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
+    .ctl.f input[type=range] { accent-color: var(--colour-signal); }
+    .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
+    .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
+    .mode-row button { font-size: .75rem; }
+    .panel { max-width: 880px; margin: 0 auto .9rem; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); }
+    .panel-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .5rem; }
+    .two-col { display: grid; grid-template-columns: 3fr 2fr; gap: .9rem; max-width: 1000px; margin: .9rem auto 0; }
+    @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+    .graph-box { border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: var(--colour-panel); padding: .5rem .6rem .3rem; }
+    .graph-box svg { width: 100%; height: auto; display: block; font-family: 'Share Tech Mono', monospace; }
+    .graph-cap { font-size: .8rem; line-height: 1.5; color: var(--colour-text); margin: .35rem .2rem .2rem; min-height: 2.6em; }
+    .graph-cap b.good { color: var(--colour-ui-correct); }
+    .graph-cap b.bad { color: var(--colour-ui-wrong); }
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 13px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .g-lab { fill: var(--colour-label); font-size: 11px; }
+    .g-head { fill: var(--colour-text-strong); font-size: 12px; font-weight: 700; }
+    .live { font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--colour-panel); stroke-width: 5px; stroke-linejoin: round; }
+    .tp-num { fill: #fff; font-size: 11px; font-weight: 700; }
+    .mini-label { font-size: 11px; font-weight: 700; }
+    .mini-val { font-size: 10px; fill: var(--colour-text); }
+    .mini-now { font-size: 11px; font-weight: 700; }
+    .open-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .short-link { stroke: var(--colour-ui-wrong); stroke-width: 4; stroke-linecap: round; fill: none; }
+    .state-caption { text-align: center; font-size: .88rem; line-height: 1.55; color: var(--colour-text); margin: .7rem auto 0; max-width: 780px; min-height: 3em; }
+    .state-caption b { color: var(--colour-ui-primary); }
+    .state-caption .warn { color: var(--colour-ui-wrong); font-weight: bold; }
+    .state-caption .good { color: var(--colour-ui-correct); font-weight: bold; }
+    .current-equations { max-width: 780px; margin: 1rem auto 0; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); font-family: 'Share Tech Mono', monospace; font-size: .8rem; line-height: 1.9; color: var(--colour-text); }
+    .current-equations sub, .ctl sub, .graph-cap sub, .state-caption sub, .fault-what sub { font-size: .7em; }
+    .steps-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .4rem; }
+    .eq-v { color: var(--colour-voltage-label); }
+    .eq-r { color: var(--colour-resistor-labels); }
+    .eq-c { color: var(--colour-capacitor-labels); }
+    .eq-f { color: var(--colour-signal-labels); }
+    .eq-g { color: var(--colour-gain); }
+    .eq-ok { color: var(--colour-ui-correct); font-weight: bold; }
+    .fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.15; margin: 0 .15em; }
+    .fr > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .2em; }
+    .model-note { max-width: 780px; margin: .8rem auto 0; font-size: .75rem; line-height: 1.5; color: var(--colour-label); text-align: center; }
+    .mode-seg.units button { text-transform: none; letter-spacing: .02em; font-size: .72rem; }  /* unit values: keep nF / µF lower case */
+    .ckt-blk { fill: var(--colour-text-strong); font-size: 13px; font-weight: 700; }
+    .ckt-sub { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .speed-tag { font-size: 12px; font-weight: 700; fill: var(--colour-ui-primary); }
+    .ctl.m input[type=range] { accent-color: var(--colour-signal); }
+  </style>
+</head>
+
+<body>
+  <div class="crumb" id="crumb" data-current="AM / FM Modulator Simulator"></div>
+  <header>
+    <h1>AM / FM Modulator Simulator</h1>
+    <p>Message &amp; Carrier · AM Depth m · Over-modulation · Sidebands &amp; Bandwidth · AM Power · FM Deviation · Carson's Rule · PM · Noise · Interactive Simulator</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <p class="intro">The <b>message</b> (audio) changes one thing about the <b>carrier</b>: its amplitude (AM), its frequency (FM) or its phase (PM). Set how loud and how high the message is, then compare the transmitted wave, the spectrum it takes up, and what a receiver hears when lightning crackles.</p>
+
+  <div class="sim-wrap">
+    <div class="mode-row">
+      <div class="grp">Modulation
+        <div class="mode-seg" id="seg-mode">
+          <button data-v="am" onclick="setMode('am')">AM</button>
+          <button data-v="fm" onclick="setMode('fm')">FM</button>
+          <button data-v="pm" onclick="setMode('pm')">PM</button>
+        </div>
+      </div>
+      <div class="mode-seg">
+        <button type="button" id="btnNoise" onclick="toggleNoise()">Lightning off</button>
+        <button type="button" id="btnRun" class="btn-check" onclick="toggleRun()">❚❚ Pause</button>
+        <button type="button" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="ctl m"><div class="ctl-head"><label for="sFm"><span class="eq-f">Message frequency</span> (pitch: how often)</label><span class="ctl-val" id="vFm"></span></div>
+        <input type="range" id="sFm" min="1" max="15" step="0.5" value="5" oninput="changed()"></div>
+      <div class="ctl m"><div class="ctl-head"><label for="sLv"><span class="eq-f">Message level</span> (loudness: how far)</label><span class="ctl-val" id="vLv"></span></div>
+        <input type="range" id="sLv" min="0" max="150" step="1" value="50" oninput="changed()"></div>
+    </div>
+
+    <div class="circuit-panel" id="circuitPanel">
+      <svg id="circuitSvg" viewBox="0 -10 1000 480" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace">
+<!-- ════════════════════════════════════════════════════════════ -->
+<!--         TRANSMITTER BLOCK DIAGRAM (message + carrier → modulator → antenna)          -->
+<!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── WIRES (signal paths) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── MESSAGE PATH (audio oscillator across and down into the modulator) ── -->
+        <polyline points="190,130 460,130 460,190" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── CARRIER PATH (RF oscillator across and up into the modulator) ── -->
+        <polyline points="190,330 460,330 460,270" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── OUTPUT PATH (modulator across to the antenna, up the mast) ── -->
+        <polyline points="520,230 840,230 840,140" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── BLOCKS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(110,130)">  <!-- ══ AUDIO OSCILLATOR (message) ══ -->
+          <rect x="-80" y="-32" width="160" height="64" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-signal)" stroke-width="2" />
+          <text class="ckt-blk" x="0" y="-8" text-anchor="middle" style="fill: var(--colour-signal)">Message</text>
+          <text class="ckt-sub" x="0" y="8" text-anchor="middle">audio oscillator</text>
+          <text class="ckt-value" id="lFm" x="0" y="24" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(110,330)">  <!-- ══ CARRIER OSCILLATOR (RF) ══ -->
+          <rect x="-80" y="-32" width="160" height="64" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-input-b)" stroke-width="2" />
+          <text class="ckt-blk" x="0" y="-8" text-anchor="middle" style="fill: var(--colour-input-b)">Carrier</text>
+          <text class="ckt-sub" x="0" y="8" text-anchor="middle">RF oscillator, 10 V peak</text>
+          <text class="ckt-value" id="lFc" x="0" y="24" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(460,230)">  <!-- ══ MODULATOR ══ -->
+          <rect x="-60" y="-40" width="120" height="80" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <text class="ckt-blk" id="lMod" x="0" y="-6" text-anchor="middle" style="fill: var(--colour-gain)"></text>
+          <text class="ckt-sub" id="lModSub" x="0" y="12" text-anchor="middle"></text>
+        </g>
+        <g transform="translate(840,140)">  <!-- ══ ANTENNA ══ -->
+          <polyline points="-22,-40 0,0 22,-40" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+          <line x1="0" y1="0" x2="0" y2="-44" style="stroke: var(--colour-series)" stroke-width="2" />
+          <text class="ckt-sub" x="30" y="-20">to air</text>
+          <text class="ckt-value" id="lPwr" x="30" y="-4"></text>
+          <g id="gBolt" display="none"><polygon points="-50,-62 -68,-30 -56,-30 -70,0 -40,-38 -54,-38 -42,-62" style="fill: var(--colour-ui-wrong)" /><text class="ckt-sub" x="-76" y="-30" text-anchor="end" style="fill: var(--colour-ui-wrong)">lightning</text></g>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LABELS & NOTES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <text class="speed-tag" x="990" y="10" text-anchor="end">Slow motion: 1 ms of signal takes 4 s</text>
+        <text class="ckt-sub" x="990" y="460" text-anchor="end">Drawn carrier: 60 cycles per ms so you can see them (really 1000 or more).</text>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── TEST POINTS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(318,146)">  <!-- ══ TP1 message ══ -->
+          <circle cx="-18" cy="-16" r="4" style="fill: var(--colour-panel); stroke: var(--colour-signal)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-signal)" />
+          <text class="tp-num" y="4" text-anchor="middle">1</text>
+        </g>
+        <g transform="translate(318,314)">  <!-- ══ TP2 carrier ══ -->
+          <circle cx="-18" cy="16" r="4" style="fill: var(--colour-panel); stroke: var(--colour-input-b)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-input-b)" />
+          <text class="tp-num" y="4" text-anchor="middle">2</text>
+        </g>
+        <g transform="translate(660,214)">  <!-- ══ TP3 modulated output ══ -->
+          <circle cx="0" cy="16" r="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-gain)" />
+          <text class="tp-num" y="4" text-anchor="middle">3</text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── MINI SCOPES (one beside each test point, built by drawMinis()) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gMini"></g>
+      </svg>
+      <div class="state-caption" id="caption"></div>
+    </div>
+
+    <div class="graph-box" style="max-width:1000px; margin:.9rem auto 0">
+      <div class="panel-title">CRO: ch1 transmitted wave, ch2 audio out of the receiver's detector</div>
+      <svg id="cro" viewBox="0 0 900 370"></svg>
+      <div class="graph-cap" id="croCap"></div>
+    </div>
+
+    <div class="graph-box" style="max-width:1000px; margin:.9rem auto 0">
+      <div class="panel-title">Spectrum analyser (real frequencies)</div>
+      <svg id="spec" viewBox="0 0 900 270"></svg>
+      <div class="graph-cap" id="specCap"></div>
+    </div>
+
+    <div class="current-equations" id="working"></div>
+
+    <p class="model-note">Model: ideal modulators and receivers. Waveforms are slowed (1 ms of signal takes 4 s) and the carrier is drawn far slower than it really is, so its cycles can be seen; FM's frequency swing on the drawing is exaggerated to match. The spectrum uses the real frequencies.</p>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const VC = 10, PC = 100, FC_AM = 1000, FC_FM = 100e3, DEV_MAX = 75, PHI_MAX = 1, NC = 60, WIN = 1, SLOW = 0.25;   // kHz, ms
+    let mode = 'am', noise = false, running = true, tms = 0, lastReal = 0, raf = 0;
+
+    const fm = () => +$('sFm').value;                  // kHz
+    const lv = () => +$('sLv').value / 100;            // 0 … 1.5
+    const mAM = () => lv();
+    const dev = () => mode === 'fm' ? DEV_MAX * lv() : mode === 'pm' ? PHI_MAX * lv() * fm() : 0;   // kHz peak swing
+    const beta = () => mode === 'fm' ? dev() / fm() : PHI_MAX * lv();
+    const fr = (n, d) => `<span class="fr"><span>${n}</span><span>${d}</span></span>`;
+    const k1 = v => v.toFixed(v % 1 ? 1 : 0);
+
+    // ── Bessel Jn(x) by its integral ──
+    function J(n, x) { let s = 0; const N = 240; for (let k = 0; k < N; k++) { const tau = (k + 0.5) / N * Math.PI; s += Math.cos(n * tau - x * Math.sin(tau)); } return s / N; }
+    // ── AM envelope harmonics (over-modulation cuts the envelope off at 0) ──
+    function amLines(m) {
+      const N = 720, a = [0, 0, 0, 0, 0, 0, 0], b = [0, 0, 0, 0, 0, 0, 0];
+      for (let k = 0; k < N; k++) {
+        const th = 2 * Math.PI * k / N, e = Math.max(0, 1 + m * Math.sin(th));
+        for (let h = 0; h < 7; h++) { a[h] += e * Math.cos(h * th) / N * (h ? 2 : 1); b[h] += e * Math.sin(h * th) / N * 2; }
+      }
+      return a.map((v, h) => h ? Math.hypot(v, b[h]) / 2 : v);   // [carrier, each sideband pair member …]
+    }
+    function lines() {             // [{ off (kHz from carrier), amp (× unmodulated carrier) }]
+      const out = [];
+      if (mode === 'am') { const L = amLines(mAM()); L.forEach((a, h) => { if (a >= 0.01) { if (h) { out.push({ off: -h * fm(), amp: a }); out.push({ off: h * fm(), amp: a }); } else out.push({ off: 0, amp: a }); } }); }
+      else { const B = beta(); for (let n = -40; n <= 40; n++) { const a = Math.abs(J(Math.abs(n), B)); if (a >= 0.01) out.push({ off: n * fm(), amp: a }); } }
+      return out;
+    }
+
+    // ── signals at time t (ms) ──
+    const msg = t => Math.sin(2 * Math.PI * fm() * t);
+    function burst(t) {            // lightning: short bursts, fixed to time slots so they scroll with the wave
+      if (!noise) return 0;
+      let s = 0;
+      for (let slot = Math.floor(t / 0.12) - 1; slot <= Math.floor(t / 0.12) + 1; slot++) {
+        const r = Math.abs(Math.sin(slot * 12.9898) * 43758.5453) % 1;
+        if (r > 0.7) { const c = slot * 0.12 + 0.06 * r, w = 0.009; s += 26 * (r - 0.45) * Math.exp(-(((t - c) / w) ** 2)); }
+      }
+      return s;
+    }
+    function tx(t) {               // transmitted wave on the drawing (carrier drawn at NC cycles per ms)
+      const wc = 2 * Math.PI * NC;
+      if (mode === 'am') return VC * Math.max(0, 1 + mAM() * msg(t)) * Math.sin(wc * t);
+      if (mode === 'fm') { const k = 0.4 * lv() * NC; return VC * Math.sin(wc * t - (k / fm()) * Math.cos(2 * Math.PI * fm() * t)); }   // f = NC(1 + 0.4·level·msg)
+      return VC * Math.sin(wc * t + PHI_MAX * lv() * msg(t));
+    }
+    const env = t => mode === 'am' ? VC * Math.max(0, 1 + mAM() * msg(t)) : VC;
+    function heard(t) {            // receiver audio, scaled to ±1 for a full-level message
+      if (mode === 'am') return (env(t) - VC) / VC + burst(t) / VC;     // envelope detector: clicks pass straight through
+      return lv() * msg(t);                                               // limiter flattens the bursts; the detector recovers the message
+    }
+
+    // ── drawing ──
+    const MW = 134, MH = 118;
+    function poly(f, x0, w, y0, sc, t0, span, n) {
+      let p = '';
+      for (let k = 0; k <= n; k++) { const tt = t0 + span * k / n; p += `${(x0 + w * k / n).toFixed(1)},${(y0 - f(tt) * sc).toFixed(1)} `; }
+      return p;
+    }
+    function drawMinis() {
+      const M = [
+        { label: 'Message', col: 'var(--colour-signal)', x: 233, y: 0, f: t => msg(t) * lv(), sc: 1.5, info: `${k1(fm())} kHz · level ${Math.round(lv() * 100)}%` },
+        { label: 'Carrier', col: 'var(--colour-input-b)', x: 233, y: 345, win: 0.2, f: t => VC * Math.sin(2 * Math.PI * NC * t), sc: 12, info: `${mode === 'am' ? FC_AM + ' kHz' : '100 MHz'} · 10 V` },
+        { label: 'Modulated', col: 'var(--colour-gain)', x: 600, y: 250, f: t => tx(t) + burst(t), sc: 26, info: mode === 'am' ? `m = ${mAM().toFixed(2)}` : mode === 'fm' ? `Δf = ±${k1(dev())} kHz` : `±${(PHI_MAX * lv()).toFixed(2)} rad` }];
+      let h = '';
+      M.forEach((m, j) => {
+        const w = m.win || WIN, t0 = tms - w;
+        h += `<g transform="translate(${m.x},${m.y})"><rect width="${MW}" height="${MH}" rx="5" style="fill: var(--colour-panel); stroke: var(--colour-border)" stroke-width="1.5" />`;
+        h += `<circle cx="11" cy="10" r="7" style="fill: ${m.col}" /><text class="tp-num" x="11" y="14" text-anchor="middle" style="font-size:10px">${j + 1}</text><text class="mini-label" x="22" y="14" style="fill: ${m.col}">${m.label}</text>`;
+        h += `<line x1="6" y1="52" x2="${MW - 6}" y2="52" style="stroke: var(--colour-label)" stroke-width=".7" stroke-dasharray="3,3" />`;
+        h += `<polyline points="${poly(m.f, 6, MW - 12, 52, 30 / m.sc, t0, w, 420)}" fill="none" style="stroke: ${m.col}" stroke-width="1.2" />`;
+        h += `<text class="mini-val" x="6" y="${MH - 22}">${m.info}</text><text class="mini-now" x="6" y="${MH - 7}" style="fill: ${m.col}">last ${w === WIN ? '1 ms' : '0.2 ms (zoomed in)'}</text></g>`;
+      });
+      $('gMini').innerHTML = h;
+    }
+    function drawCRO() {
+      const t0 = tms - WIN, X0 = 50, W = 830, sc1 = 3.8, y1 = 125, y2 = 300;
+      let g = '';
+      for (let k = 0; k <= 10; k++) g += `<line x1="${X0 + k * W / 10}" y1="22" x2="${X0 + k * W / 10}" y2="345" style="stroke: var(--colour-grid)" />`;
+      g += `<line x1="${X0}" y1="${y1}" x2="${X0 + W}" y2="${y1}" style="stroke: var(--colour-grid)" /><line x1="${X0}" y1="${y2}" x2="${X0 + W}" y2="${y2}" style="stroke: var(--colour-grid)" />`;
+      g += `<text class="g-lab" x="${X0 - 6}" y="${y1 + 4}" text-anchor="end">0 V</text><text class="g-lab" x="${X0 + W}" y="362" text-anchor="end">1 ms across (0.1 ms per division)</text>`;
+      g += `<text class="g-head" x="${X0}" y="12" style="fill: var(--colour-gain)">ch1 transmitted</text><text class="g-head" x="${X0}" y="238" style="fill: var(--colour-signal)">ch2 receiver audio</text>`;
+      if (mode === 'am') {
+        const m = mAM(), vmax = VC * (1 + m), vmin = Math.max(0, VC * (1 - m));
+        [[vmax, 'V max'], [vmin, 'V min']].forEach(([v, n]) => { g += `<line x1="${X0}" y1="${y1 - v * sc1}" x2="${X0 + W}" y2="${y1 - v * sc1}" style="stroke: var(--colour-voltage-label)" stroke-dasharray="5 4" /><text class="g-lab" x="${X0 - 6}" y="${y1 - v * sc1 + 4}" text-anchor="end" style="fill: var(--colour-voltage-label)">${k1(v)} V</text>`; });
+        g += `<polyline points="${poly(env, X0, W, y1, sc1, t0, WIN, 300)}" fill="none" style="stroke: var(--colour-signal)" stroke-width="1.2" stroke-dasharray="4 3" opacity=".8" />`;
+      }
+      g += `<polyline points="${poly(t => tx(t) + burst(t), X0, W, y1, sc1, t0, WIN, 2400)}" fill="none" style="stroke: var(--colour-gain)" stroke-width="1.1" />`;
+      g += `<polyline points="${poly(t => Math.max(-1.6, Math.min(1.6, heard(t))), X0, W, y2, 28, t0, WIN, 900)}" fill="none" style="stroke: var(--colour-signal)" stroke-width="1.8" />`;
+      $('cro').innerHTML = g;
+      const m = mAM();
+      $('croCap').innerHTML = mode === 'am'
+        ? (m > 1 ? `<b class="bad">Over-modulated</b> (m = ${m.toFixed(2)}): the envelope is cut off at zero, so the receiver's audio has flat bottoms — distortion. ` : `The envelope (dashed) follows the message: V<sub>max</sub> = ${k1(VC * (1 + m))} V, V<sub>min</sub> = ${k1(VC * (1 - m))} V. `)
+          + (noise ? '<b class="bad">Lightning adds to the amplitude, and the envelope detector passes every burst as a click.</b>' : '')
+        : `Constant amplitude (10 V): only the ${mode === 'fm' ? 'spacing of the cycles (frequency)' : 'timing of the cycles (phase)'} carries the message. ` + (noise ? '<b class="good">The receiver\'s limiter clips every burst flat before the detector, so the audio stays clean.</b>' : '');
+    }
+    function drawSpec() {
+      const L = lines(), X0 = 50, W = 830, base = 220, H = 158;
+      const span = mode === 'am' ? 25 : Math.max(60, Math.ceil((Math.max(...L.map(l => Math.abs(l.off))) + fm()) / 20) * 20);
+      const X = off => X0 + W / 2 + off / span * (W / 2);
+      const fcl = mode === 'am' ? FC_AM : FC_FM;
+      const flab = off => mode === 'am' ? `${k1(FC_AM + off)} kHz` : `${(100 + off / 1000).toFixed(3)} MHz`;
+      let g = `<line x1="${X0}" y1="${base}" x2="${X0 + W}" y2="${base}" style="stroke: var(--colour-label)" />`;
+      const step = mode === 'am' ? 5 : span / 4; for (let k = -Math.round(span / step); k <= Math.round(span / step); k++) { const off = step * k; g += `<line x1="${X(off)}" y1="${base}" x2="${X(off)}" y2="${base + 5}" style="stroke: var(--colour-label)" /><text class="g-lab" x="${X(off)}" y="${base + 18}" text-anchor="middle">${mode === 'am' ? k1(FC_AM + off) : k === 0 ? '100 MHz' : (off > 0 ? '+' : '−') + k1(Math.abs(off))}</text>`; }
+      g += `<text class="g-lab" x="${X0 + W}" y="${base + 34}" text-anchor="end">${mode === 'am' ? 'kHz' : 'kHz either side of 100 MHz'}</text>`;
+      const allowed = mode === 'am' ? 2 * fm() : null;
+      L.forEach(l => {
+        const x = X(l.off), hgt = l.amp * H, splat = mode === 'am' && Math.abs(l.off) > fm() + 1e-9;
+        const col = l.off === 0 ? 'var(--colour-input-b)' : splat ? 'var(--colour-ui-wrong)' : 'var(--colour-gain)';
+        g += `<line x1="${x.toFixed(1)}" y1="${base}" x2="${x.toFixed(1)}" y2="${(base - hgt).toFixed(1)}" style="stroke: ${col}" stroke-width="${mode === 'am' ? 4 : 3}" />`;
+        if (mode === 'am' && PC * l.amp * l.amp >= 1) g += `<text class="g-lab" x="${x.toFixed(1)}" y="${(base - hgt - 6).toFixed(1)}" text-anchor="middle" style="fill: ${col}">${+(PC * l.amp * l.amp).toFixed(2)} W</text>`;
+      });
+      // bandwidth bracket
+      let bw, bwTxt;
+      if (mode === 'am') { const lo = Math.min(...L.map(l => l.off)), hi = Math.max(...L.map(l => l.off)); bw = hi - lo; bwTxt = `B = ${k1(bw)} kHz` + (bw > 2 * fm() + 1e-9 ? ' (splatter!)' : ''); }
+      else { bw = 2 * (dev() + fm()); bwTxt = `Carson: B ≈ 2 × (${k1(dev())} + ${k1(fm())}) = ${k1(bw)} kHz`; }
+      const bl = X(-bw / 2), br = X(bw / 2);
+      g += `<line x1="${bl}" y1="28" x2="${br}" y2="28" style="stroke: var(--colour-text)" stroke-width="1.5" /><line x1="${bl}" y1="22" x2="${bl}" y2="34" style="stroke: var(--colour-text)" stroke-width="1.5" /><line x1="${br}" y1="22" x2="${br}" y2="34" style="stroke: var(--colour-text)" stroke-width="1.5" />`;
+      g += `<text class="g-head" x="${(bl + br) / 2}" y="18" text-anchor="middle">${bwTxt}</text>`;
+      $('spec').innerHTML = g;
+      if (mode === 'am') {
+        const side = L.filter(l => l.off !== 0).reduce((s, l) => s + PC * l.amp * l.amp, 0);
+        const car = PC * (L.find(l => l.off === 0) || { amp: 0 }).amp ** 2;
+        $('specCap').innerHTML = `Carrier ${flab(0)} (${+car.toFixed(1)} W) with sidebands at ${flab(-fm())} and ${flab(fm())}. Total power ${(car + side).toFixed(1)} W; the information is only in the sidebands (${side.toFixed(1)} W).` + (mAM() > 1 ? ' <b class="bad">Over-modulation adds extra sidebands (red) further out: splatter that interferes with other stations.</b>' : '');
+      } else {
+        const inside = L.filter(l => Math.abs(l.off) <= dev() + fm() + 1e-9).reduce((s, l) => s + l.amp * l.amp, 0);
+        $('specCap').innerHTML = `${mode === 'fm' ? 'β' : 'Phase swing'} = ${beta().toFixed(2)}: ${L.length} lines above 1%, spaced ${k1(fm())} kHz apart. The total power stays at ${PC} W, shared between them; ${Math.round(inside * 100)}% of it lies inside Carson's bandwidth.` + (mode === 'fm' && dev() > DEV_MAX + 1e-9 ? ' <b class="bad">Over-deviation: more than the ±75 kHz allowed for FM broadcast.</b>' : '');
+      }
+    }
+    function drawWorking() {
+      const F = k1(fm());
+      let h = '<div class="steps-title">Course working</div>';
+      if (mode === 'am') {
+        const m = mAM(), vmax = VC * (1 + m), vmin = Math.max(0, VC * (1 - m));
+        h += `<div>V<sub>max</sub> = ${k1(vmax)} V, V<sub>min</sub> = ${k1(vmin)} V, so m = ${fr('V<sub>max</sub> − V<sub>min</sub>', 'V<sub>max</sub> + V<sub>min</sub>')} = ${fr(`${k1(vmax)} − ${k1(vmin)}`, `${k1(vmax)} + ${k1(vmin)}`)} = <span class="eq-ok">${((vmax - vmin) / (vmax + vmin)).toFixed(2)}</span>${m > 1 ? ' <span class="eq-v">(V<sub>min</sub> can\'t go below 0: over-modulated)</span>' : ''}</div>
+          <div>Sidebands: ${FC_AM} − ${F} = <span class="eq-ok">${k1(FC_AM - fm())} kHz</span> and ${FC_AM} + ${F} = <span class="eq-ok">${k1(FC_AM + fm())} kHz</span>; B = 2 × <span class="eq-f">f<sub>m</sub></span> = <span class="eq-ok">${k1(2 * fm())} kHz</span></div>
+          <div>P<sub>total</sub> = P<sub>c</sub> × (1 + ${fr('m²', '2')}) = 100 × (1 + ${fr(Math.min(m, 1).toFixed(2) + '²', '2')}) = <span class="eq-ok">${(PC * (1 + Math.min(m, 1) ** 2 / 2)).toFixed(1)} W</span>, ${(PC * Math.min(m, 1) ** 2 / 4).toFixed(2)} W in each sideband</div>`;
+      } else if (mode === 'fm') {
+        h += `<div>How far: the level sets the deviation, Δf = ±<span class="eq-ok">${k1(dev())} kHz</span> (±75 kHz at full level). How often: <span class="eq-f">f<sub>m</sub></span> = ${F} kHz, so it swings ${k1(fm() * 1000)} times a second.</div>
+          <div>Carson's rule: B ≈ 2 × (Δf + <span class="eq-f">f<sub>m</sub></span>) = 2 × (${k1(dev())} + ${F}) = <span class="eq-ok">${k1(2 * (dev() + fm()))} kHz</span></div>
+          <div>The amplitude never changes, so the power stays at 100 W, whatever the message.</div>`;
+      } else {
+        h += `<div>PM: the phase swings ±${(PHI_MAX * lv()).toFixed(2)} rad with the message. The frequency follows how fast the phase changes: Δf = phase swing × <span class="eq-f">f<sub>m</sub></span> = ${(PHI_MAX * lv()).toFixed(2)} × ${F} = <span class="eq-ok">±${k1(dev())} kHz</span></div>
+          <div>So with PM a higher-pitched message swings the frequency further, even at the same level (compare with FM, where only the level sets Δf).</div>
+          <div>Carson's rule: B ≈ 2 × (Δf + <span class="eq-f">f<sub>m</sub></span>) = <span class="eq-ok">${k1(2 * (dev() + fm()))} kHz</span></div>`;
+      }
+      $('working').innerHTML = h;
+    }
+    function drawStatic() {
+      $('vFm').textContent = k1(fm()) + ' kHz';
+      $('vLv').textContent = `${Math.round(lv() * 100)}%` + (mode === 'am' ? ` (m = ${mAM().toFixed(2)})` : mode === 'fm' ? ` (±${k1(dev())} kHz)` : ` (±${(PHI_MAX * lv()).toFixed(2)} rad)`);
+      $('lFm').textContent = `${k1(fm())} kHz tone`;
+      $('lFc').textContent = mode === 'am' ? '1000 kHz' : '100 MHz';
+      $('lMod').textContent = mode.toUpperCase() + ' modulator';
+      $('lModSub').textContent = mode === 'am' ? 'varies amplitude' : mode === 'fm' ? 'varies frequency' : 'varies phase';
+      $('lPwr').textContent = mode === 'am' ? `${(PC * amLines(mAM()).reduce((s, a, h) => s + a * a * (h ? 2 : 1), 0)).toFixed(1)} W` : '100 W';
+      $('gBolt').setAttribute('display', noise ? 'inline' : 'none');
+      const m = mAM();
+      $('caption').innerHTML = mode === 'am'
+        ? (m === 0 ? 'No message: just the carrier, at a steady 10 V.' : m > 1 ? `<span class="warn">Over-modulated</span>: m = ${m.toFixed(2)} is above 1, so the carrier switches right off at each trough. The audio distorts and the transmitter splatters onto nearby channels.` : m === 1 ? '<b>100% modulation</b> (m = 1): the envelope just touches zero. The most a broadcaster can use.' : `<b>AM</b>: the carrier's amplitude follows the message. Louder message, deeper "waist" (m = ${m.toFixed(2)}).`)
+        : mode === 'fm' ? (lv() === 0 ? 'No message: just the carrier.' : `<b>FM</b>: the cycles bunch up where the message is high and spread out where it is low. Louder swings further (±${k1(dev())} kHz); higher pitch swings more often.`)
+        : (lv() === 0 ? 'No message: just the carrier.' : `<b>PM</b>: the cycles shift earlier and later with the message. The bunching happens where the message is <i>changing</i> fastest, a quarter cycle before FM's.`);
+      drawWorking(); drawSpec();
+    }
+    function frame(now) {
+      const real = Math.min(0.05, lastReal ? (now - lastReal) / 1000 : 0.016); lastReal = now;
+      if (running) tms += SLOW * real;
+      drawMinis(); drawCRO();
+      raf = requestAnimationFrame(frame);
+    }
+    function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === v)); }
+    function changed() { drawStatic(); drawMinis(); drawCRO(); }
+    function setMode(m) { mode = m; setSeg('seg-mode', m); changed(); }
+    function toggleNoise() { noise = !noise; $('btnNoise').classList.toggle('active', noise); $('btnNoise').textContent = noise ? 'Lightning on' : 'Lightning off'; changed(); }
+    function toggleRun() { running = !running; $('btnRun').textContent = running ? '❚❚ Pause' : '▶ Run'; }
+    function resetAll() { $('sFm').value = 5; $('sLv').value = 50; if (noise) toggleNoise(); if (!running) toggleRun(); setMode('am'); }
+
+    resetAll();
+    raf = requestAnimationFrame(frame);
+
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { $('backLink').style.display = ''; }
+
+  </script>
+</body>
+
+</html>
