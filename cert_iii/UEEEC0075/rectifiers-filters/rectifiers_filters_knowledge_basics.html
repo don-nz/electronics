@@ -44,7 +44,8 @@
     .q-readings td.norm { color: var(--colour-label); font-size: .8rem; padding-left: .6rem; }
     .wave-fig { display: inline-block; margin: .3rem 1rem .5rem 0; vertical-align: top; text-align: center; font-size: .75rem; color: var(--colour-label); }
     .wave-fig svg { display: block; width: 240px; max-width: 100%; }
-  </style>
+      .live-tag { font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--colour-panel); stroke-width: 5px; stroke-linejoin: round; }
+</style>
 </head>
 
 <body>
@@ -198,6 +199,10 @@
           <rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />
           <text class="rv-text" x="310" y="290"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out(peak)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 15.77 V</tspan></text>
         </g>
+              <!-- live reading tags (showTags) -->
+        <text class="live-tag" data-tag="rl1" x="595" y="224" text-anchor="end"></text>
+        <text class="live-tag" data-tag="rl2" x="595" y="242" text-anchor="end"></text>
+        <text class="live-tag" data-tag="d2" x="398" y="78" text-anchor="start"></text>
       </g>
 
       <!-- ════════════════════ FIG-CFILTER — bridge (block) + reservoir capacitor + load ════════════════════ -->
@@ -220,6 +225,9 @@
           <text class="ckt-r-label" x="-22" y="45" text-anchor="end">R<tspan baseline-shift="sub" font-size="11">L</tspan></text></g>
         <text class="ckt-note" x="540" y="66" text-anchor="middle" style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">L</tspan> = 0.5 A</text>
         <text class="ckt-pin" x="140" y="200" text-anchor="middle">12 V secondary</text>
+              <!-- live reading tags (showTags) -->
+        <text class="live-tag" data-tag="rl1" x="585" y="184" text-anchor="end"></text>
+        <text class="live-tag" data-tag="rl2" x="585" y="202" text-anchor="end"></text>
       </g>
 
       <!-- ════════════════════ FIG-LC — choke-input (LC) filter ════════════════════ -->
@@ -674,6 +682,7 @@
       {
         ...CF,
         readings: [['DC volts, across R<sub>L</sub>', '15.2 V'], ['AC volts, across R<sub>L</sub>', '0.8 V']], readingsTitle: 'Multimeter readings',
+        tags: { rl1: 'DC 15.2 V', rl2: 'AC 0.8 V' },
         text: () => `A multimeter on its <b>DC</b> range and then its <b>AC</b> range is connected across <span class="colour-resistor">R<sub>L</sub></span>. What does the AC reading tell you?`,
         hint: () => `On its AC range, a multimeter ignores the steady DC and measures only the part that is changing.`,
         options: () => shuffle([
@@ -690,6 +699,7 @@
       {
         ...BR,
         readings: [['DC output', '13.6 V', 'normal 15.2 V'], ['Ripple (CRO)', '4.5 V p-p at 50 Hz', 'normal 2.3 V p-p at 100 Hz']], readingsTitle: 'Measured on the faulty supply',
+        tags: { rl1: 'DC 13.6 V', rl2: '4.5 V p-p, 50 Hz' },
         text: () => `A bridge-rectified supply (with C1 fitted) gives these readings. What is the most likely fault?`,
         hint: () => `Look at the ripple <b>frequency</b> first. Which type of rectifier gives 50 Hz ripple?`,
         options: () => shuffle([
@@ -706,6 +716,7 @@
       },
       {
         ...BR,
+        tags: { d2: 'short circuit' },
         text: () => `Diode D2 in the bridge fails <b>short circuit</b>. What happens when the supply is switched on?`,
         hint: () => `On the half-cycle when the top of the secondary is positive, D1 conducts. Follow the path through D1 and the shorted D2.`,
         options: () => shuffle([
@@ -722,6 +733,7 @@
       {
         ...CF,
         readings: [['DC output', '12.9 V', 'normal 15.2 V'], ['Ripple (CRO)', '7 V p-p at 100 Hz', 'normal 2.3 V p-p at 100 Hz']], readingsTitle: 'Measured on the faulty supply',
+        tags: { rl1: 'DC 12.9 V', rl2: '7 V p-p, 100 Hz' },
         text: () => `Another bridge supply gives these readings, and it hums through the equipment it powers. What is the most likely fault?`,
         hint: () => `The ripple is still at 100 Hz, so the rectifier is doing full-wave. What sets the <b>size</b> of the ripple?`,
         options: () => shuffle([
@@ -805,7 +817,19 @@
       box.hidden = !r;
       box.innerHTML = r ? `<table><caption>${q.readingsTitle || 'Readings'}</caption>${r.map(([k, v, n]) => `<tr><td>${k}</td><td class="val">${v}</td>${n ? `<td class="norm">(${n})</td>` : ''}</tr>`).join('')}</table>` : '';
     }
-    RENDER_EXTRA = () => { showReveals(); showReadings(); };
+    // Live tags on the drawing: a question's given readings (tags) appear beside the points they were measured at,
+    // and anything that is the answer (tagsAfter) only once it has been answered. Coloured by unit.
+    function showTags() {
+      const q = QUESTIONS[cur] || {}, st = Q[cur] || {};
+      const t = { ...(q.tags || {}), ...(st.ans ? q.tagsAfter || {} : {}) };
+      document.querySelectorAll('[data-tag]').forEach(el => {
+        const v = t[el.dataset.tag] || '';
+        el.textContent = v;
+        el.style.fill = /Ω/.test(v) ? 'var(--colour-resistor-labels)' : /\d\s*m?A\b/.test(v) ? 'var(--colour-current)'
+          : /\d\s*V\b|p-p/.test(v) ? 'var(--colour-voltage-label)' : 'var(--colour-text-strong)';
+      });
+    }
+    RENDER_EXTRA = () => { showReveals(); showReadings(); showTags(); };
 
     initQuizNav();
     resetQuiz();
