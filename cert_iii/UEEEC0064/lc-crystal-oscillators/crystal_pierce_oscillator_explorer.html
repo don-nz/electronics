@@ -1,0 +1,544 @@
+<!--
+  UEEEC0064 — Crystal / Pierce oscillator explorer (built 2026-12-07). Companion to lc_crystal_oscillators_knowledge.html, using
+  its circuit: 74HC04 Pierce clock, Rf 1M, C1 = C2 = 22 pF, X1 10 MHz ±20 ppm (1 ppm = 10 Hz → ±200 Hz).
+  CRYSTAL MODEL (typical 10 MHz AT-cut fundamental): motional C = 20 fF, R = 10 Ω, holder Cp = 5 pF, L set so that the crystal
+  reads exactly 10 MHz with a 16 pF load (22 pF ∥ 22 pF in series = 11 pF, plus 5 pF stray). fs ≈ 9.99524 MHz, fp ≈ 10.0152 MHz.
+  Frequency with load CL: f = fs × (1 + C ÷ (2(Cp + CL))), so wrong load capacitors pull it off.
+  START-UP: the inverter (gm taken as 0.4 mA/V) gives a negative resistance gm ÷ (ω²·C1·C2); it must beat the crystal's loss
+  R(1 + Cp/CL)². Taken as: at least 5× starts reliably, 3–5× marginal, under 3× won't start. Envelope grows with time constant
+  2L ÷ (R_neg − R_loss) from noise until it limits. Slowed: 1 ms of start-up takes 1 s.
+  PROBES: ×10 adds about 12 pF to OSC2, ×1 about 100 pF (enough to stop it, as the quiz says).
+  TEMPERATURE: AT-cut curve Δf ≈ 1×10⁻⁴(T−25)³ − 0.08(T−25) ppm (about ±6 ppm over −20 … 70 °C); the LC oscillator for comparison
+  drifts 40 ppm/°C.
+  FAULTS: crystal cracked (quiz), Rf open, C1 open, C2 shorted, U1b dead, crystal aged (R 40 Ω: marginal start).
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <title>Crystal / Pierce Oscillator Explorer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .sim-wrap { width: 100%; max-width: 1000px; margin: 0 auto; }
+    .circuit-panel { cursor: default; position: relative; }
+    .back-link-row { width: 100%; max-width: 1000px; margin: 0 auto .5rem; text-align: right; }
+    .intro { color: var(--colour-label); font-size: .85rem; line-height: 1.5; text-align: center; margin: 0 auto 1rem; max-width: 780px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem 1.2rem; max-width: 880px; margin: 0 auto .9rem; }
+    .ctl { font-size: .8rem; color: var(--colour-label); }
+    .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
+    .ctl input[type=range] { width: 100%; }
+    .ctl .ctl-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; }
+    .ctl .ctl-foot .mode-seg button { padding: .25rem .6rem; text-transform: none; white-space: nowrap; font-size: .72rem; letter-spacing: .02em; }
+    .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
+    .ctl.f input[type=range] { accent-color: var(--colour-signal); }
+    .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
+    .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
+    .mode-row button { font-size: .75rem; }
+    .panel { max-width: 880px; margin: 0 auto .9rem; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); }
+    .panel-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .5rem; }
+    .two-col { display: grid; grid-template-columns: 3fr 2fr; gap: .9rem; max-width: 1000px; margin: .9rem auto 0; }
+    @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+    .graph-box { border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: var(--colour-panel); padding: .5rem .6rem .3rem; }
+    .graph-box svg { width: 100%; height: auto; display: block; font-family: 'Share Tech Mono', monospace; }
+    .graph-cap { font-size: .8rem; line-height: 1.5; color: var(--colour-text); margin: .35rem .2rem .2rem; min-height: 2.6em; }
+    .graph-cap b.good { color: var(--colour-ui-correct); }
+    .graph-cap b.bad { color: var(--colour-ui-wrong); }
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 13px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 12px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 11px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 14px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-label); font-size: 12px; font-weight: 700; }
+    .g-lab { fill: var(--colour-label); font-size: 11px; }
+    .g-head { fill: var(--colour-text-strong); font-size: 12px; font-weight: 700; }
+    .live { font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--colour-panel); stroke-width: 5px; stroke-linejoin: round; }
+    .tp-num { fill: #fff; font-size: 11px; font-weight: 700; }
+    .mini-label { font-size: 11px; font-weight: 700; }
+    .mini-val { font-size: 10px; fill: var(--colour-text); }
+    .mini-now { font-size: 11px; font-weight: 700; }
+    .open-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .short-link { stroke: var(--colour-ui-wrong); stroke-width: 4; stroke-linecap: round; fill: none; }
+    .state-caption { text-align: center; font-size: .88rem; line-height: 1.55; color: var(--colour-text); margin: .7rem auto 0; max-width: 780px; min-height: 3em; }
+    .state-caption b { color: var(--colour-ui-primary); }
+    .state-caption .warn { color: var(--colour-ui-wrong); font-weight: bold; }
+    .state-caption .good { color: var(--colour-ui-correct); font-weight: bold; }
+    .current-equations { max-width: 780px; margin: 1rem auto 0; padding: .7rem 1rem; border: 1px solid var(--colour-border); border-radius: var(--radius-sm, 6px); background: rgba(var(--colour-label-rgb), .04); font-family: 'Share Tech Mono', monospace; font-size: .8rem; line-height: 1.9; color: var(--colour-text); }
+    .current-equations sub, .ctl sub, .graph-cap sub, .state-caption sub, .fault-what sub { font-size: .7em; }
+    .steps-title { font-family: var(--font-heading, 'Raleway', 'Segoe UI', Arial, sans-serif); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--colour-label); margin-bottom: .4rem; }
+    .eq-v { color: var(--colour-voltage-label); }
+    .eq-r { color: var(--colour-resistor-labels); }
+    .eq-c { color: var(--colour-capacitor-labels); }
+    .eq-f { color: var(--colour-signal-labels); }
+    .eq-g { color: var(--colour-gain); }
+    .eq-ok { color: var(--colour-ui-correct); font-weight: bold; }
+    .fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.15; margin: 0 .15em; }
+    .fr > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .2em; }
+    .model-note { max-width: 780px; margin: .8rem auto 0; font-size: .75rem; line-height: 1.5; color: var(--colour-label); text-align: center; }
+    .mode-seg.units button { text-transform: none; letter-spacing: .02em; font-size: .72rem; }  /* unit values: keep nF / µF lower case */
+    .diag-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+    .diag-row[hidden] { display: none; }
+    .diag-row label { display: flex; flex-direction: column; gap: .25rem; font-size: .75rem; color: var(--colour-ui-primary); font-weight: 700; flex: 1 1 260px; }
+    .diag-row select { font: inherit; font-size: .85rem; font-weight: 400; padding: .45rem .5rem; border: 1px solid var(--colour-border); border-radius: 6px; background: var(--colour-panel); color: var(--colour-text); }
+    .fault-what { margin-top: .6rem; font-size: .86rem; line-height: 1.55; color: var(--colour-text); }
+    .fault-what:empty { display: none; }
+    .diag-result { margin-top: .6rem; line-height: 1.55; font-size: .88rem; }
+    .diag-result:empty { display: none; }
+    .diag-result.ok { color: var(--colour-ui-correct); }
+    .diag-result.bad { color: var(--colour-ui-wrong); }
+    .ckt-l-label { fill: var(--colour-inductor-labels); font-size: 14px; font-weight: 700; }
+    .ckt-sig { fill: var(--colour-signal-labels); font-size: 13px; font-weight: 700; }
+    .speed-tag { font-size: 12px; font-weight: 700; fill: var(--colour-ui-primary); }
+    .fault-x { stroke: var(--colour-ui-wrong); stroke-width: 3; stroke-linecap: round; }
+    .counter-val { font-size: 20px; font-weight: 700; fill: var(--colour-text-strong); }
+    .ctl.t input[type=range] { accent-color: var(--colour-ui-wrong); }
+    .eq-l { color: var(--colour-inductor-labels); }
+  </style>
+</head>
+
+<body>
+  <script>Shapes.use('circuit-components');</script>
+
+  <div class="crumb" id="crumb" data-current="Crystal / Pierce Oscillator Explorer"></div>
+  <header>
+    <h1>Crystal / Pierce Oscillator Explorer</h1>
+    <p>Equivalent Circuit · Series &amp; Parallel Resonance · Load Capacitance · ppm · Start-up · Probe Loading · Temperature against LC · Faults · Interactive Simulator</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <p class="intro">This is the crystal clock found beside most microcontrollers. Change the load capacitors and watch the frequency counter move a few parts per million; clip a scope probe on and see whether it still starts; warm it up and compare it with an LC oscillator.</p>
+
+  <div class="sim-wrap">
+    <div class="mode-row">
+      <div class="grp">C1 = C2
+        <div class="mode-seg units" id="seg-c"></div>
+      </div>
+      <div class="grp">Scope probe on OSC2
+        <div class="mode-seg units" id="seg-p">
+          <button data-v="0" onclick="setProbe(0)">none</button>
+          <button data-v="12" onclick="setProbe(12)">×10 probe</button>
+          <button data-v="100" onclick="setProbe(100)">×1 probe</button>
+        </div>
+      </div>
+    </div>
+    <div class="mode-row">
+      <div class="mode-seg">
+        <button type="button" class="btn-check" onclick="powerOn()">⏻ Power on again</button>
+        <button type="button" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="ctl t"><div class="ctl-head"><label for="sT"><span style="color:var(--colour-ui-wrong)">Temperature</span></label><span class="ctl-val" id="vT"></span></div>
+        <input type="range" id="sT" min="-20" max="70" step="1" value="25" oninput="changed(false)"></div>
+    </div>
+
+    <div class="circuit-panel" id="circuitPanel">
+      <svg id="circuitSvg" viewBox="40 0 960 400" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono',monospace">
+<!-- ════════════════════════════════════════════════════════════ -->
+<!--   PIERCE CRYSTAL CLOCK (74HC04, as the quiz) + WHAT X1 BEHAVES LIKE (equivalent circuit)   -->
+<!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── WIRES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── OSC1 (input stub into U1a) ── -->
+        <line x1="240" y1="110" x2="300" y2="110" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="260" cy="110" r="4" style="fill: var(--colour-series)" />
+        <!-- ── OSC2 to CLK (U1a out, through U1b, to the CLK terminal) ── -->
+        <line x1="382" y1="110" x2="640" y2="110" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="420" cy="110" r="4" style="fill: var(--colour-series)" />
+        <circle cx="640" cy="110" r="5" style="fill: var(--colour-panel); stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── Rf LOOP (OSC1 up, across through Rf, down to OSC2) ── -->
+        <polyline points="260,110 260,40 420,40 420,110" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── LEFT COLUMN (OSC1 down through C1 to the 0 V rail) ── -->
+        <line x1="260" y1="110" x2="260" y2="300" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="260" cy="200" r="4" style="fill: var(--colour-series)" />
+        <!-- ── RIGHT COLUMN (OSC2 down through C2 to the 0 V rail) ── -->
+        <line x1="420" y1="110" x2="420" y2="300" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="420" cy="200" r="4" style="fill: var(--colour-series)" />
+        <!-- ── X1 HORIZONTAL (across between the columns) ── -->
+        <line x1="260" y1="200" x2="420" y2="200" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── 0 V RAIL (under C1 and C2) ── -->
+        <line x1="260" y1="300" x2="420" y2="300" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="340" cy="300" r="4" style="fill: var(--colour-series)" />
+        <!-- ── GROUND STUB (0 V rail to ground) ── -->
+        <line x1="340" y1="300" x2="340" y2="310" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ── EQUIVALENT-CIRCUIT LOOP (series L, C, R down the left; Cp down the right) ── -->
+        <polyline points="880,60 960,60 960,300 880,300 880,60" fill="none" style="stroke: var(--colour-series)" stroke-width="2" />
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── COMPONENTS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(340,40)">  <!-- ══ Rf ══ -->
+          <use href="#resistor-horizontal" />
+          <text class="ckt-r-label" x="0" y="-18" text-anchor="middle">Rf</text>
+          <text class="ckt-value" x="0" y="34" text-anchor="middle">1M</text>
+        </g>
+        <g transform="translate(340,200)">  <!-- ══ X1 ══ -->
+          <rect x="-12" y="-2" width="24" height="4" style="fill: var(--colour-panel)" />
+          <rect x="-6" y="-16" width="12" height="32" style="fill: var(--colour-panel); stroke: var(--colour-signal)" stroke-width="2" />
+          <line x1="-12" y1="-12" x2="-12" y2="12" style="stroke: var(--colour-signal)" stroke-width="2.5" />  <!-- plate -->
+          <line x1="12" y1="-12" x2="12" y2="12" style="stroke: var(--colour-signal)" stroke-width="2.5" />  <!-- plate -->
+          <line x1="-22" y1="0" x2="-12" y2="0" style="stroke: var(--colour-series)" stroke-width="2" />  <!-- lead -->
+          <line x1="12" y1="0" x2="22" y2="0" style="stroke: var(--colour-series)" stroke-width="2" />  <!-- lead -->
+          <text class="ckt-sig" x="0" y="-22" text-anchor="middle">X1</text>
+          <text class="ckt-value" x="0" y="34" text-anchor="middle">10 MHz ±20 ppm</text>
+        </g>
+        <g transform="translate(260,262)">  <!-- ══ C1 ══ -->
+          <use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="-22" y="-4" text-anchor="end">C1</text>
+          <text class="ckt-value" id="lC1" x="-22" y="12" text-anchor="end"></text>
+        </g>
+        <g transform="translate(420,262)">  <!-- ══ C2 ══ -->
+          <use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="22" y="-4">C2</text>
+          <text class="ckt-value" id="lC2" x="22" y="12"></text>
+        </g>
+        <g transform="translate(340,310)">  <!-- ══ GND ══ -->
+          <use href="#ground-shape" />
+        </g>
+        <g transform="translate(300,110)">  <!-- ══ U1a (oscillator inverter) ══ -->
+          <polygon points="0,-36 0,36 72,0" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <circle cx="77" cy="0" r="5" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />  <!-- inverting bubble -->
+          <text class="ckt-block" x="25.92" y="5" text-anchor="middle">U1a</text>
+        </g>
+        <g transform="translate(520,110)">  <!-- ══ U1b (buffer inverter) ══ -->
+          <polygon points="0,-36 0,36 72,0" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <circle cx="77" cy="0" r="5" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />  <!-- inverting bubble -->
+          <text class="ckt-block" x="25.92" y="5" text-anchor="middle">U1b</text>
+        </g>
+        <g transform="translate(880,105)">  <!-- ══ L (motional) ══ -->
+          <g transform="rotate(90)"><rect x="-30" y="-2" width="60" height="4" style="fill: var(--colour-panel)" /><use href="#inductor-shape" /></g>
+          <text class="ckt-l-label" x="-20" y="-2" text-anchor="end">L</text>
+          <text class="ckt-value" id="lL" x="-20" y="14" text-anchor="end"></text>
+        </g>
+        <g transform="translate(880,190)">  <!-- ══ C (motional) ══ -->
+          <use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="-22" y="-2" text-anchor="end">C</text>
+          <text class="ckt-value" x="-22" y="14" text-anchor="end">0.02 pF</text>
+        </g>
+        <g transform="translate(880,215)">  <!-- ══ R (losses) ══ -->
+          <g transform="scale(1,0.85)"><use href="#resistor-vertical" /></g>
+          <text class="ckt-r-label" x="-22" y="30" text-anchor="end">R</text>
+          <text class="ckt-value" id="lR" x="-22" y="46" text-anchor="end"></text>
+        </g>
+        <g transform="translate(960,180)">  <!-- ══ Cp (holder capacitance) ══ -->
+          <use href="#cap-shape-vertical" />
+          <text class="ckt-cap-label" x="16" y="-2">Cp</text>
+          <text class="ckt-value" x="16" y="14">5p</text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── LABELS & NOTES ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <text class="ckt-pin" x="348" y="154" text-anchor="middle">U1 = 74HC04 inverters</text>
+        <text class="ckt-rail-label" x="640" y="94" text-anchor="middle">CLK</text>
+        <text class="ckt-note" x="236" y="100" text-anchor="end">OSC1</text><text class="ckt-note" x="452" y="100">OSC2</text>
+        <text class="ckt-note" x="920" y="40" text-anchor="middle">X1 behaves like:</text>
+        <text class="speed-tag" x="560" y="20" text-anchor="middle" id="lSpeed"></text>
+        <g id="gProbe"></g>
+        <g transform="translate(560,325)">  <!-- ══ FREQUENCY COUNTER on CLK ══ -->
+          <rect width="250" height="62" rx="6" style="fill: var(--colour-panel); stroke: var(--colour-border)" stroke-width="1.5" />
+          <text class="ckt-pin" x="10" y="17">Frequency counter on CLK</text>
+          <text class="counter-val" id="lCount" x="10" y="42"></text>
+          <text class="ckt-pin" id="lPpm" x="10" y="57"></text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── FAULT MARKS (shown only when a fault is shown, not hidden) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gFault"></g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── TEST POINTS ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g transform="translate(240,150)">  <!-- ══ TP1 OSC1 ══ -->
+          <circle cx="20" cy="0" r="4" style="fill: var(--colour-panel); stroke: var(--colour-signal)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-signal)" />
+          <text class="tp-num" y="4" text-anchor="middle">1</text>
+        </g>
+        <g transform="translate(440,150)">  <!-- ══ TP2 OSC2 ══ -->
+          <circle cx="-20" cy="0" r="4" style="fill: var(--colour-panel); stroke: var(--colour-gain)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-gain)" />
+          <text class="tp-num" y="4" text-anchor="middle">2</text>
+        </g>
+        <g transform="translate(660,126)">  <!-- ══ TP3 CLK ══ -->
+          <circle cx="-20" cy="-16" r="4" style="fill: var(--colour-panel); stroke: var(--colour-input-a)" stroke-width="2" />
+          <circle r="8" style="fill: var(--colour-input-a)" />
+          <text class="tp-num" y="4" text-anchor="middle">3</text>
+        </g>
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <!-- ── MINI SCOPES (one beside each test point, built by drawMinis()) ── -->
+        <!-- ════════════════════════════════════════════════════════════ -->
+        <g id="gMini"></g>
+      </svg>
+      <div class="state-caption" id="caption"></div>
+    </div>
+
+    <div class="graph-box" style="max-width:1000px; margin:.9rem auto 0">
+      <div class="panel-title">X1's reactance near resonance</div>
+      <svg id="gx" viewBox="0 0 900 320"></svg>
+      <div class="graph-cap" id="gxCap"></div>
+    </div>
+
+    <div class="graph-box" style="max-width:1000px; margin:.9rem auto 0">
+      <div class="panel-title">Start-up: OSC2 amplitude since power-on</div>
+      <svg id="gs" viewBox="0 0 900 200"></svg>
+      <div class="graph-cap" id="gsCap"></div>
+    </div>
+
+    <div class="graph-box" style="max-width:1000px; margin:.9rem auto 0">
+      <div class="panel-title">Temperature: crystal against an LC oscillator</div>
+      <svg id="gt" viewBox="0 0 900 260"></svg>
+      <div class="graph-cap" id="gtCap"></div>
+    </div>
+
+    <div class="current-equations" id="working"></div>
+
+    <div class="panel" style="margin-top:.9rem">
+      <div class="panel-title">Faults</div>
+      <div class="diag-row">
+        <label>Show a fault <select id="fSel" onchange="pickFault(this.value)"></select></label>
+        <button type="button" class="btn btn-check" onclick="mystery()">Mystery fault</button>
+      </div>
+      <div class="diag-row" id="diagRow" style="margin-top:.6rem" hidden>
+        <label>Your diagnosis <select id="dSel"></select></label>
+        <button type="button" class="btn btn-check" onclick="diagnose()">Check</button>
+        <button type="button" class="btn btn-shuffle" onclick="reveal()">Reveal</button>
+      </div>
+      <div class="diag-result" id="dRes"></div>
+      <div class="fault-what" id="fWhat"></div>
+    </div>
+
+    <p class="model-note">Model: a typical 10 MHz crystal (L, C = 0.02 pF, R = 10 Ω, Cp = 5 pF) cut to read 10 MHz with a 16 pF load; 5 pF of stray capacitance; the inverter's strength is chosen to behave like a typical HC gate. Start-up is slowed (1 ms takes 1 s); the mini scopes show four cycles at 10 MHz.</p>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const F0 = 10e6, CM = 20e-15, CP = 5e-12, CSTRAY = 5e-12, GM = 0.4e-3, CL0 = 16e-12;
+    const FS = F0 / (1 + CM / (2 * (CP + CL0))), LM = 1 / ((2 * Math.PI * FS) ** 2 * CM), FP = FS * (1 + CM / (2 * CP));
+    const CAPS = [10, 15, 22, 33, 47, 100];
+    const FAULTS = [
+      { id: 'none', name: 'No fault' },
+      { id: 'crack', name: 'X1 cracked (board dropped)', what: 'The quartz slice has broken, so there is nothing in the loop to set a frequency. Rf still biases U1a, so OSC1 and OSC2 sit at 2.5 V with no AC, and there is no clock. Replace X1 with the same frequency and load capacitance.' },
+      { id: 'rf', name: 'Rf open circuit', what: 'Without Rf, nothing biases U1a halfway: its input drifts low, its output goes hard high (5 V), and an inverter jammed against a rail has no gain to start an oscillation. OSC1 reads near 0 V instead of 2.5 V: the DC levels give it away.' },
+      { id: 'c1', name: 'C1 open circuit', what: 'With C1 gone, the crystal and C2 no longer make the π network that gives the second 180°. DC levels are normal (2.5 V) but there is no AC anywhere, just like a cracked crystal; checking C1 in circuit (or swapping it) tells them apart.' },
+      { id: 'c2', name: 'C2 short circuit', what: 'OSC2 is shorted to 0 V, so U1a\'s output is held low (and it gets warm), Rf pulls OSC1 down to 0 V too, and U1b\'s output CLK sits high at 5 V. No oscillation.' },
+      { id: 'u1b', name: 'U1b dead (output stuck low)', what: 'The oscillator itself is fine: OSC1 and OSC2 show a clean 10 MHz. But nothing comes out of the buffer: CLK is flat at 0 V. The fault is after the last good test point.' },
+      { id: 'aged', name: 'X1 aged (loss resistance up to 40 Ω)', what: 'The crystal\'s loss resistance has risen from 10 Ω to 40 Ω, so the inverter only just beats it: about 3× instead of 12×. It still starts with 22 pF, but any extra load (a ×10 probe, 33 pF caps, or a cold morning) and it fails to start: the classic "only works sometimes" clock.' }];
+    let cap = 22, probe = 0, fault = FAULTS[0], hidden = false, tStart = 0, lastReal = 0;
+    const has = id => fault.id === id;
+    const tempC = () => +$('sT').value;
+    const xtalPpm = T => 1e-4 * (T - 25) ** 3 - 0.08 * (T - 25);
+    const LC_PPM = 40;
+
+    function model() {
+      const c1 = cap * 1e-12, c2 = (cap + probe) * 1e-12, CL = c1 * c2 / (c1 + c2) + CSTRAY;
+      const R = has('aged') ? 40 : 10;
+      const fLoad = FS * (1 + CM / (2 * (CP + CL)));
+      const f = fLoad * (1 + xtalPpm(tempC()) * 1e-6);
+      const w = 2 * Math.PI * f, rneg = GM / (w * w * c1 * c2), rloss = R * (1 + CP / CL) ** 2, margin = rneg / rloss;
+      const block = has('crack') || has('rf') || has('c1') || has('c2');
+      const starts = !block && margin >= 3;
+      const tau = starts ? 2 * LM / (rneg - rloss) * 1000 : Infinity;   // ms
+      return { c1, c2, CL, R, fLoad, f, ppm: (f / F0 - 1) * 1e6, rneg, rloss, margin, starts, tau, block };
+    }
+    let M = model();
+    const A0 = 1e-4;
+    const amp = t => !M.starts ? 0 : 1 / Math.sqrt(1 + (1 / (A0 * A0) - 1) * Math.exp(-2 * t / M.tau));
+    const tNow = () => tStart;
+    function dcLevels() {          // DC (no-oscillation) levels on OSC1, OSC2, CLK
+      if (has('rf')) return [0.3, 5, 0];
+      if (has('c2')) return [0, 0, 5];
+      return [2.5, 2.5, has('u1b') ? 0 : 2.5];
+    }
+
+    // ── mini scopes ──
+    const MW = 134, MH = 118;
+    function drawMinis(ph) {
+      const A = amp(tNow()), dc = dcLevels(), run = M.starts && A > 0.002;
+      const clkOn = run && A > 0.15 && !has('u1b');
+      const sq = x => Math.tanh(1.6 * x) / Math.tanh(1.6);
+      const W = [
+        { n: 1, label: 'OSC1', col: 'var(--colour-signal)', x: 60, y: 165, f: u => run ? 2.5 + 1.5 * A * Math.sin(u) : dc[0], info: run ? `2.5 V DC, ${(3 * A).toFixed(A < 0.1 ? 2 : 1)} V p-p` : `${dc[0]} V DC, no AC` },
+        { n: 2, label: 'OSC2', col: 'var(--colour-gain)', x: 490, y: 172, f: u => run ? 2.5 - 2.2 * A * sq(Math.sin(u)) : dc[1], info: run ? `2.5 V DC, ${(4.4 * A).toFixed(A < 0.1 ? 2 : 1)} V p-p` : `${dc[1]} V DC, no AC` },
+        { n: 3, label: 'CLK', col: 'var(--colour-input-a)', x: 650, y: 150, f: u => clkOn ? (Math.sin(u) > 0 ? 5 : 0) : dc[2], info: clkOn ? '0–5 V square' : `${dc[2]} V, no clock` }];
+      let h = '';
+      W.forEach(m => {
+        h += `<g transform="translate(${m.x},${m.y})"><rect width="${MW}" height="${MH}" rx="5" style="fill: var(--colour-panel); stroke: var(--colour-border)" stroke-width="1.5" />`;
+        h += `<circle cx="11" cy="10" r="7" style="fill: ${m.col}" /><text class="tp-num" x="11" y="14" text-anchor="middle" style="font-size:10px">${m.n}</text><text class="mini-label" x="22" y="14" style="fill: ${m.col}">${m.label}</text>`;
+        h += `<line x1="6" y1="${83}" x2="${MW - 6}" y2="83" style="stroke: var(--colour-label)" stroke-width=".7" stroke-dasharray="3,3" /><text class="mini-val" x="${MW - 6}" y="80" text-anchor="end" style="font-size:8px">0 V</text>`;
+        let p = ''; for (let k = 0; k <= 240; k++) { const u = k / 240; p += `${(6 + (MW - 12) * u).toFixed(1)},${(83 - m.f(2 * Math.PI * 4 * u + ph) * 12).toFixed(1)} `; }
+        h += `<polyline points="${p}" fill="none" style="stroke: ${m.col}" stroke-width="1.3" />`;
+        h += `<text class="mini-val" x="6" y="${MH - 8}">${m.info}</text></g>`;
+      });
+      $('gMini').innerHTML = h;
+      const on = clkOn;
+      $('lCount').textContent = on ? `${Math.round(M.f).toLocaleString('en-AU').replace(/,/g, ' ')} Hz` : '— no signal —';
+      $('lPpm').textContent = on ? `${M.ppm >= 0 ? '+' : '−'}${Math.abs(M.ppm).toFixed(1)} ppm from 10 MHz${Math.abs(M.ppm) > 20 ? ' (outside ±20 ppm)' : ''}` : '';
+    }
+
+    // ── graphs ──
+    function Xc(f) {              // crystal reactance (Ω) at f, including Cp
+      const w = 2 * Math.PI * f, zr = M.R, zi = w * LM - 1 / (w * CM), yc = w * CP;
+      // Z = Zm ∥ (1 / jωCp): Y = 1/Zm + jωCp
+      const d = zr * zr + zi * zi, yr = zr / d, yi = -zi / d + yc, dy = yr * yr + yi * yi;
+      return -yi / dy;
+    }
+    function drawReact() {
+      const X0 = 70, W = 800, yM = 150, H = 120, f0 = FS - 6000, f1 = FP + 6000;
+      const X = f => X0 + (f - f0) / (f1 - f0) * W;
+      const S = x => Math.sign(x) * Math.log10(1 + Math.abs(x) / 10) / 5;      // 10 Ω … 1 MΩ → 0 … 1
+      const Y = x => yM - Math.max(-1, Math.min(1, S(x))) * H;
+      let g = `<rect x="${X(FS)}" y="${yM - H}" width="${X(FP) - X(FS)}" height="${H}" style="fill: var(--colour-gain)" opacity=".08" />`;
+      [-1e5, -1e3, 0, 1e3, 1e5].forEach(v => g += `<line x1="${X0}" y1="${Y(v)}" x2="${X0 + W}" y2="${Y(v)}" style="stroke: var(--colour-grid)" /><text class="g-lab" x="${X0 - 6}" y="${Y(v) + 4}" text-anchor="end">${v === 0 ? '0' : (v > 0 ? '+' : '−') + (Math.abs(v) >= 1e5 ? '100k' : '1k')}</text>`);
+      g += `<text class="g-lab" x="${X0}" y="${yM - H - 8}">X (Ω), + inductive</text><text class="g-lab" x="${X0}" y="${yM + H + 14}">− capacitive</text>`;
+      let p = '', prev = null;
+      for (let k = 0; k <= 1600; k++) { const f = f0 + (f1 - f0) * k / 1600, x = Xc(f), y = Y(x); if (prev !== null && Math.abs(y - prev) > H) p += '" fill="none" style="stroke: var(--colour-signal)" stroke-width="2" /><polyline points="'; p += `${X(f).toFixed(1)},${y.toFixed(1)} `; prev = y; }
+      g += `<polyline points="${p}" fill="none" style="stroke: var(--colour-signal)" stroke-width="2" />`;
+      const xNeed = 1 / (2 * Math.PI * M.fLoad * M.CL);
+      g += `<line x1="${X0}" y1="${Y(xNeed)}" x2="${X0 + W}" y2="${Y(xNeed)}" style="stroke: var(--colour-capacitor)" stroke-dasharray="6 4" /><text class="g-lab" x="${X0 + W}" y="${Y(xNeed) - 5}" text-anchor="end" style="fill: var(--colour-capacitor-labels)">needed to resonate with the ${(M.CL * 1e12).toFixed(1)} pF load: +${Math.round(xNeed)} Ω</text>`;
+      [[FS, 'fs'], [FP, 'fp']].forEach(([f, n]) => g += `<line x1="${X(f)}" y1="${yM + H}" x2="${X(f)}" y2="${yM + H + 6}" style="stroke: var(--colour-label)" /><text class="ckt-sig" x="${X(f)}" y="${yM + H + 22}" text-anchor="middle">f<tspan baseline-shift="sub" font-size="10">${n.slice(1)}</tspan></text><text class="g-lab" x="${X(f)}" y="${yM + H + 36}" text-anchor="middle">${(f / 1e6).toFixed(4)} MHz</text>`);
+      g += `<text class="g-lab" x="${(X(FS) + X(FP)) / 2}" y="${yM - H + 14}" text-anchor="middle" style="fill: var(--colour-gain)">inductive: the Pierce runs in here</text>`;
+      const xo = X(M.fLoad);
+      g += `<line x1="${xo}" y1="${yM - H}" x2="${xo}" y2="${yM + H}" style="stroke: var(--colour-gain)" stroke-width="1.5" /><circle cx="${xo}" cy="${Y(xNeed)}" r="5" style="fill: var(--colour-gain)" /><text class="g-lab" x="${xo + 6}" y="${yM + H - 8}" style="fill: var(--colour-gain)">runs at ${(M.fLoad / 1e6).toFixed(6)} MHz</text>`;
+      $('gx').innerHTML = g;
+      $('gxCap').innerHTML = `Below f<sub>s</sub> and above f<sub>p</sub> the crystal acts like a capacitor. At f<sub>s</sub> (series resonance) L and C cancel, leaving just R. Between f<sub>s</sub> and f<sub>p</sub> it acts like an inductor, rising very steeply; the oscillator settles where that inductance resonates with the load capacitance. Bigger load capacitors move the point down towards f<sub>s</sub>; smaller ones move it up.`;
+    }
+    function drawStart() {
+      const X0 = 60, W = 810, y0 = 170, H = 140, span = M.starts ? Math.max(3, Math.ceil(M.tau * 14)) : 5;
+      const X = t => X0 + t / span * W, Y = a => y0 - a * H;
+      let g = '';
+      for (let k = 0; k <= span; k++) g += `<line x1="${X(k)}" y1="${y0 - H}" x2="${X(k)}" y2="${y0}" style="stroke: var(--colour-grid)" /><text class="g-lab" x="${X(k)}" y="${y0 + 16}" text-anchor="middle">${k}</text>`;
+      g += `<line x1="${X0}" y1="${y0}" x2="${X0 + W}" y2="${y0}" style="stroke: var(--colour-label)" /><text class="g-lab" x="${X0 + W}" y="${y0 + 28}" text-anchor="end">ms since power-on</text><text class="g-lab" x="${X0 - 6}" y="${Y(1) + 4}" text-anchor="end">full</text>`;
+      let p = ''; for (let k = 0; k <= 400; k++) { const t = span * k / 400; p += `${X(t).toFixed(1)},${Y(amp(t)).toFixed(1)} `; }
+      g += `<polyline points="${p}" fill="none" style="stroke: var(--colour-gain)" stroke-width="1.4" stroke-dasharray="5 4" opacity=".5" />`;
+      const tn = Math.min(tNow(), span);
+      p = ''; for (let k = 0; k <= 400; k++) { const t = tn * k / 400; p += `${X(t).toFixed(1)},${Y(amp(t)).toFixed(1)} `; }
+      g += `<polyline points="${p}" fill="none" style="stroke: var(--colour-gain)" stroke-width="2.4" /><line x1="${X(tn)}" y1="${y0 - H}" x2="${X(tn)}" y2="${y0}" style="stroke: var(--colour-ui-primary)" />`;
+      $('gs').innerHTML = g;
+      const t90 = M.starts ? M.tau / 2 * Math.log((1 / (A0 * A0) - 1) / (1 / 0.81 - 1)) : 0;
+      $('gsCap').innerHTML = hidden && !M.starts ? '<b class="bad">Never starts.</b>' : M.starts ? `It starts from tiny noise and grows a little each cycle, reaching full amplitude after about <b>${t90.toFixed(1)} ms</b> (${Math.round(t90 * 1e-3 * M.f / 1000)} thousand cycles). The crystal's huge Q makes it slow to start, just as it makes it slow to wander.` : `<b class="bad">Never starts:</b> ${M.block ? 'the loop is broken, so there is nothing to grow.' : `the inverter's negative resistance (${Math.round(M.rneg)} Ω) is only ${M.margin.toFixed(1)}× the crystal's loss (${Math.round(M.rloss)} Ω); it needs about 3× or more.`}`;
+    }
+    function drawTemp() {
+      const T = tempC(), xs = [[60, 400], [500, 840]], tx = (i, t) => xs[i][0] + (t + 20) / 90 * (xs[i][1] - xs[i][0]);
+      const y0 = 125, H = 95, YA = p => y0 - Math.max(-1.05, Math.min(1.05, p / 2000)) * H, YB = p => y0 - Math.max(-1.05, Math.min(1.05, p / 25)) * H;
+      let g = '';
+      [[0, YA, [-2000, -1000, 0, 1000, 2000], 'Crystal and LC (±2000 ppm)'], [1, YB, [-20, -10, 0, 10, 20], 'Crystal close-up (±25 ppm)']].forEach(([i, Yf, ticks, t]) => {
+        g += `<text class="g-head" x="${xs[i][0]}" y="16">${t}</text>`;
+        ticks.forEach(v => g += `<line x1="${xs[i][0]}" y1="${Yf(v)}" x2="${xs[i][1]}" y2="${Yf(v)}" style="stroke: var(--colour-grid)" /><text class="g-lab" x="${xs[i][0] - 4}" y="${Yf(v) + 4}" text-anchor="end">${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}</text>`);
+        [-20, 0, 25, 50, 70].forEach(tt => g += `<text class="g-lab" x="${tx(i, tt)}" y="${y0 + H + 18}" text-anchor="middle">${tt < 0 ? '−' + (-tt) : tt}°</text>`);
+      });
+      g += `<rect x="${xs[1][0]}" y="${YB(20)}" width="${xs[1][1] - xs[1][0]}" height="${YB(-20) - YB(20)}" style="fill: var(--colour-ui-correct)" opacity=".08" /><text class="g-lab" x="${xs[1][1] - 4}" y="${YB(20) + 12}" text-anchor="end" style="fill: var(--colour-ui-correct)">±20 ppm (marked tolerance)</text>`;
+      const curve = (i, Yf, fn) => { let p = ''; for (let k = 0; k <= 180; k++) { const t = -20 + 90 * k / 180; p += `${tx(i, t).toFixed(1)},${Yf(fn(t)).toFixed(1)} `; } return p; };
+      g += `<polyline points="${curve(0, YA, t => LC_PPM * (t - 25))}" fill="none" style="stroke: var(--colour-inductor)" stroke-width="2" /><text class="g-lab" x="${tx(0, 62)}" y="${YA(LC_PPM * 37) - 8}" text-anchor="end" style="fill: var(--colour-inductor-labels)">LC oscillator</text>`;
+      g += `<polyline points="${curve(0, YA, xtalPpm)}" fill="none" style="stroke: var(--colour-signal)" stroke-width="2.4" /><text class="g-lab" x="${tx(0, -18)}" y="${YA(0) - 6}" style="fill: var(--colour-signal)">crystal</text>`;
+      g += `<polyline points="${curve(1, YB, xtalPpm)}" fill="none" style="stroke: var(--colour-signal)" stroke-width="2.4" />`;
+      [[0, YA, LC_PPM * (T - 25), 'var(--colour-inductor)'], [0, YA, xtalPpm(T), 'var(--colour-signal)'], [1, YB, xtalPpm(T), 'var(--colour-signal)']].forEach(([i, Yf, p, c]) => g += `<circle cx="${tx(i, T)}" cy="${Yf(p)}" r="5" style="fill: ${c}" />`);
+      g += `<line x1="${tx(0, T)}" y1="${y0 - H}" x2="${tx(0, T)}" y2="${y0 + H}" style="stroke: var(--colour-ui-wrong)" stroke-dasharray="3 3" /><line x1="${tx(1, T)}" y1="${y0 - H}" x2="${tx(1, T)}" y2="${y0 + H}" style="stroke: var(--colour-ui-wrong)" stroke-dasharray="3 3" />`;
+      $('gt').innerHTML = g;
+      const pl = LC_PPM * (T - 25), px = xtalPpm(T), sd = p => (Math.abs(p) * 0.0864).toFixed(Math.abs(p) * 0.0864 < 10 ? 1 : 0);
+      $('gtCap').innerHTML = `At ${T} °C the crystal is ${px >= 0 ? '+' : '−'}${Math.abs(px).toFixed(1)} ppm (${Math.round(Math.abs(px) * 10)} Hz, ${sd(px)} s a day as a clock); the LC oscillator is ${pl >= 0 ? '+' : '−'}${Math.abs(pl)} ppm (${(Math.abs(pl) * 10 / 1000).toFixed(1)} kHz, ${sd(pl)} s a day).`;
+    }
+    function drawWorking() {
+      const c1 = cap, c2 = cap + probe, cs = c1 * c2 / (c1 + c2);
+      let h = '<div class="steps-title">Course working</div>';
+      h += `<div>Tolerance: 1 ppm of 10 MHz = ${'10 000 000 ÷ 1 000 000'} = 10 Hz, so ±20 ppm = <span class="eq-ok">±200 Hz</span> (9 999 800 to 10 000 200 Hz).</div>`;
+      h += `<div>Now: ${Math.round(M.f).toLocaleString('en-AU').replace(/,/g, ' ')} Hz is ${M.ppm >= 0 ? '+' : '−'}${Math.abs(M.ppm).toFixed(1)} ppm = ${Math.round(Math.abs(M.f - F0))} Hz off; as a clock ${(Math.abs(M.ppm) * 0.0864).toFixed(1)} s a day (ppm × 0.0864).</div>`;
+      h += `<div>Load capacitance: <span class="eq-c">C1</span> and <span class="eq-c">C2</span> in series = ${fr(`${c1} × ${c2}`, `${c1} + ${c2}`)} = ${cs.toFixed(1)} pF, + 5 pF stray = <span class="eq-ok">${(cs + 5).toFixed(1)} pF</span> (this crystal is cut for 16 pF).</div>`;
+      h += `<div>Start-up: the inverter's negative resistance ≈ <span class="eq-v">${Math.round(M.rneg)} Ω</span> against the crystal's loss ≈ ${Math.round(M.rloss)} Ω: <span class="${M.margin >= 5 ? 'eq-ok' : 'eq-v'}">${M.margin.toFixed(1)}×</span> (${M.margin >= 5 ? 'starts reliably' : M.margin >= 3 ? 'marginal: aim for 5× or more' : 'too little: won\'t start'}).</div>`;
+      $('working').innerHTML = h;
+    }
+    const fr = (n, d) => `<span class="fr"><span>${n}</span><span>${d}</span></span>`;
+    function drawStatic() {
+      M = model();
+      $('vT').textContent = `${tempC()} °C`;
+      $('lC1').textContent = `${cap}p`; $('lC2').textContent = `${cap}p`;
+      $('lL').textContent = `${(LM * 1e3).toFixed(1)} mH`; $('lR').textContent = `${M.R} Ω`;
+      $('lSpeed').textContent = 'Start-up slowed: 1 ms takes 1 s';
+      $('gProbe').innerHTML = probe ? `<g transform="translate(420,224)"><circle r="3.5" style="fill: var(--colour-ui-primary)" /><line x1="0" y1="0" x2="40" y2="0" style="stroke: var(--colour-ui-primary)" stroke-width="3" stroke-linecap="round" /><rect x="38" y="-5" width="24" height="10" rx="3" style="fill: var(--colour-ui-primary)" /><text class="ckt-pin" x="10" y="106" style="fill: var(--colour-ui-primary)">${probe === 100 ? '×1 probe: +100 pF' : '×10 probe: +12 pF'}</text></g>` : '';
+      const X = (x, y) => `<g transform="translate(${x},${y})"><line class="fault-x" x1="-9" y1="-9" x2="9" y2="9" /><line class="fault-x" x1="9" y1="-9" x2="-9" y2="9" /></g>`;
+      const pos = { crack: [370, 182], rf: [372, 24], c1: [238, 240], c2: [442, 240], u1b: [556, 74], aged: [370, 182] };
+      $('gFault').innerHTML = fault.id !== 'none' && !hidden ? X(...pos[fault.id]) : '';
+      const sym = !M.starts ? 'Not oscillating: there is no AC at OSC1 or OSC2.' : has('u1b') ? 'OSC1 and OSC2 oscillate, but there is no clock out.' : `Running at ${(M.f / 1e6).toFixed(6)} MHz (${M.ppm >= 0 ? '+' : '−'}${Math.abs(M.ppm).toFixed(1)} ppm).`;
+      const why = hidden ? '' : !M.starts && !M.block ? ` The inverter only beats the crystal's loss ${M.margin.toFixed(1)}×: not enough to start.` : M.starts && M.margin < 5 ? ` <span class="warn">Marginal start-up (${M.margin.toFixed(1)}×):</span> a cold morning or a weaker crystal and it won't start.` : M.starts && Math.abs(M.ppm) > 20 ? ` <span class="warn">Outside the ±20 ppm tolerance:</span> ${probe ? 'the probe\'s capacitance adds to the load and pulls it off frequency.' : 'the load capacitors are pulling it off frequency.'}` : '';
+      $('caption').innerHTML = sym + why;
+      drawReact(); drawStart(); drawTemp(); drawWorking();
+    }
+    function frame(now) {
+      const real = Math.min(0.05, lastReal ? (now - lastReal) / 1000 : 0.016); lastReal = now;
+      tStart += real;                       // 1 ms of start-up per real second
+      drawMinis(now / 600);
+      if (tStart < 40) drawStart();
+      requestAnimationFrame(frame);
+    }
+    function changed(restart) { drawStatic(); if (restart) powerOn(); }
+    function powerOn() { tStart = 0; drawStart(); }
+    function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === String(v))); }
+    function setCap(v) { cap = v; setSeg('seg-c', v); changed(true); }
+    function setProbe(v) { probe = v; setSeg('seg-p', v); changed(true); }
+    function resetAll() { $('sT').value = 25; probe = 0; setSeg('seg-p', 0); pickFault('none'); setCap(22); }
+
+    // ── faults ──
+    function fillFaults() {
+      $('fSel').innerHTML = FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+      $('dSel').innerHTML = FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+    }
+    function pickFault(id) {
+      fault = FAULTS.find(f => f.id === id); hidden = false;
+      $('fSel').value = id; $('diagRow').hidden = true; $('dRes').className = 'diag-result'; $('dRes').innerHTML = '';
+      $('fWhat').innerHTML = fault.what ? `<b>${fault.name}:</b> ${fault.what}` : '';
+      changed(true);
+    }
+    function mystery() {
+      const pool = FAULTS.filter(f => f.id !== 'none');
+      fault = pool[Math.floor(Math.random() * pool.length)]; hidden = true;
+      $('fSel').value = 'none'; $('diagRow').hidden = false; $('dSel').value = 'none';
+      $('dRes').className = 'diag-result'; $('dRes').innerHTML = 'A fault has been hidden. Read the DC levels and the scopes at each test point, try the probe and the load capacitors, then choose your diagnosis.';
+      $('fWhat').innerHTML = '';
+      changed(true);
+    }
+    function diagnose() {
+      const v = $('dSel').value, ok = v === fault.id;
+      $('dRes').className = 'diag-result ' + (ok ? 'ok' : 'bad');
+      $('dRes').innerHTML = ok ? `✓ Correct: <b>${fault.name}</b>.` : '✗ Not that one. Are the DC levels at OSC1 and OSC2 right (about 2.5 V)? Is there AC there? Is the clock missing only after U1b? Does it start with one setting but not another?';
+      if (ok) reveal(true);
+    }
+    function reveal(keep) {
+      hidden = false; $('fSel').value = fault.id; $('diagRow').hidden = true;
+      $('fWhat').innerHTML = `<b>${fault.name}:</b> ${fault.what}`;
+      if (!keep) { $('dRes').className = 'diag-result'; $('dRes').innerHTML = `The fault was <b>${fault.name}</b>.`; }
+      changed(false);
+    }
+
+    $('seg-c').innerHTML = CAPS.map(c => `<button data-v="${c}" onclick="setCap(${c})">${c} pF</button>`).join('');
+    fillFaults();
+    resetAll();
+    requestAnimationFrame(frame);
+
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { $('backLink').style.display = ''; }
+
+  </script>
+</body>
+
+</html>
