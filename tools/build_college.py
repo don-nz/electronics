@@ -202,7 +202,11 @@ def build_college(path, out_dir, theme='tafe'):
     back_code = r"\n\s*if \(history\.length > 1\) \{[^}]*menuLink[^}]*\}\s*\n\s*function goBack\(e\)[^\n]*\n"
     # …or the other way round: goBack first, then (after comments) the block that shows the link
     back_code_2 = r"\n\s*function goBack\(e\)[^\n]*\n(?:\s*//[^\n]*\n)*\s*if \(history\.length > 1\) \{[^}]*menuLink[^}]*\}\s*\n"
-    body = re.sub(r'<script>(.*?)</script>', lambda m: '<script>' + re.sub(back_code_2, '\n', re.sub(back_code, '\n', m.group(1))) + '</script>', body, flags=re.S)
+    # …or the block that shows the link on its own (with its comment lines), wherever goBack is: the link is
+    # gone from the college page, so left in, it stops the page script on a missing element
+    back_code_3 = r"\n(?:[ \t]*//[^\n]*\n)*[ \t]*if \(history\.length > 1\) \{\s*document\.getElementById\('menuLink'\)\.style\.display = '';\s*\}[ \t]*(?=\n)"
+    strip_back = lambda js: re.sub(back_code_3, '', re.sub(back_code_2, '\n', re.sub(back_code, '\n', js)))
+    body = re.sub(r'<script>(.*?)</script>', lambda m: '<script>' + strip_back(m.group(1)) + '</script>', body, flags=re.S)
     last = list(re.finditer(r'<script>', body))[-1]   # after the page markup, so the toggle button exists when it first runs
     body = body[:last.start()] + inline_js(theme_js) + '\n  ' + body[last.start():]
 
@@ -214,7 +218,7 @@ def build_college(path, out_dir, theme='tafe'):
         head += '  ' + inline_js(shapes) + '\n'
     # inplace-zoom.js: loaded by the sims directly, and fetched by quiz-engine.js at run time — which a
     # bundled page can't do, so it goes in whenever the engine does
-    for lib in ('inplace-zoom.js', 'quiz-engine.js', 'waveform-builder.js'):
+    for lib in ('inplace-zoom.js', 'quiz-engine.js', 'interactive-circuit.js', 'waveform-builder.js'):
         if uses(page, lib) or (lib == 'inplace-zoom.js' and uses(page, 'quiz-engine.js')):
             head += '  ' + inline_js(asset(lib)) + '\n'
     head += '</head>\n\n'
