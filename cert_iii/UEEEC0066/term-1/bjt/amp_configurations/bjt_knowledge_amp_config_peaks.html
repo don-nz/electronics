@@ -157,6 +157,8 @@
     :root[data-theme="light"] .modal-inner {
       background: linear-gradient(rgba(var(--colour-label-rgb), .08), rgba(var(--colour-label-rgb), .08)), var(--colour-bg);
     }
+    /* Calc-chain answer options (formula = substitution = value) */
+    .calc-option { font-size: .9em; }
   </style>
 </head>
 
@@ -1305,85 +1307,77 @@
     function gapsNPN() { return { A: r2(V.vcc - VC), B: r2(VC) }; }
     function gapsPNP() { return { A: r2(V_PNP.vcc - VE_PNP), B: r2(VE_PNP) }; }
 
-    function buildQ1Options() {
-      // correct: UP = VCC-VC (headroom to cutoff), DOWN = VC (headroom to
-      // saturation, floor is 0V)
-      // distractors: swapped UP/DOWN (right numbers, wrong direction —
-      // reusing gapsNPN() means this is exactly A and B swapped), used the
-      // raw supply rails directly (forgot the Q-point already sits
-      // partway up, didn't subtract anything), assumed the Q-point sits
-      // at exactly VCC/2 — a common "textbook midpoint" assumption that
-      // doesn't hold for THIS circuit's actual bias point, so both
-      // directions come out equal when they shouldn't
-      const { A, B } = gapsNPN(); // A = UP gap, B = DOWN gap
+    // ── Option labels: formula = substitution = value (calc-chain style) ──
+    // Every option bolds its symbols the same way, so bold never marks the answer.
+    // .calc-option (CSS above) trims the font slightly so long chains fit.
+    const SYM = {
+      VC: '<b class="colour-voltage">V<sub>C</sub></b>', VE: '<b class="colour-voltage">V<sub>E</sub></b>',
+      VCC: '<b class="colour-supply">V<sub>CC</sub></b>', Av: '<b class="colour-gain">|A<sub>v</sub>|</b>',
+      RC: '<b class="colour-resistor">R<sub>C</sub></b>', RE: '<b class="colour-resistor">R<sub>E</sub></b>',
+      re: '<b class="colour-bjt">r<sub>e</sub>′</b>',
+      UP: '<b style="color:var(--colour-ui-primary)">UP</b>', DOWN: '<b style="color:var(--colour-signal)">DOWN</b>',
+      Vout: '<b class="colour-signal">V<sub>out(p-p)</sub></b>', Vin: '<b class="colour-signal">V<sub>in(p-p)</sub></b>',
+    };
+    function fmtR(v) { const p = fmtO0Parts(v); return p.num + p.unit; }
+    function fmtGain(g) { return parseFloat(g.toFixed(2)).toString(); }
+    function fmtGain3(g) { return parseFloat(g.toFixed(3)).toString(); }
+    const calcOpt = (chain, value, type) => ({ label: `<span class="calc-option">${chain} <span style="white-space:nowrap">= ${value}</span></span>`, type });
+    // UP/DOWN pair: two chains, one per line
+    const pairOpt = (up, down, type) => ({ label: `<span class="calc-option">${up}<br>${down}</span>`, type });
+    const nw = s => `<span style="white-space:nowrap">${s}</span>`;
+
+    // Q1/Q5: gaps from the output node (out = VC or VE) to each rail.
+    // distractors: swapped UP/DOWN, raw rails (no Q-point subtracted), VCC/2 midpoint assumption
+    function gapOptions(vcc, outSym, A, B) {
+      const S = SYM, vccS = fmtV(vcc), out = fmtV(B); // B = output node voltage = DOWN gap
       return shuffle([
-        { label: `UP = ${fmtV(A)}, DOWN = ${fmtV(B)}`, type: 'correct' },
-        { label: `UP = ${fmtV(B)}, DOWN = ${fmtV(A)}`, type: 'wrong' },
-        { label: `UP = ${fmtV(V.vcc)}, DOWN = 0 V`, type: 'wrong' },
-        { label: `UP = ${fmtV(V.vcc / 2)}, DOWN = ${fmtV(V.vcc / 2)}`, type: 'wrong' },
+        pairOpt(`${S.UP} = ${S.VCC} − ${outSym} = ${vccS} − ${out} ${nw('= ' + fmtV(A))}`, `${S.DOWN} = ${outSym} − 0 V = ${out} − 0 V ${nw('= ' + fmtV(B))}`, 'correct'),
+        pairOpt(`${S.UP} = ${outSym} − 0 V = ${out} − 0 V ${nw('= ' + fmtV(B))}`, `${S.DOWN} = ${S.VCC} − ${outSym} = ${vccS} − ${out} ${nw('= ' + fmtV(A))}`, 'wrong'),
+        pairOpt(`${S.UP} = ${S.VCC} − 0 V = ${vccS} − 0 V ${nw('= ' + vccS)}`, `${S.DOWN} = 0 V − 0 V ${nw('= 0 V')}`, 'wrong'),
+        pairOpt(`${S.UP} = ${frac(S.VCC, '2')} = ${frac(vccS, '2')} ${nw('= ' + fmtV(vcc / 2))}`, `${S.DOWN} = ${frac(S.VCC, '2')} = ${frac(vccS, '2')} ${nw('= ' + fmtV(vcc / 2))}`, 'wrong'),
+      ]);
+    }
+    // Q2/Q6: max p-p = 2 × the smaller gap.
+    // distractors: doubled the larger gap, UP + DOWN (the whole supply), forgot to double
+    function swingOptions(A, B) {
+      const S = SYM, sm = A <= B ? S.UP : S.DOWN, lg = A <= B ? S.DOWN : S.UP;
+      const smaller = Math.min(A, B), larger = Math.max(A, B);
+      return shuffle([
+        calcOpt(`${S.Vout} = 2 × ${sm} = 2 × ${fmtV(smaller)}`, fmtV(2 * smaller) + ' p-p', 'correct'),
+        calcOpt(`${S.Vout} = 2 × ${lg} = 2 × ${fmtV(larger)}`, fmtV(2 * larger) + ' p-p', 'wrong'),
+        calcOpt(`${S.Vout} = ${S.UP} + ${S.DOWN} = ${fmtV(A)} + ${fmtV(B)}`, fmtV(A + B) + ' p-p', 'wrong'),
+        calcOpt(`${S.Vout} = 1 × ${sm} = 1 × ${fmtV(smaller)}`, fmtV(smaller) + ' p-p', 'wrong'),
+      ]);
+    }
+    // Q4/Q8: max input = max output ÷ gain.
+    // distractors: multiplied by the gain, used the larger gap's swing, forgot to double the smaller gap
+    function inputOptions(A, B, av, avS) {
+      const S = SYM, smaller = Math.min(A, B), larger = Math.max(A, B), maxSwing = 2 * smaller;
+      return shuffle([
+        calcOpt(`${S.Vin} = ${frac(S.Vout, S.Av)} = ${frac(fmtV(maxSwing), avS)}`, fmtV(maxSwing / av) + ' p-p', 'correct'),
+        calcOpt(`${S.Vin} = ${S.Vout} × ${S.Av} = ${fmtV(maxSwing)} × ${avS}`, fmtV(maxSwing * av) + ' p-p', 'wrong'),
+        calcOpt(`${S.Vin} = ${frac(S.Vout, S.Av)} = ${frac(fmtV(2 * larger), avS)}`, fmtV((2 * larger) / av) + ' p-p', 'wrong'),
+        calcOpt(`${S.Vin} = ${frac(S.Vout, S.Av)} = ${frac(fmtV(smaller), avS)}`, fmtV(smaller / av) + ' p-p', 'wrong'),
       ]);
     }
 
-    function buildQ2Options() {
-      // Two factors: the gap up to the supply rail (A = VCC - VC) and the
-      // gap down to 0 V (B = VC). Correct: double whichever gap is
-      // SMALLER, since the output has to swing the same amount both ways
-      // to stay undistorted — the smaller gap is what actually limits it.
-      // distractors: doubled the wrong (larger) gap, used VCC alone
-      // (ignored VC entirely), forgot to double the smaller gap
-      const { A, B } = gapsNPN();
-      const smaller = Math.min(A, B), larger = Math.max(A, B);
-      return shuffle([
-        { label: fmtV(2 * smaller) + ' p-p', type: 'correct' },
-        { label: fmtV(2 * larger) + ' p-p', type: 'wrong' },
-        { label: fmtV(V.vcc) + ' p-p', type: 'wrong' },
-        { label: fmtV(smaller) + ' p-p', type: 'wrong' },
-      ]);
-    }
+    function buildQ1Options() { const { A, B } = gapsNPN(); return gapOptions(V.vcc, SYM.VC, A, B); }
+    function buildQ2Options() { const { A, B } = gapsNPN(); return swingOptions(A, B); }
 
     function buildQ3Options() {
-      // correct: RC/RE
-      // distractors: ratio inverted, added instead of divided, a different (unrelated) ratio
-      const gainNum = V.rc / V.re;
-      function fmtGain(g) { return parseFloat(g.toFixed(2)).toString(); }
+      // correct: RC/RE; distractors: ratio inverted, added instead of divided, RC/(RC+RE)
+      const S = SYM, rc = fmtR(V.rc), re = fmtR(V.re);
       return shuffle([
-        { label: fmtGain(gainNum), type: 'correct' },
-        { label: fmtGain(V.re / V.rc), type: 'wrong' },
-        { label: fmtGain(V.rc + V.re), type: 'wrong' },
-        { label: fmtGain(V.rc / (V.rc + V.re)), type: 'wrong' },
+        calcOpt(`${S.Av} ≈ ${frac(S.RC, S.RE)} = ${frac(rc, re)}`, fmtGain(V.rc / V.re), 'correct'),
+        calcOpt(`${S.Av} ≈ ${frac(S.RE, S.RC)} = ${frac(re, rc)}`, fmtGain(V.re / V.rc), 'wrong'),
+        calcOpt(`${S.Av} ≈ ${S.RC} + ${S.RE} = ${V.rc} + ${V.re}`, fmtGain(V.rc + V.re), 'wrong'),
+        calcOpt(`${S.Av} ≈ ${frac(S.RC, `${S.RC} + ${S.RE}`)} = ${frac(rc, `${rc} + ${re}`)}`, fmtGain(V.rc / (V.rc + V.re)), 'wrong'),
       ]);
     }
 
-    function buildQ4Options() {
-      // correct: max output swing / gain
-      // distractors: multiplied by gain instead of dividing, used the max swing based on the
-      // WRONG (larger) gap instead of the correct saturation/cutoff-limited one, forgot to
-      // double the smaller gap (single-sided headroom instead of the full symmetric swing)
-      const { A, B } = gapsNPN();
-      const smaller = Math.min(A, B), larger = Math.max(A, B);
-      const gainNum = r2(V.rc / V.re);
-      const maxSwing = 2 * smaller;
-      return shuffle([
-        { label: fmtV(maxSwing / gainNum) + ' p-p', type: 'correct' },
-        { label: fmtV(maxSwing * gainNum) + ' p-p', type: 'wrong' },
-        { label: fmtV((2 * larger) / gainNum) + ' p-p', type: 'wrong' },
-        { label: fmtV(smaller / gainNum) + ' p-p', type: 'wrong' },
-      ]);
-    }
+    function buildQ4Options() { const { A, B } = gapsNPN(); const av = r2(V.rc / V.re); return inputOptions(A, B, av, String(av)); }
 
-    function buildQ5Options() {
-      // Same 4-option pattern as Q1: correct UP/DOWN pair, swapped (right
-      // numbers wrong direction), raw rails (no headroom subtracted), and
-      // VCC/2 both ways (the "Q-point sits at the midpoint" assumption —
-      // doesn't hold here any more than it did in Q1).
-      const { A, B } = gapsPNP(); // A = UP gap, B = DOWN gap
-      return shuffle([
-        { label: `UP = ${fmtV(A)}, DOWN = ${fmtV(B)}`, type: 'correct' },
-        { label: `UP = ${fmtV(B)}, DOWN = ${fmtV(A)}`, type: 'wrong' },
-        { label: `UP = ${fmtV(V_PNP.vcc)}, DOWN = 0 V`, type: 'wrong' },
-        { label: `UP = ${fmtV(V_PNP.vcc / 2)}, DOWN = ${fmtV(V_PNP.vcc / 2)}`, type: 'wrong' },
-      ]);
-    }
+    function buildQ5Options() { const { A, B } = gapsPNP(); return gapOptions(V_PNP.vcc, SYM.VE, A, B); }
 
     // re′ — the transistor's own internal (dynamic) emitter resistance,
     // re′ ≈ 26mV / IE — needed for the PNP stage's emitter-follower gain
@@ -1396,54 +1390,23 @@
     function rePrimePNP() { return 0.026 / (r2(IE_PNP * 1000) / 1000); }
     function avPNP() { return V_PNP.re / (V_PNP.re + rePrimePNP()); }
 
-    function buildQ6Options() {
-      // Same two-gap model as Q2, applied to the PNP stage's VE instead
-      // of VC. distractors: doubled the wrong (larger) gap, used VCC
-      // alone (ignored VE entirely), forgot to double the smaller gap
-      const { A, B } = gapsPNP();
-      const smaller = Math.min(A, B), larger = Math.max(A, B);
-      return shuffle([
-        { label: fmtV(2 * smaller) + ' p-p', type: 'correct' },
-        { label: fmtV(2 * larger) + ' p-p', type: 'wrong' },
-        { label: fmtV(V_PNP.vcc) + ' p-p', type: 'wrong' },
-        { label: fmtV(smaller) + ' p-p', type: 'wrong' },
-      ]);
-    }
+    function buildQ6Options() { const { A, B } = gapsPNP(); return swingOptions(A, B); }
 
     function buildQ7Options() {
       // correct: RE/(RE+re′), the emitter-follower gain formula
-      // distractors: RC/RE (Q3's common-emitter formula misapplied here — the
-      // natural but wrong reflex, given this circuit's a PNP mirror of Q1-4),
-      // exactly 1 (ideal follower, ignoring re′ entirely), re′/(RE+re′)
-      // (the fraction actually DROPPED across re′, an inverted-ratio mistake)
-      // Formatted to 3dp (not the usual 2dp fmtGain) since Av≈0.997 and the
-      // "ideal 1" distractor would otherwise both round to "1.00".
-      function fmtGain3(g) { return parseFloat(g.toFixed(3)).toString(); }
-      const av = avPNP(), reP = rePrimePNP();
+      // distractors: RC/RE (Q3's common-emitter formula misapplied), RE/RE = 1
+      // (ideal follower, ignoring re′), re′/(RE+re′) (the fraction dropped across re′)
+      // 3dp (not the usual 2dp) since Av≈0.997 and the ideal 1 would otherwise both read "1".
+      const S = SYM, reP = rePrimePNP(), reS = fmtR(reP), RE = fmtR(V_PNP.re);
       return shuffle([
-        { label: fmtGain3(av), type: 'correct' },
-        { label: fmtGain3(V_PNP.rc / V_PNP.re), type: 'wrong' },
-        { label: fmtGain3(1), type: 'wrong' },
-        { label: fmtGain3(reP / (V_PNP.re + reP)), type: 'wrong' },
+        calcOpt(`${S.Av} ≈ ${frac(S.RE, `${S.RE} + ${S.re}`)} = ${frac(RE, `${RE} + ${reS}`)}`, fmtGain3(avPNP()), 'correct'),
+        calcOpt(`${S.Av} ≈ ${frac(S.RC, S.RE)} = ${frac(fmtR(V_PNP.rc), RE)}`, fmtGain3(V_PNP.rc / V_PNP.re), 'wrong'),
+        calcOpt(`${S.Av} ≈ ${frac(S.RE, S.RE)} = ${frac(RE, RE)}`, fmtGain3(1), 'wrong'),
+        calcOpt(`${S.Av} ≈ ${frac(S.re, `${S.RE} + ${S.re}`)} = ${frac(reS, `${RE} + ${reS}`)}`, fmtGain3(reP / (V_PNP.re + reP)), 'wrong'),
       ]);
     }
 
-    function buildQ8Options() {
-      // correct: max output swing (Q6) / gain (Q7)
-      // distractors: multiplied by gain instead of dividing, used the max
-      // swing based on the WRONG (larger) gap, forgot to double the
-      // smaller gap (single-sided headroom instead of full symmetric swing)
-      const { A, B } = gapsPNP();
-      const smaller = Math.min(A, B), larger = Math.max(A, B);
-      const av = r3(avPNP());
-      const maxSwing = 2 * smaller;
-      return shuffle([
-        { label: fmtV(maxSwing / av) + ' p-p', type: 'correct' },
-        { label: fmtV(maxSwing * av) + ' p-p', type: 'wrong' },
-        { label: fmtV((2 * larger) / av) + ' p-p', type: 'wrong' },
-        { label: fmtV(smaller / av) + ' p-p', type: 'wrong' },
-      ]);
-    }
+    function buildQ8Options() { const { A, B } = gapsPNP(); const av = r3(avPNP()); return inputOptions(A, B, av, String(av)); }
 
     // re′ for the Common Base stage — same concept/formula as Q7's
     // rePrimePNP() (26mV/IE, rounded to the ammeter's displayed mA
@@ -1457,44 +1420,37 @@
 
     function buildQ9Options() {
       // correct: RC/re′, the common-base gain formula
-      // distractors: RC/RE (Q3's common-emitter formula misapplied — RE
-      // is visually still right there in the circuit, an easy wrong
-      // reflex), RE/(RE+re′) (Q7's common-collector formula misapplied —
-      // right re′ concept, wrong circuit/formula), RC/(RC+re′) (a
-      // plausible-looking but structurally wrong ratio)
-      function fmtGain2(g) { return parseFloat(g.toFixed(2)).toString(); }
-      const av = avCB(), reP = rePrimeCB();
+      // distractors: RC/RE (Q3's CE formula), RE/(RE+re′) (Q7's CC formula), RC/(RC+re′)
+      const S = SYM, reP = rePrimeCB(), reS = fmtR(reP), RC = fmtR(V_CB.rc), RE = fmtR(V_CB.re);
       return shuffle([
-        { label: fmtGain2(av), type: 'correct' },
-        { label: fmtGain2(V_CB.rc / V_CB.re), type: 'wrong' },
-        { label: fmtGain2(V_CB.re / (V_CB.re + reP)), type: 'wrong' },
-        { label: fmtGain2(V_CB.rc / (V_CB.rc + reP)), type: 'wrong' },
+        calcOpt(`${S.Av} ≈ ${frac(S.RC, S.re)} = ${frac(RC, reS)}`, fmtGain(avCB()), 'correct'),
+        calcOpt(`${S.Av} ≈ ${frac(S.RC, S.RE)} = ${frac(RC, RE)}`, fmtGain(V_CB.rc / V_CB.re), 'wrong'),
+        calcOpt(`${S.Av} ≈ ${frac(S.RE, `${S.RE} + ${S.re}`)} = ${frac(RE, `${RE} + ${reS}`)}`, fmtGain(V_CB.re / (V_CB.re + reP)), 'wrong'),
+        calcOpt(`${S.Av} ≈ ${frac(S.RC, `${S.RC} + ${S.re}`)} = ${frac(RC, `${RC} + ${reS}`)}`, fmtGain(V_CB.rc / (V_CB.rc + reP)), 'wrong'),
       ]);
     }
 
-    // Redoes the CB stage's whole VB→VE→IE→re′→Av chain for a
-    // hypothetical R2 (Q10's resistor-tolerance scenario) — R1/RC/RE/VCC
-    // stay at V_CB's own values, only R2 is swapped out.
-    function cbGainForR2(r2val) {
+    // Redoes the CB stage's whole VB→VE→IE→re′ chain for a hypothetical
+    // R2 (Q10's resistor-tolerance scenario) — R1/RC/RE/VCC stay at
+    // V_CB's own values, only R2 is swapped out.
+    function cbReForR2(r2val) {
       const vb = V_CB.vcc * r2val / (V_CB.r1 + r2val);
       const ve = vb - VBE;
       const ie = ve / V_CB.re;
-      const reP = 0.026 / (r2(ie * 1000) / 1000);
-      return V_CB.rc / reP;
+      return 0.026 / (r2(ie * 1000) / 1000);
     }
+    function cbGainForR2(r2val) { return V_CB.rc / cbReForR2(r2val); }
 
     function buildQ10Options() {
       // correct: gain recomputed with R2 at +10% tolerance
-      // distractors: Q9's original (unchanged) gain — forgot to redo the
-      // calc with the new R2; RC/RE — the ever-present CE-formula reflex;
-      // gain recomputed with R2 at -10% instead — right idea, wrong
-      // tolerance direction
-      function fmtGain2(g) { return parseFloat(g.toFixed(2)).toString(); }
+      // distractors: Q9's original re′ (forgot to redo the calc), RC/RE (CE reflex),
+      // R2 at −10% instead (right idea, wrong tolerance direction)
+      const S = SYM, RC = fmtR(V_CB.rc), reHi = cbReForR2(V_CB.r2 * 1.1), reLo = cbReForR2(V_CB.r2 * 0.9), re0 = rePrimeCB();
       return shuffle([
-        { label: fmtGain2(cbGainForR2(V_CB.r2 * 1.1)), type: 'correct' },
-        { label: fmtGain2(avCB()), type: 'wrong' },
-        { label: fmtGain2(V_CB.rc / V_CB.re), type: 'wrong' },
-        { label: fmtGain2(cbGainForR2(V_CB.r2 * 0.9)), type: 'wrong' },
+        calcOpt(`${S.Av} ≈ ${frac(S.RC, S.re)} = ${frac(RC, fmtR(reHi))}`, fmtGain(V_CB.rc / reHi), 'correct'),
+        calcOpt(`${S.Av} ≈ ${frac(S.RC, S.re)} = ${frac(RC, fmtR(re0))}`, fmtGain(avCB()), 'wrong'),
+        calcOpt(`${S.Av} ≈ ${frac(S.RC, S.RE)} = ${frac(RC, fmtR(V_CB.re))}`, fmtGain(V_CB.rc / V_CB.re), 'wrong'),
+        calcOpt(`${S.Av} ≈ ${frac(S.RC, S.re)} = ${frac(RC, fmtR(reLo))}`, fmtGain(V_CB.rc / reLo), 'wrong'),
       ]);
     }
 

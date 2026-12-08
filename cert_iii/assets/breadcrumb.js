@@ -26,7 +26,9 @@
         UEEEC0028: 'UEEEC0028',
         UEEEC0064: 'UEEEC0064',
         UEEEC0063: 'UEEEC0063',
-        bjt: 'BJT'
+        bjt: 'BJT',
+        jfet: 'JFET',
+        mosfet: 'MOSFET'
     };
 
     function titleCase(s) {
