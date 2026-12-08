@@ -122,7 +122,7 @@ def build_college(path, out_dir, theme='tafe'):
     # exercise pages go back to the exercises list, simulators to the simulators list, resources to the menu
     if '/resources/' in os.path.abspath(path):
         back = ('./index.html', '← Menu')
-    elif 'simulator' in os.path.basename(path):
+    elif 'simulator' in os.path.basename(path) or 'explorer' in os.path.basename(path):   # explorers are listed with the simulators
         back = ('./simulators.html', '← All simulators')
     else:
         back = ('./exercises.html', '← All exercises')
@@ -151,8 +151,11 @@ def build_college(path, out_dir, theme='tafe'):
     # so anything the theme does not restyle still works. A resources current-flow simulator (a circuit panel,
     # no quiz engine) draws with the site's full component palette (wires, current flow, R / C / D / Q colours,
     # the AC/DC buttons), so it gets the same base layer.
+    # A page with its own .main-wrap layout is built from quiz-common.css's classes (cards, panel labels,
+    # buttons, circuit panels), so it gets the base layer as well.
     if (uses(page, 'quiz-engine.js') or 'class="diagram-modal"' in page
-            or ('/resources/' in os.path.abspath(path) and 'class="circuit-panel"' in page)):
+            or ('/resources/' in os.path.abspath(path) and 'class="circuit-panel"' in page)
+            or '<div class="main-wrap">' in page):
         base_css = college_base()
     else:
         base_css = ''
@@ -170,7 +173,18 @@ def build_college(path, out_dir, theme='tafe'):
     body = re.sub(r'<div class="back-link-row">\s*<a id="backLink"[^>]*>.*?</a>\s*</div>\s*', '', body, flags=re.S)   # …or its "backLink" form
     body = re.sub(r"\n\s*if \(history\.length > 1\) \{ document\.getElementById\('backLink'\)[^\n]*", '', body)
     body = re.sub(r'<div class="progress-wrap"[^>]*>\s*</div>\s*', '', body, count=1)        # a progress bar left empty (builders, simulators)
-    if 'quiz-wrap single-col' in body:
+    if re.search(r'<div class="quiz-wrap single-col" id="quizWrap" [^>]+>', body):
+        # a quiz behind a picker (e.g. rearranging formulas): the picker comes first and the quiz wrapper
+        # starts hidden, shown by the page script. Both go inside one .main-wrap with the top bar at its top;
+        # the wrapper keeps its id and style (the script toggles it) but loses the student layout classes.
+        body = sub_once(r'(</header>\s*)', lambda m: m.group(1) + '<div class="main-wrap">\n    ' + top_bar(*back) + '\n    ', body, 'the end of the <header>', path=path)
+        body = sub_once(r'<div class="quiz-wrap single-col" (id="quizWrap" [^>]+)>\s*(?:<!--.*?-->\s*)*<div class="questions-col">\s*',
+                        r'<div \1>\n    ', body, 'the hidden .quiz-wrap / .questions-col wrapper', path=path)
+    elif '<div class="main-wrap">' in body:
+        # a page with its own .main-wrap layout (e.g. the rotary encoder explorer): it gets the wide college
+        # layout (its own width rule loses to the theme's), with the top bar first inside it
+        body = sub_once(r'<div class="main-wrap">\s*', lambda m: '<div class="main-wrap wide">\n    ' + top_bar(*back) + '\n    ', body, 'the .main-wrap', path=path)
+    elif 'quiz-wrap single-col' in body:
         body = sub_once(r'<div class="quiz-wrap single-col" id="quizWrap">\s*(?:<!--.*?-->\s*)*<div class="questions-col">\s*',
                         '<div class="main-wrap">\n    ' + top_bar(*back) + '\n    ', body, 'the .quiz-wrap / .questions-col wrapper', path=path)
         # the wrapper ends before #printWorksheet, the page script, or a hidden <svg> of shape defs
@@ -186,7 +200,9 @@ def build_college(path, out_dir, theme='tafe'):
     # drop the student-only breadcrumb "← Back" code from every inline script, and put the theme toggle
     # (the college pages' dark/light switch) in front of the last one
     back_code = r"\n\s*if \(history\.length > 1\) \{[^}]*menuLink[^}]*\}\s*\n\s*function goBack\(e\)[^\n]*\n"
-    body = re.sub(r'<script>(.*?)</script>', lambda m: '<script>' + re.sub(back_code, '\n', m.group(1)) + '</script>', body, flags=re.S)
+    # …or the other way round: goBack first, then (after comments) the block that shows the link
+    back_code_2 = r"\n\s*function goBack\(e\)[^\n]*\n(?:\s*//[^\n]*\n)*\s*if \(history\.length > 1\) \{[^}]*menuLink[^}]*\}\s*\n"
+    body = re.sub(r'<script>(.*?)</script>', lambda m: '<script>' + re.sub(back_code_2, '\n', re.sub(back_code, '\n', m.group(1))) + '</script>', body, flags=re.S)
     last = list(re.finditer(r'<script>', body))[-1]   # after the page markup, so the toggle button exists when it first runs
     body = body[:last.start()] + inline_js(theme_js) + '\n  ' + body[last.start():]
 
@@ -249,10 +265,10 @@ def bundle(path, out_dir):
 def converts(page):
     """Pages with the standard student skeleton (.quiz-wrap single-col) — the waveform builders, the
     simulators and the single-column quiz-engine pages — are converted, as are gallery pages (a heading and
-    free-form content, e.g. the IC reference). Pages with their own layout (e.g. the rotary encoder explorer)
-    or a two-column circuit panel are bundled."""
+    free-form content, e.g. the IC reference) and pages with a header and their own .main-wrap layout (e.g. the
+    rotary encoder explorer). Pages with a two-column circuit panel are bundled."""
     return (uses(page, 'waveform-builder.js') or 'quiz-wrap single-col' in page
-            or ('class="crumb"' in page and '<header>' in page and 'main-wrap' not in page))
+            or ('class="crumb"' in page and '<header>' in page))
 
 
 def build(path, out_dir, theme='tafe'):
