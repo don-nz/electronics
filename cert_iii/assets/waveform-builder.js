@@ -360,7 +360,7 @@ function buildPrintDiagram(config) {
 window.buildPrintDiagram = buildPrintDiagram;
 
 // Call this INSTEAD of a bare window.print() after buildPrintDiagram() —
-// on Android's Chromium-based mobile browsers (confirmed by Don across
+// on Android's Chromium-based mobile browsers (confirmed by testing across
 // Chrome AND Arc Search, both silently doing nothing — a genuine platform
 // gap, not a bug in the print content itself), window.print() has no
 // reliable effect at all; iOS Safari opens its native print/share sheet
