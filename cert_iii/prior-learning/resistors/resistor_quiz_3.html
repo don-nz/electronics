@@ -24,6 +24,10 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../assets/quiz-common.css">
   <script src="../../assets/breadcrumb.js" defer></script>
+<style>
+/* Calc-chain answer options (formula = substitution = value) */
+.calc-option { font-size: .9em; }
+</style>
 </head>
 
 <body>
@@ -448,60 +452,80 @@ function goToHelp(){
 }
 
 
+// ── Option labels: formula = substitution = value (calc-chain style) ──
+// Every option bolds its symbols the same way, so bold never marks the answer.
+// ofrac uses the shared .working-frac style (the page's own frac() is only
+// styled inside the working box).
+const ofrac=(n,d)=>`<span class="working-frac"><span class="num">${n}</span><span class="den">${d}</span></span>`;
+const calcOpt=(chain,value,type)=>({label:`<span class="calc-option">${chain} <span style="white-space:nowrap">= ${value}</span></span>`,type});
+const R=(n)=>`<b class="colour-resistor">R<sub>${n}</sub></b>`;
+const I=(n)=>`<b class="colour-current">I<sub>${n}</sub></b>`;
+const VV=(n)=>`<b class="colour-voltage">V<sub>${n}</sub></b>`;
+const VS='<b class="colour-supply">V<sub>S</sub></b>';
+function fmtR(v){return v>=1000?parseFloat((v/1000).toFixed(2))+' kΩ':parseFloat(v.toFixed(2))+' Ω';}
+const vsS=()=>V.vs+' V';
+
 function buildQ1Options(){
+  // correct: R1 + R2,3 + R4,5 + R6; distractors: everything in series, forgot to combine R2∥R3, forgot R4∥R5
+  const r=fmtR;
   return shuffle([
-    {label:fmtO(RT),type:'correct'},
-    {label:fmtO(RT_ALL),type:'wrong'},
-    {label:fmtO(RT_G1WRONG),type:'wrong'},
-    {label:fmtO(RT_G2WRONG),type:'wrong'},
+    calcOpt(`${R('T')} = ${R('1')} + ${R('2,3')} + ${R('4,5')} + ${R('6')} = ${r(V.r1)} + ${r(R23)} + ${r(R45)} + ${r(V.r6)}`, fmtO(RT), 'correct'),
+    calcOpt(`${R('T')} = ${R('1')} + ${R('2')} + ${R('3')} + ${R('4')} + ${R('5')} + ${R('6')} = ${[1,2,3,4,5,6].map(i=>r(V['r'+i])).join(' + ')}`, fmtO(RT_ALL), 'wrong'),
+    calcOpt(`${R('T')} = ${R('1')} + (${R('2')} + ${R('3')}) + ${R('4,5')} + ${R('6')} = ${r(V.r1)} + (${r(V.r2)} + ${r(V.r3)}) + ${r(R45)} + ${r(V.r6)}`, fmtO(RT_G1WRONG), 'wrong'),
+    calcOpt(`${R('T')} = ${R('1')} + ${R('2,3')} + (${R('4')} + ${R('5')}) + ${R('6')} = ${r(V.r1)} + ${r(R23)} + (${r(V.r4)} + ${r(V.r5)}) + ${r(V.r6)}`, fmtO(RT_G2WRONG), 'wrong'),
   ]);
 }
 function buildQ2Options(){
+  // correct: VS / RT; distractors carry the wrong R_T values from Q1
   return shuffle([
-    {label:fmtA(IT),type:'correct'},
-    {label:fmtA(V.vs/RT_ALL),type:'wrong'},
-    {label:fmtA(V.vs/RT_G1WRONG),type:'wrong'},
-    {label:fmtA(V.vs/RT_G2WRONG),type:'wrong'},
+    calcOpt(`${I('T')} = ${ofrac(VS,R('T'))} = ${ofrac(vsS(),fmtO(RT))}`, fmtA(IT), 'correct'),
+    calcOpt(`${I('T')} = ${ofrac(VS,R('T'))} = ${ofrac(vsS(),fmtO(RT_ALL))}`, fmtA(V.vs/RT_ALL), 'wrong'),
+    calcOpt(`${I('T')} = ${ofrac(VS,R('T'))} = ${ofrac(vsS(),fmtO(RT_G1WRONG))}`, fmtA(V.vs/RT_G1WRONG), 'wrong'),
+    calcOpt(`${I('T')} = ${ofrac(VS,R('T'))} = ${ofrac(vsS(),fmtO(RT_G2WRONG))}`, fmtA(V.vs/RT_G2WRONG), 'wrong'),
   ]);
 }
 function buildQ3Options(){
   // correct: V across the R2,3 group = I_T × R2,3
   // distractors: I_T × R2 (forgot the parallel combination), I_T × R1, I_T × R6 (wrong resistor)
+  const it=fmtA(IT);
   return shuffle([
-    {label:fmtV(VR3),type:'correct'},
-    {label:fmtV(IT*V.r2),type:'wrong'},
-    {label:fmtV(IT*V.r1),type:'wrong'},
-    {label:fmtV(IT*V.r6),type:'wrong'},
+    calcOpt(`${VV('R3')} = ${I('T')} × ${R('2,3')} = ${it} × ${fmtR(R23)}`, fmtV(VR3), 'correct'),
+    calcOpt(`${VV('R3')} = ${I('T')} × ${R('2')} = ${it} × ${fmtR(V.r2)}`, fmtV(IT*V.r2), 'wrong'),
+    calcOpt(`${VV('R3')} = ${I('T')} × ${R('1')} = ${it} × ${fmtR(V.r1)}`, fmtV(IT*V.r1), 'wrong'),
+    calcOpt(`${VV('R3')} = ${I('T')} × ${R('6')} = ${it} × ${fmtR(V.r6)}`, fmtV(IT*V.r6), 'wrong'),
   ]);
 }
 function buildQ4Options(){
   // correct: branch current = V_R3 / R2
   // distractors: I_T (full current), V_R3/R3 (the other branch's current), V_R3/R1 (wrong resistor)
+  const v=fmtV(VR3);
   return shuffle([
-    {label:fmtA(IR2),type:'correct'},
-    {label:fmtA(IT),type:'wrong'},
-    {label:fmtA(VR3/V.r3),type:'wrong'},
-    {label:fmtA(VR3/V.r1),type:'wrong'},
+    calcOpt(`${I('R2')} = ${ofrac(VV('R3'),R('2'))} = ${ofrac(v,fmtR(V.r2))}`, fmtA(IR2), 'correct'),
+    calcOpt(`${I('R2')} = ${I('T')}`, fmtA(IT), 'wrong'),
+    calcOpt(`${I('R2')} = ${ofrac(VV('R3'),R('3'))} = ${ofrac(v,fmtR(V.r3))}`, fmtA(VR3/V.r3), 'wrong'),
+    calcOpt(`${I('R2')} = ${ofrac(VV('R3'),R('1'))} = ${ofrac(v,fmtR(V.r1))}`, fmtA(VR3/V.r1), 'wrong'),
   ]);
 }
 function buildQ5Options(){
   // correct: V across the R4,5 group = I_T × R4,5
   // distractors: I_T × R4 (forgot the parallel combination), I_T × R6, I_T × R1 (wrong resistor)
+  const it=fmtA(IT);
   return shuffle([
-    {label:fmtV(VR5),type:'correct'},
-    {label:fmtV(IT*V.r4),type:'wrong'},
-    {label:fmtV(IT*V.r6),type:'wrong'},
-    {label:fmtV(IT*V.r1),type:'wrong'},
+    calcOpt(`${VV('R5')} = ${I('T')} × ${R('4,5')} = ${it} × ${fmtR(R45)}`, fmtV(VR5), 'correct'),
+    calcOpt(`${VV('R5')} = ${I('T')} × ${R('4')} = ${it} × ${fmtR(V.r4)}`, fmtV(IT*V.r4), 'wrong'),
+    calcOpt(`${VV('R5')} = ${I('T')} × ${R('6')} = ${it} × ${fmtR(V.r6)}`, fmtV(IT*V.r6), 'wrong'),
+    calcOpt(`${VV('R5')} = ${I('T')} × ${R('1')} = ${it} × ${fmtR(V.r1)}`, fmtV(IT*V.r1), 'wrong'),
   ]);
 }
 function buildQ6Options(){
   // correct: R6 is the series link, so I_R6 = I_T (full current)
   // distractors: I_T/2, I_T/3 (mistaking it for a shared/split current), V_R5/R6 (wrong formula)
+  const it=fmtA(IT);
   return shuffle([
-    {label:fmtA(IR6),type:'correct'},
-    {label:fmtA(IT/2),type:'wrong'},
-    {label:fmtA(IT/3),type:'wrong'},
-    {label:fmtA(VR5/V.r6),type:'wrong'},
+    calcOpt(`${I('R6')} = ${I('T')}`, fmtA(IR6), 'correct'),
+    calcOpt(`${I('R6')} = ${ofrac(I('T'),'2')} = ${ofrac(it,'2')}`, fmtA(IT/2), 'wrong'),
+    calcOpt(`${I('R6')} = ${ofrac(I('T'),'3')} = ${ofrac(it,'3')}`, fmtA(IT/3), 'wrong'),
+    calcOpt(`${I('R6')} = ${ofrac(VV('R5'),R('6'))} = ${ofrac(fmtV(VR5),fmtR(V.r6))}`, fmtA(VR5/V.r6), 'wrong'),
   ]);
 }
 

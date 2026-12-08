@@ -24,6 +24,10 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../../assets/quiz-common.css">
   <script src="../../assets/breadcrumb.js" defer></script>
+<style>
+/* Calc-chain answer options (formula = substitution = value) */
+.calc-option { font-size: .9em; }
+</style>
 </head>
 
 <body>
@@ -614,46 +618,63 @@ const RETURN_URLS={ quiz2:'resistor_quiz_2.html' };
 const RETURN_TITLES={ quiz2:'2' };
 
 
-// ── generic option builder — derives distractors from step.op, so adding/
-// reordering COMBINE_STEPS entries needs no changes here ──
+// ── Option labels: formula = substitution = value (calc-chain style) ──
+// Every option bolds its symbols the same way, so bold never marks the answer.
+// ofrac uses the shared .working-frac style (the page's own frac() is only
+// styled inside the working box).
+const ofrac=(n,d)=>`<span class="working-frac"><span class="num">${n}</span><span class="den">${d}</span></span>`;
+const calcOpt=(chain,value,type)=>({label:`<span class="calc-option">${chain} <span style="white-space:nowrap">= ${value}</span></span>`,type});
+function fmtR(v){return v>=1000?parseFloat((v/1000).toFixed(2))+' kΩ':parseFloat(v.toFixed(2))+' Ω';}
+// 'R2,3' → bold R with subscript 2,3
+const rSym=lbl=>`<b class="colour-resistor">R<sub>${lbl.replace(/^R/,'')}</sub></b>`;
+
+// ── generic option builder — derives distractors from step.op and the
+// number of terms, so adding/reordering COMBINE_STEPS needs no changes here ──
 function buildStepOptions(step){
-  const a=VALUES[step.a], b=VALUES[step.b];
+  const ks=['a','b','c','d'].filter(k=>step[k]);
+  const S=ks.map(k=>rSym(step[k+'Label'])), N=ks.map(k=>fmtR(VALUES[step[k]])), X=ks.map(k=>VALUES[step[k]]);
+  const tgt=`<b class="colour-resistor">${step.label}</b>`;
   const correct=VALUES[step.key];
-  let wrong1,wrong2,wrong3;
-  if(step.c){
-    const c=VALUES[step.c];
-    if(step.op==='series'){
-      // correct: a+b+c. distractors: each pairwise sum (forgot one of the three values)
-      wrong1=a+b; wrong2=a+c; wrong3=b+c;
-    } else {
-      // correct: 1/(1/a+1/b+1/c). distractors: added instead of paralleling,
-      // paralleled only two of the three (forgot one), and used just one value.
-      wrong1=a+b+c;
-      wrong2=combine('parallel',a,b);
-      wrong3=a;
-    }
-    return shuffle([
-      {label:fmtO(correct),type:'correct'},
-      {label:fmtO(wrong1),type:'wrong'},
-      {label:fmtO(wrong2),type:'wrong'},
-      {label:fmtO(wrong3),type:'wrong'},
-    ]);
-  }
+  const sum=(arr)=>arr.join(' + ');
+  const recip=(arr)=>ofrac('1', arr.map(t=>ofrac('1',t)).join(' + '));
+  const pair=(p,q)=>ofrac(`${p} × ${q}`,`${p} + ${q}`);
+  let opts;
   if(step.op==='series'){
-    wrong1=combine('parallel',a,b); // used the wrong rule (paralleled instead of adding)
-    wrong2=a;                        // forgot to include the second value
-    wrong3=b;                        // forgot to include the first value
+    if(ks.length>2){
+      // correct: every term added. distractors: drop one term at a time ("forgot a value")
+      opts=[calcOpt(`${tgt} = ${sum(S)} = ${sum(N)}`, fmtO(correct), 'correct')];
+      for(let i=0;i<3;i++){
+        const keep=j=>j!==i;
+        opts.push(calcOpt(`${tgt} = ${sum(S.filter((_,j)=>keep(j)))} = ${sum(N.filter((_,j)=>keep(j)))}`, fmtO(X.filter((_,j)=>keep(j)).reduce((s,v)=>s+v,0)), 'wrong'));
+      }
+    } else {
+      // distractors: paralleled instead of adding, multiplied instead of adding, subtracted
+      const [hi,lo]=X[0]>=X[1]?[0,1]:[1,0];
+      opts=[
+        calcOpt(`${tgt} = ${sum(S)} = ${sum(N)}`, fmtO(correct), 'correct'),
+        calcOpt(`${tgt} = ${pair(S[0],S[1])} = ${pair(N[0],N[1])}`, fmtO(combine('parallel',X[0],X[1])), 'wrong'),
+        calcOpt(`${tgt} = ${S[0]} × ${S[1]} = ${N[0]} × ${N[1]}`, fmtO(X[0]*X[1]), 'wrong'),
+        calcOpt(`${tgt} = ${S[hi]} − ${S[lo]} = ${N[hi]} − ${N[lo]}`, fmtO(X[hi]-X[lo]), 'wrong'),
+      ];
+    }
+  } else if(ks.length>2){
+    // correct: reciprocal formula. distractors: added instead, paralleled only two, product over sum of all three
+    opts=[
+      calcOpt(`${tgt} = ${recip(S)} = ${recip(N)}`, fmtO(correct), 'correct'),
+      calcOpt(`${tgt} = ${sum(S)} = ${sum(N)}`, fmtO(X.reduce((s,v)=>s+v,0)), 'wrong'),
+      calcOpt(`${tgt} = ${pair(S[0],S[1])} = ${pair(N[0],N[1])}`, fmtO(combine('parallel',X[0],X[1])), 'wrong'),
+      calcOpt(`${tgt} = ${ofrac(S.join(' × '), sum(S))} = ${ofrac(N.join(' × '), sum(N))}`, fmtO(X.reduce((s,v)=>s*v,1)/X.reduce((s,v)=>s+v,0)), 'wrong'),
+    ];
   } else {
-    wrong1=combine('series',a,b);   // used the wrong rule (added instead of paralleling)
-    wrong2=a;                        // forgot to include the second value
-    wrong3=a*b;                      // forgot to divide by the sum (classic parallel slip)
+    // correct: product over sum. distractors: added instead, halved the sum (equal-value rule misapplied), forgot to divide by the sum
+    opts=[
+      calcOpt(`${tgt} = ${pair(S[0],S[1])} = ${pair(N[0],N[1])}`, fmtO(correct), 'correct'),
+      calcOpt(`${tgt} = ${sum(S)} = ${sum(N)}`, fmtO(X[0]+X[1]), 'wrong'),
+      calcOpt(`${tgt} = ${ofrac(sum(S),'2')} = ${ofrac(sum(N),'2')}`, fmtO((X[0]+X[1])/2), 'wrong'),
+      calcOpt(`${tgt} = ${S[0]} × ${S[1]} = ${N[0]} × ${N[1]}`, fmtO(X[0]*X[1]), 'wrong'),
+    ];
   }
-  return shuffle([
-    {label:fmtO(correct),type:'correct'},
-    {label:fmtO(wrong1),type:'wrong'},
-    {label:fmtO(wrong2),type:'wrong'},
-    {label:fmtO(wrong3),type:'wrong'},
-  ]);
+  return shuffle(opts);
 }
 const QUESTION_BUILDERS = COMBINE_STEPS.map(step=>()=>buildStepOptions(step));
 // ── layout switching — shows exactly one of the five <g id="layoutN"> groups ──

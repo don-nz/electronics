@@ -51,6 +51,8 @@
     .cr { color: var(--colour-ui-correct); }
     .cs { color: var(--colour-series); }
     .q-note { font-weight: normal; font-size: .8rem; color: var(--colour-label); }
+    /* Calc-chain answer options (formula = substitution = value) */
+    .calc-option { font-size: .9em; }
   </style>
 </head>
 
@@ -524,6 +526,20 @@
       return shuffle([{ label: fmtFn(correct), type: 'correct' }, ...labels.map(l => ({ label: l, type: 'wrong' }))]);
     }
 
+    // ── Option labels: formula = substitution = value (calc-chain style) ──
+    // Every option bolds its symbols the same way, so bold never marks the
+    // answer; each wrong answer is a recognisable slip, not a random nudge.
+    const calcOpt = (chain, value, type) => ({ label: `<span class="calc-option">${chain} <span style="white-space:nowrap">= ${value}</span></span>`, type });
+    const optR = n => `<b class="colour-resistor">R<sub>${n}</sub></b>`;
+    const optI = n => `<b class="colour-current">I${n ? `<sub>${n}</sub>` : ''}</b>`;
+    const optV = n => `<b class="colour-voltage">V<sub>${n}</sub></b>`;
+    const optVS = '<b class="colour-supply">V<sub>S</sub></b>';
+    const fmtR = v => v >= 1000 ? parseFloat((v / 1000).toFixed(2)) + ' kΩ' : parseFloat(v.toFixed(2)) + ' Ω';
+    const sumOf = arr => arr.join(' + ');
+    const recipOf = arr => frac('1', arr.map(t => frac('1', t)).join(' + '));
+    const pairOf = (p, q) => frac(`${p} × ${q}`, `${p} + ${q}`);
+    const calcOptions = (...opts) => shuffle(opts);
+
     // ══════════════════════════════════════════════════════════════════════
     // CIRCUIT — what the diagram shows is a function of (question, answered)
     // ══════════════════════════════════════════════════════════════════════
@@ -629,7 +645,15 @@
       {
         text: () => `What is the equivalent resistance of <span class="c1">R4, R5 and R6</span> in parallel?`,
         hint: () => `Parallel resistors: take the reciprocal of the sum of the reciprocals.`,
-        options: () => makeOptions(D.R456, [V.r4 + V.r5 + V.r6, 1 / (V.r4 + V.r5 + V.r6), jitter(D.R456)], fmtOhm),
+        options: () => {
+          // correct: reciprocal formula. distractors: added them, 1 over the plain sum, forgot R6
+          const S = [optR('4'), optR('5'), optR('6')], N = [V.r4, V.r5, V.r6].map(fmtR), t = optR('4,5,6');
+          return calcOptions(
+            calcOpt(`${t} = ${recipOf(S)} = ${recipOf(N)}`, fmtOhm(D.R456), 'correct'),
+            calcOpt(`${t} = ${sumOf(S)} = ${sumOf(N)}`, fmtOhm(V.r4 + V.r5 + V.r6), 'wrong'),
+            calcOpt(`${t} = ${frac(S.join(' × '), sumOf(S))} = ${frac(N.join(' × '), sumOf(N))}`, fmtOhm(V.r4 * V.r5 * V.r6 / (V.r4 + V.r5 + V.r6)), 'wrong'),
+            calcOpt(`${t} = ${pairOf(S[0], S[1])} = ${pairOf(N[0], N[1])}`, fmtOhm(parallelOf(V.r4, V.r5)), 'wrong'));
+        },
         correctExplain: () => `<span class="c1">R<sub>4,5,6</sub></span> = ${fmt(D.R456)} Ω`,
         working: () => {
           const a = 1 / V.r4, b = 1 / V.r5, c = 1 / V.r6;
@@ -647,7 +671,15 @@
       {
         text: () => `What is the equivalent resistance of <span class="c2">R7, R8 and R9</span>? <span class="q-note">(R8 and R9 are in series, parallel with R7)</span>`,
         hint: () => `Add the series pair first, then treat the result as one branch in parallel with R7.`,
-        options: () => makeOptions(D.R789, [V.r7 + D.r89, 1 / (V.r7 + D.r89), jitter(D.R789)], fmtOhm),
+        options: () => {
+          // correct: R7 ∥ R8,9. distractors: added them, 1 over the plain sum, forgot R9 (R7 ∥ R8)
+          const S = [optR('7'), optR('8,9')], N = [fmtR(V.r7), fmtR(D.r89)], t = optR('7,8,9');
+          return calcOptions(
+            calcOpt(`${t} = ${recipOf(S)} = ${recipOf(N)}`, fmtOhm(D.R789), 'correct'),
+            calcOpt(`${t} = ${sumOf(S)} = ${sumOf(N)}`, fmtOhm(V.r7 + D.r89), 'wrong'),
+            calcOpt(`${t} = ${S.join(' × ')} = ${N.join(' × ')}`, fmtOhm(V.r7 * D.r89), 'wrong'),
+            calcOpt(`${t} = ${pairOf(optR('7'), optR('8'))} = ${pairOf(fmtR(V.r7), fmtR(V.r8))}`, fmtOhm(parallelOf(V.r7, V.r8)), 'wrong'));
+        },
         correctExplain: () => `<span class="c2">R<sub>7,8,9</sub></span> = ${fmt(D.R789)} Ω`,
         working: () => {
           const a = 1 / V.r7, b = 1 / D.r89;
@@ -666,10 +698,17 @@
       {
         text: () => `What is the <span style="color:var(--colour-ui-primary)">total resistance</span> of the circuit?`,
         hint: () => `Everything left is now in series — add the three series resistors, the two equivalent resistances and R10.`,
-        options: () => makeOptions(D.RT, [
-          V.r1 + V.r2 + V.r3 + V.r4 + V.r5 + V.r6 + V.r7 + V.r8 + V.r9 + V.r10,
-          V.r1 + V.r2 + V.r3 + D.R456 + V.r7 + V.r8 + V.r9 + V.r10,
-          jitter(D.RT)], fmtOhm),
+        options: () => {
+          // correct: R1+R2+R3+R4,5,6+R7,8,9+R10. distractors: all ten in series,
+          // R7,8,9 group added in series, R4,5,6 group added in series
+          const t = optR('T'), r = k => fmtR(V[k]);
+          const all10 = [1,2,3,4,5,6,7,8,9,10];
+          return calcOptions(
+            calcOpt(`${t} = ${sumOf([optR('1'), optR('2'), optR('3'), optR('4,5,6'), optR('7,8,9'), optR('10')])} = ${sumOf([r('r1'), r('r2'), r('r3'), fmtR(D.R456), fmtR(D.R789), r('r10')])}`, fmtOhm(D.RT), 'correct'),
+            calcOpt(`${t} = ${sumOf(all10.map(i => optR(String(i))))} = ${sumOf(all10.map(i => r('r' + i)))}`, fmtOhm(all10.reduce((s, i) => s + V['r' + i], 0)), 'wrong'),
+            calcOpt(`${t} = ${sumOf([optR('1'), optR('2'), optR('3'), optR('4,5,6'), optR('7'), optR('8'), optR('9'), optR('10')])} = ${sumOf([r('r1'), r('r2'), r('r3'), fmtR(D.R456), r('r7'), r('r8'), r('r9'), r('r10')])}`, fmtOhm(V.r1 + V.r2 + V.r3 + D.R456 + V.r7 + V.r8 + V.r9 + V.r10), 'wrong'),
+            calcOpt(`${t} = ${sumOf([optR('1'), optR('2'), optR('3'), optR('4'), optR('5'), optR('6'), optR('7,8,9'), optR('10')])} = ${sumOf([r('r1'), r('r2'), r('r3'), r('r4'), r('r5'), r('r6'), fmtR(D.R789), r('r10')])}`, fmtOhm(V.r1 + V.r2 + V.r3 + V.r4 + V.r5 + V.r6 + D.R789 + V.r10), 'wrong'));
+        },
         correctExplain: () => `<span class="ct">R<sub>T</sub></span> = ${fmt(D.RT)} Ω`,
         working: () => `
     <div class="working-line">All remaining components are in series — add them:</div>
@@ -681,7 +720,15 @@
       {
         text: () => `What is the <span style="color:var(--colour-current)">circuit current</span>?`,
         hint: () => `Ohm's law with the supply voltage and the total resistance.`,
-        options: () => makeOptions(D.I, [D.RT / V.vs, V.vs * D.RT, D.I * 1.5], v => fmtA(v)),
+        options: () => {
+          // correct: VS / RT. distractors: upside down, multiplied, used the all-series R_T
+          const vs = V.vs + ' V', rt = fmtR(D.RT), allS = [1,2,3,4,5,6,7,8,9,10].reduce((s, i) => s + V['r' + i], 0);
+          return calcOptions(
+            calcOpt(`${optI()} = ${frac(optVS, optR('T'))} = ${frac(vs, rt)}`, fmtA(D.I), 'correct'),
+            calcOpt(`${optI()} = ${frac(optR('T'), optVS)} = ${frac(rt, vs)}`, fmtA(D.RT / V.vs), 'wrong'),
+            calcOpt(`${optI()} = ${optVS} × ${optR('T')} = ${vs} × ${rt}`, fmtA(V.vs * D.RT), 'wrong'),
+            calcOpt(`${optI()} = ${frac(optVS, optR('T'))} = ${frac(vs, fmtR(allS))}`, fmtA(V.vs / allS), 'wrong'));
+        },
         correctExplain: () => `I = ${fmtA(D.I)}`,
         working: () => `
     <div class="working-line">Formula: I = V ÷ R<sub>T</sub></div>
@@ -693,7 +740,15 @@
       {
         text: () => `What is the <span style="color:var(--colour-red)">potential difference</span> over the combined resistor <span class="c1">R4,5,6</span>?`,
         hint: () => `The circuit current flows through the combined resistor — V = I × R.`,
-        options: () => makeOptions(D.V456, [D.I * D.RT, 10 * (D.R456 / D.RT), D.V456 * 1.5], v => fmtV(v)),
+        options: () => {
+          // correct: I × R4,5,6. distractors: I × RT (the whole supply), I × R4 (one branch), I × R7,8,9 (wrong group)
+          const i = fmtA(D.I), t = optV('R4,5,6');
+          return calcOptions(
+            calcOpt(`${t} = ${optI()} × ${optR('4,5,6')} = ${i} × ${fmtR(D.R456)}`, fmtV(D.V456), 'correct'),
+            calcOpt(`${t} = ${optI()} × ${optR('T')} = ${i} × ${fmtR(D.RT)}`, fmtV(D.I * D.RT), 'wrong'),
+            calcOpt(`${t} = ${optI()} × ${optR('4')} = ${i} × ${fmtR(V.r4)}`, fmtV(D.I * V.r4), 'wrong'),
+            calcOpt(`${t} = ${optI()} × ${optR('7,8,9')} = ${i} × ${fmtR(D.R789)}`, fmtV(D.I * D.R789), 'wrong'));
+        },
         correctExplain: () => `V<sub>R456</sub> = ${fmtV(D.V456)}`,
         working: () => `
     <div class="working-line">Formula: V = I × <span class="c1">R<sub>4,5,6</sub></span></div>
@@ -705,7 +760,16 @@
       {
         text: () => `What is the <span style="color:var(--colour-red)">potential difference</span> over <span class="c1">R6</span>?`,
         hint: () => `R4, R5 and R6 are in parallel — think about the voltage across each branch.`,
-        options: () => makeOptions(D.V456, [D.V456 / V.r6 * (V.r6 + 10), 10 - D.V456, D.V456 * 1.5], v => fmtV(v)),
+        options: () => {
+          // correct: parallel branches share the group voltage. distractors: split three ways,
+          // the rest of the supply (VS − V4,5,6), I × R6 (full current through one branch)
+          const v = fmtV(D.V456), t = optV('R6');
+          return calcOptions(
+            calcOpt(`${t} = ${optV('R4,5,6')}`, v, 'correct'),
+            calcOpt(`${t} = ${frac(optV('R4,5,6'), '3')} = ${frac(v, '3')}`, fmtV(D.V456 / 3), 'wrong'),
+            calcOpt(`${t} = ${optVS} − ${optV('R4,5,6')} = ${V.vs} V − ${v}`, fmtV(V.vs - D.V456), 'wrong'),
+            calcOpt(`${t} = ${optI()} × ${optR('6')} = ${fmtA(D.I)} × ${fmtR(V.r6)}`, fmtV(D.I * V.r6), 'wrong'));
+        },
         correctExplain: () => `V<sub>R6</sub> = ${fmtV(D.V456)}`,
         working: () => `
     <div class="working-line"><span class="c1">R4</span>, <span class="c1">R5</span> and <span class="c1">R6</span> are all connected in parallel.</div>
@@ -717,7 +781,15 @@
       {
         text: () => `What is the <span style="color:var(--colour-current)">current</span> through <span class="c1">R5</span>?`,
         hint: () => `You know the voltage across R5 from the last question — Ohm's law again.`,
-        options: () => makeOptions(D.IR5, [D.V456 / V.r4, D.I, D.IR5 * 1.5], v => fmtA(v)),
+        options: () => {
+          // correct: V4,5,6 / R5. distractors: wrong resistor (R4), the full circuit current, the supply voltage over R5
+          const v = fmtV(D.V456), t = optI('R5');
+          return calcOptions(
+            calcOpt(`${t} = ${frac(optV('R4,5,6'), optR('5'))} = ${frac(v, fmtR(V.r5))}`, fmtA(D.IR5), 'correct'),
+            calcOpt(`${t} = ${frac(optV('R4,5,6'), optR('4'))} = ${frac(v, fmtR(V.r4))}`, fmtA(D.V456 / V.r4), 'wrong'),
+            calcOpt(`${t} = ${optI()}`, fmtA(D.I), 'wrong'),
+            calcOpt(`${t} = ${frac(optVS, optR('5'))} = ${frac(V.vs + ' V', fmtR(V.r5))}`, fmtA(V.vs / V.r5), 'wrong'));
+        },
         correctExplain: () => `I<sub>R5</sub> = ${fmtA(D.IR5)}`,
         working: () => `
     <div class="working-line">Formula: I = V ÷ R</div>

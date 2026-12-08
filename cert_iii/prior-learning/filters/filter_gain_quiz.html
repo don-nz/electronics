@@ -35,6 +35,7 @@
     .working-line .w-val { color: var(--colour-ui-primary); }
     .working-line .w-val2 { color: var(--colour-ui-restart); }
     .working-line .w-val3 { color: var(--colour-ui-correct); font-weight: bold; }
+    .calc-option { font-size: .9em; }
     .working-line.total { margin-top: .4rem; padding-top: .4rem; border-top: 1px solid var(--colour-border); }
   </style>
 </head>
@@ -452,22 +453,33 @@ function graphImage(q, reveal) {
   }
 }
 
-// ── options: the right answer and three typical slips ──
+// ── options: the right answer and three typical slips, each as formula = substitution = value ──
 function gainOptions(q) {
   const s = q.startDb, o = q.octaves, d = q.decades;
+  const n = v => String(v).replace('-', '−');
+  const G = '<strong class="colour-gain">G</strong>', GA = '<strong class="colour-gain">G<sub>A</sub></strong>';
+  const DEC = 'decades', OCT = 'octaves';
+  const chain = (formula, sub, v) => `<span class="calc-option">${G} = ${formula} = ${sub} <span style="white-space:nowrap">= ${n(v)} dB</span></span>`;
   const cands = [
-    s - 6 * (o + d),    // treated every decade as an octave
-    s - 20 * (o + d),   // treated every octave as a decade
-    s + q.rolloff,      // gain went the wrong way
-    s - 6 * o,          // forgot the decades
-    s - 20 * d,         // forgot the octaves
-    s - Math.round(q.rolloff / 2),
-    s - q.rolloff - 6, s - q.rolloff + 6, s - q.rolloff - 20,
+    // treated every decade as an octave
+    [s - 6 * (o + d), `${GA} − 6 × (${DEC} + ${OCT})`, `${n(s)} − 6 × (${d} + ${o})`],
+    // treated every octave as a decade
+    [s - 20 * (o + d), `${GA} − 20 × (${DEC} + ${OCT})`, `${n(s)} − 20 × (${d} + ${o})`],
+    // gain went the wrong way
+    [s + q.rolloff, `${GA} + (20 × ${DEC} + 6 × ${OCT})`, `${n(s)} + (20 × ${d} + 6 × ${o})`],
+    // forgot the decades
+    [s - 6 * o, `${GA} − 6 × ${OCT}`, `${n(s)} − 6 × ${o}`],
+    // forgot the octaves
+    [s - 20 * d, `${GA} − 20 × ${DEC}`, `${n(s)} − 20 × ${d}`],
+    // miscounted by one octave / one decade
+    [s - q.rolloff - 6, `${GA} − (20 × ${DEC} + 6 × ${OCT})`, `${n(s)} − (20 × ${d} + 6 × ${o + 1})`],
+    ...(o > 0 ? [[s - q.rolloff + 6, `${GA} − (20 × ${DEC} + 6 × ${OCT})`, `${n(s)} − (20 × ${d} + 6 × ${o - 1})`]] : []),
+    [s - q.rolloff - 20, `${GA} − (20 × ${DEC} + 6 × ${OCT})`, `${n(s)} − (20 × ${d + 1} + 6 × ${o})`],
   ];
   const used = new Set([q.exactAnswer]);
   const wrongs = [];
-  cands.forEach(v => { if (!used.has(v) && wrongs.length < 3) { used.add(v); wrongs.push(v); } });
-  const opts = [{ label: `${q.exactAnswer} dB`, type: 'correct' }, ...wrongs.map(v => ({ label: `${v} dB`, type: 'wrong' }))];
+  cands.forEach(([v, f, sub]) => { if (!used.has(v) && wrongs.length < 3) { used.add(v); wrongs.push({ label: chain(f, sub, v), type: 'wrong' }); } });
+  const opts = [{ label: chain(`${GA} − (20 × ${DEC} + 6 × ${OCT})`, `${n(s)} − (20 × ${d} + 6 × ${o})`, q.exactAnswer), type: 'correct' }, ...wrongs];
   return shuffle(opts);
 }
 
@@ -489,7 +501,7 @@ const QUESTIONS = Array.from({ length: N_QUESTIONS }, (_, i) => ({
     const dir = lp ? 'frequency increases into the stopband' : 'frequency decreases into the stopband';
     return `<div class="scenario"><span class="${lp ? 'badge-lp' : 'badge-hp'}">${lp ? 'Low Pass' : 'High Pass'}</span><br>
       A <strong>${lp ? 'low pass' : 'high pass'}</strong> filter has a gain of
-      <span class="h1">${q.startDb} dB</span> at <span class="h1">${formatFreq(q.fA)}</span>.
+      <strong class="colour-gain">G<sub>A</sub></strong> = <span class="h1">${q.startDb} dB</span> at <span class="h1">${formatFreq(q.fA)}</span>.
       <br>As ${dir}, the gain rolls off at
       <span class="h2">−6 dB/octave / −20 dB/decade</span>.</div>
       What is the gain at <span style="color:var(--colour-ui-restart)">${formatFreq(q.fB)}</span>?`;
