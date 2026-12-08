@@ -25,10 +25,9 @@
         UEEEC0075: 'UEEEC0075',
         UEEEC0028: 'UEEEC0028',
         UEEEC0064: 'UEEEC0064',
-        UEEEC0063: 'UEEEC0063',
-        bjt: 'BJT',
-        jfet: 'JFET',
-        mosfet: 'MOSFET'
+        UEEEC0063: 'UEEEC0063'
+        // Topic folders (term-1/bjt, term-2/diff-amp, ...) are structural: pages go straight from the
+        // unit to their menu name, e.g. Electronics / Cert III / UEEEC0066 / BJT Fundamentals.
     };
 
     function titleCase(s) {
