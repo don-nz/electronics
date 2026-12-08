@@ -2,7 +2,7 @@
 """Build self-contained single-file copies of student pages for the college folder.
 
 Why: the teacher opens files from a USB stick or email, without the shared
-assets/ folder, and wants the NSW TAFE look rather than the site's own theme.
+assets/ folder, and wants a college look (TAFE's, or the AHT showcase brand) rather than the site's own theme.
 
     python3 tools/build_college.py PAGE.html [PAGE.html ...] [--out DIR] [--theme tafe|showcase]
 
@@ -17,16 +17,18 @@ Two kinds of page are handled:
 
   Waveform-builder pages (they load assets/waveform-builder.js — the timing-diagram
   drills) and the simulators (standard .quiz-wrap skeleton, no quiz-engine) are CONVERTED: the student page's own markup and script are kept, so the
-  college copy always has the same behaviour, and are dressed in the TAFE theme:
-    - tools/college/theme.css      replaces assets/quiz-common.css (palette, Public Sans,
-                                   .main-wrap/.card-top-bar layout, light/dark, print)
+  college copy always has the same behaviour, and are dressed in the chosen theme:
+    - tools/college/base.css       replaces assets/quiz-common.css (.main-wrap/.card-top-bar
+                                   layout, light/dark, print; no brand)
+    - tools/college/theme-<name>.css then sets the brand (palette, fonts, radii)
     - tools/college/theme-toggle.js replaces assets/theme-init.js
     - the page skeleton is rewritten (breadcrumb, .quiz-wrap, progress bar and footer
       become the college top bar and copyright line; button classes are mapped)
     - assets/waveform-builder.js (when the page uses it) and the trimmed assets/shapes.js are inlined as they are
-    - the page's own <style> goes first so the TAFE theme wins any clash, and the page
+    - the page's own <style> goes first so the theme wins any clash, and the page
       script has the student-only "← Back" breadcrumb code removed
-  To change how the college pages look, edit tools/college/theme.css and rebuild.
+  To change the layout of every college page, edit tools/college/base.css; for one brand,
+  edit its theme-<name>.css. Then rebuild.
 
   Any other page (quiz-engine pages, pages with their own layout) is BUNDLED: every local <link rel=stylesheet> and <script src> is
   inlined as it is, assets/shapes.js trimmed to the sets the page asks for, and the
@@ -43,7 +45,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SKIP = {'breadcrumb.js'}
 
-COLLEGE_FONTS = ('<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,600;0,700;0,800;1,400;1,600'
+TAFE_FONTS = ('<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,600;0,700;0,800;1,400;1,600'
                  '&family=Share+Tech+Mono&display=swap" rel="stylesheet">')
 SHOWCASE_FONTS = ('<link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800'
                   '&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">')
@@ -54,12 +56,12 @@ SHOWCASE_ICON = ('data:image/svg+xml,' + "%3Csvg xmlns='http://www.w3.org/2000/s
                  "%3Cpath fill='%233288dd' d='M831,55 810,102 968,102 759,524 861,524 1071,102 1174,102 1220,10 853,10Z'/%3E"
                  "%3C/g%3E%3C/svg%3E")
 
-# --theme picks the look of the converted pages. Each theme is the TAFE layout (college/theme.css) plus,
-# optionally, a stylesheet of its own laid over it, its fonts, its favicon and its saved-preference key.
+# --theme picks the look of the converted pages. Each theme is the shared layout (college/base.css) plus
+# its own brand stylesheet laid over it, its fonts, its favicon and its saved-preference key.
 THEMES = {
-    'tafe': dict(css=['theme.css'], fonts=COLLEGE_FONTS, icon='data:,', key='tafe-quiz-theme'),
+    'tafe': dict(css=['base.css', 'theme-tafe.css'], fonts=TAFE_FONTS, icon='data:,', key='tafe-quiz-theme'),
     # the AHT showcase brand (moodle-showcase repo, docs/brand/style-guide.md); circuit colours stay the site's own
-    'showcase': dict(css=['theme.css', 'theme-showcase.css'], fonts=SHOWCASE_FONTS, icon=SHOWCASE_ICON, key='showcase-quiz-theme'),
+    'showcase': dict(css=['base.css', 'theme-showcase.css'], fonts=SHOWCASE_FONTS, icon=SHOWCASE_ICON, key='showcase-quiz-theme'),
 }
 def top_bar(href, label):
     return f'''<div class="card-top-bar">
@@ -132,7 +134,7 @@ def build_college(path, out_dir, theme='tafe'):
     shapes = trim_shapes(asset('shapes.js'), page) if uses(page, 'shapes.js') else ''
     # a quiz-engine page draws with the engine's own classes (options, progress dots, summary, working box…),
     # and a page with the shared zoom modal uses its classes too: quiz-common.css goes first as the base layer,
-    # so anything the TAFE theme does not restyle still works
+    # so anything the theme does not restyle still works
     # quiz-common.css is dark-first (:root) with its light set under :root[data-theme="light"], but the college
     # switch is body.dark-theme, so the light set is flipped to body:not(.dark-theme) — otherwise light mode
     # keeps the dark circuit colours. The theme's own core colours (background, panel, text…) are dropped from
