@@ -43,6 +43,11 @@
     .wave-fig { display: inline-block; margin: .3rem 1rem .5rem 0; vertical-align: top; text-align: center; font-size: .75rem; color: var(--colour-label); }
     .wave-fig svg { display: block; width: 240px; max-width: 100%; }
     .calc-option { font-size: .9em; }
+    .hl-box { fill: var(--colour-highlight); stroke: var(--colour-ui-primary); stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .explore { margin-top: .45rem; font-size: .85rem; font-weight: normal; }
+    @media(min-width:900px) {
+      .quiz-wrap { display: grid; grid-template-columns: minmax(340px, min(760px, 58%)) 1fr; gap: 1.2rem; align-items: start; }
+    }
   </style>
 </head>
 
@@ -99,14 +104,10 @@
       </g>
 
       <!-- ════════════════════ FIG-ZSYM — three diode symbols, numbered ════════════════════ -->
-      <g id="fig-zsym">
-        <g transform="translate(110,100) scale(2)"><use href="#diode-right" /></g>
-        <g transform="translate(300,100) scale(2)"><use href="#zener-right" /></g>
-        <g transform="translate(490,100) scale(1.6)"><use href="#led-right" /></g>
-        <text class="ckt-letter" x="110" y="180" text-anchor="middle">1</text>
-        <text class="ckt-letter" x="300" y="180" text-anchor="middle">2</text>
-        <text class="ckt-letter" x="490" y="180" text-anchor="middle">3</text>
-      </g>
+      <!-- ════ Clickable answer symbols (Q1): each one a choice in the symbol grid, all drawn to the same scale ════ -->
+      <g id="sym-diode"><line x1="-45" y1="0" x2="45" y2="0" style="stroke: var(--colour-series)" stroke-width="2" /><use href="#diode-right" /></g>
+      <g id="sym-zener"><line x1="-45" y1="0" x2="45" y2="0" style="stroke: var(--colour-series)" stroke-width="2" /><use href="#zener-right" /></g>
+      <g id="sym-led"><line x1="-45" y1="0" x2="45" y2="0" style="stroke: var(--colour-series)" stroke-width="2" /><use href="#led-right" /></g>
 
       <!-- ════════════════════ FIG-ZTERM — a zener symbol with its leads marked X and Y ════════════════════ -->
       <g id="fig-zterm">
@@ -178,8 +179,13 @@
       <div class="circuit-panel">
         <div class="panel-label" id="circuitRefLabel">Reference circuit</div>
         <svg id="circuitSvg" viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg">
+          <g id="hlLayer"></g>
           <use id="circuitRefUse" href="#fig-zreg" />
         </svg>
+      </div>
+      <div id="qShapeGridPanel" style="display:none">
+        <div class="panel-label">Click a symbol to choose it</div>
+        <div class="shape-grid" id="shapeGridCells"></div>
       </div>
     </div>
 
@@ -281,6 +287,52 @@
       </svg>${caption}</span>`;
     }
 
+    // Walkthrough style: a question names the parts it is about (focus: [...data-part names]) and they get a dashed
+    // box behind them — never the answer. The drawing sits in <defs> behind a <use>, so each part is cloned (with its
+    // parents' transforms) into a hidden group to measure it; the box goes in #hlLayer, under the drawing.
+    function showFocus() {
+      const NS = 'http://www.w3.org/2000/svg', svg = document.getElementById('circuitSvg'), layer = document.getElementById('hlLayer');
+      layer.innerHTML = '';
+      const q = QUESTIONS[cur] || {}, fig = document.getElementById((document.getElementById('circuitRefUse').getAttribute('href') || '').slice(1));
+      if (!q.focus || !fig) return;
+      // parts can sit in the figure itself or in a shared template it shows with <use href="#template">
+      const wrap = (node, from, stop) => {
+        for (let p = from; p && p !== stop; p = p.parentNode) {
+          if (!p.getAttribute || !p.getAttribute('transform')) continue;
+          const w = document.createElementNS(NS, 'g');
+          w.setAttribute('transform', p.getAttribute('transform')); w.appendChild(node); node = w;
+        }
+        return node;
+      };
+      const scopes = [{ root: fig, use: null }];
+      fig.querySelectorAll('use').forEach(u => {
+        const t = document.getElementById((u.getAttribute('href') || '').slice(1));
+        if (t && t.querySelector('[data-part]')) scopes.push({ root: t, use: u });
+      });
+      q.focus.forEach(name => {
+        const tmp = document.createElementNS(NS, 'g');
+        tmp.setAttribute('visibility', 'hidden');
+        scopes.forEach(({ root, use }) => root.querySelectorAll(`[data-part="${name}"]`).forEach(el => {
+          let node = wrap(el.cloneNode(true), el.parentNode, root);
+          if (use) node = wrap(node, use, fig);
+          tmp.appendChild(node);
+        }));
+        if (!tmp.childNodes.length) { console.warn('focus: no part', name); return; }
+        svg.appendChild(tmp);
+        const b = tmp.getBBox(), pad = 7;
+        svg.removeChild(tmp);
+        const r = document.createElementNS(NS, 'rect');
+        r.setAttribute('class', 'hl-box'); r.setAttribute('rx', 9);
+        r.setAttribute('x', b.x - pad); r.setAttribute('y', b.y - pad);
+        r.setAttribute('width', b.width + 2 * pad); r.setAttribute('height', b.height + 2 * pad);
+        layer.appendChild(r);
+      });
+    }
+    // Short single-choice options from a shared list: pick(['Reference', 'Sampling', ...], 'Sampling') (shuffled)
+    const pick = (labels, right) => shuffle(labels.map(l => ({ label: l, type: l === right ? 'correct' : 'wrong' })));
+    // "Explore … ↗" link under a question's text, opening a simulator or topic quiz in a new tab
+    const explore = (href, what) => `<div class="explore"><a href="${href}" target="_blank" rel="noopener">Explore ${what} ↗</a></div>`;
+
     // Known values on a drawing: <g id="rv…"> groups appear once their own question (reveal: 'rv…') is answered
     function fitHighlight(g) {
       const t = g.querySelector('text'), box = g.querySelector('rect'), svg = document.getElementById('circuitSvg');
@@ -324,7 +376,7 @@
     }
   </script>
   <script>
-    const ZSYM = { leftPanel: 'circuit', circuitId: 'fig-zsym', circuitLabel: 'Three diode symbols', circuitViewBox: '0 40 600 160' };
+    const ZSYM = { leftPanel: 'shapeGrid', shapeViewBox: '-50 -30 100 64', shapeColumns: 3, shapeNoun: 'Symbol' };
     const ZTERM = { leftPanel: 'circuit', circuitId: 'fig-zterm', circuitLabel: 'Zener diode', circuitViewBox: '60 40 480 140' };
     const ZIV = { leftPanel: 'circuit', circuitId: 'fig-ziv', circuitLabel: 'Zener I–V characteristic', circuitViewBox: '120 20 400 285' };
     const ZREG = { leftPanel: 'circuit', circuitId: 'fig-zreg', circuitLabel: 'Zener shunt regulator', circuitViewBox: '20 20 560 200' };
@@ -333,17 +385,16 @@
     const QUESTIONS = [
       {
         ...ZSYM,
-        text: () => `Which of these is the symbol for a <b>zener</b> diode?`,
+        text: () => `<span style="color:var(--colour-ui-primary)">Click</span> the symbol for a <b>zener</b> diode.`,
         hint: () => `Look at the bar on the cathode side of each.`,
         options: () => shuffle([
-          { label: 'Symbol 2', type: 'correct' },
-          { label: 'Symbol 1', type: 'wrong' },
-          { label: 'Symbol 3', type: 'wrong' },
-          { label: 'None of them', type: 'wrong' },
+          { label: 'Zener diode', type: 'correct', shapeId: 'sym-zener' },
+          { label: 'Ordinary diode', type: 'wrong', shapeId: 'sym-diode' },
+          { label: 'LED', type: 'wrong', shapeId: 'sym-led' },
         ]),
-        correctExplain: () => `<b>Symbol 2</b>`,
+        correctExplain: () => `The bar with <b>bent ends</b>`,
         working: () => `
-    <div class="working-line">The zener's cathode bar has bent ends, like a flattened "Z". Symbol 1 is an ordinary diode (straight bar); symbol 3 is an LED (arrows for the light).</div>`
+    <div class="working-line">The zener's cathode bar has bent ends, like a flattened "Z". The ordinary diode has a straight bar; the LED has arrows for the light it gives off.</div>`
       },
       {
         ...ZTERM,
@@ -500,7 +551,7 @@
     ];
   </script>
   <script>
-    RENDER_EXTRA = () => { showReveals(); showReadings(); if (typeof PAGE_RENDER === 'function') PAGE_RENDER(); };
+    RENDER_EXTRA = () => { showReveals(); showReadings(); showFocus(); if (typeof PAGE_RENDER === 'function') PAGE_RENDER(); };
     initQuizNav();
     resetQuiz();
     initQuizFromURL();

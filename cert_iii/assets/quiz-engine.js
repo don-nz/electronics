@@ -361,7 +361,7 @@ function selectedLabel(data, st) {
   const asLabel = i => data.leftPanel === 'shapeGrid' ? (i + 1) : LETTERS[i];
   if (!isMulti(data)) {
     if (st.sel == null || !st.opts[st.sel]) return 'Not answered';
-    return data.leftPanel === 'shapeGrid' ? `Circuit ${asLabel(st.sel)}` : st.opts[st.sel].label;
+    return data.leftPanel === 'shapeGrid' ? `${data.shapeNoun || 'Circuit'} ${asLabel(st.sel)}` : st.opts[st.sel].label;
   }
   return st.sel.length ? [...st.sel].sort((a, b) => a - b).map(asLabel).join(', ') : 'Not answered';
 }
@@ -404,6 +404,8 @@ function updateProgress() {
 function renderShapeGrid() {
   const st = Q[cur], data = QUESTIONS[cur], multi = isMulti(data);
   const c = document.getElementById('shapeGridCells'); c.innerHTML = '';
+  // optional data.shapeColumns: cells per row (the stylesheet's default is 4)
+  c.style.gridTemplateColumns = data.shapeColumns ? `repeat(${data.shapeColumns}, 1fr)` : '';
   st.opts.forEach((opt, i) => {
     const cell = document.createElement('div'); cell.className = 'shape-cell';
     const selected = multi ? st.sel.includes(i) : i === st.sel;

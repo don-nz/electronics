@@ -273,6 +273,10 @@ SHELL = r'''<!--
           <use id="circuitRefUse" href="#{default}" />
         </svg>
       </div>
+      <div id="qShapeGridPanel" style="display:none">
+        <div class="panel-label">Click a symbol to choose it</div>
+        <div class="shape-grid" id="shapeGridCells"></div>
+      </div>
     </div>
 
     <div class="questions-col">
