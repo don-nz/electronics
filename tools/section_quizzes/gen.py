@@ -110,6 +110,43 @@ COMMON_JS = r'''
       </svg>${caption}</span>`;
     }
 
+    // Walkthrough style: a question names the parts it is about (focus: [...data-part names]) and they get a dashed
+    // box behind them — never the answer. The drawing sits in <defs> behind a <use>, so each part is cloned (with its
+    // parents' transforms) into a hidden group to measure it; the box goes in #hlLayer, under the drawing.
+    function showFocus() {
+      const NS = 'http://www.w3.org/2000/svg', svg = document.getElementById('circuitSvg'), layer = document.getElementById('hlLayer');
+      layer.innerHTML = '';
+      const q = QUESTIONS[cur] || {}, fig = document.getElementById((document.getElementById('circuitRefUse').getAttribute('href') || '').slice(1));
+      if (!q.focus || !fig) return;
+      q.focus.forEach(name => {
+        const els = fig.querySelectorAll(`[data-part="${name}"]`);
+        if (!els.length) { console.warn('focus: no part', name); return; }
+        const tmp = document.createElementNS(NS, 'g');
+        tmp.setAttribute('visibility', 'hidden');
+        els.forEach(el => {
+          let node = el.cloneNode(true);
+          for (let p = el.parentNode; p && p !== fig; p = p.parentNode) {
+            if (!p.getAttribute('transform')) continue;
+            const w = document.createElementNS(NS, 'g');
+            w.setAttribute('transform', p.getAttribute('transform')); w.appendChild(node); node = w;
+          }
+          tmp.appendChild(node);
+        });
+        svg.appendChild(tmp);
+        const b = tmp.getBBox(), pad = 7;
+        svg.removeChild(tmp);
+        const r = document.createElementNS(NS, 'rect');
+        r.setAttribute('class', 'hl-box'); r.setAttribute('rx', 9);
+        r.setAttribute('x', b.x - pad); r.setAttribute('y', b.y - pad);
+        r.setAttribute('width', b.width + 2 * pad); r.setAttribute('height', b.height + 2 * pad);
+        layer.appendChild(r);
+      });
+    }
+    // Short single-choice options from a shared list: pick(['Reference', 'Sampling', ...], 'Sampling') (shuffled)
+    const pick = (labels, right) => shuffle(labels.map(l => ({ label: l, type: l === right ? 'correct' : 'wrong' })));
+    // "Explore … ↗" link under a question's text, opening a simulator or topic quiz in a new tab
+    const explore = (href, what) => `<div class="explore"><a href="${href}" target="_blank" rel="noopener">Explore ${what} ↗</a></div>`;
+
     // Known values on a drawing: <g id="rv…"> groups appear once their own question (reveal: 'rv…') is answered
     function fitHighlight(g) {
       const t = g.querySelector('text'), box = g.querySelector('rect'), svg = document.getElementById('circuitSvg');
@@ -197,6 +234,11 @@ SHELL = r'''<!--
     .wave-fig {{ display: inline-block; margin: .3rem 1rem .5rem 0; vertical-align: top; text-align: center; font-size: .75rem; color: var(--colour-label); }}
     .wave-fig svg {{ display: block; width: 240px; max-width: 100%; }}
     .calc-option {{ font-size: .9em; }}
+    .hl-box {{ fill: var(--colour-highlight); stroke: var(--colour-ui-primary); stroke-width: 1.5; stroke-dasharray: 6 4; }}
+    .explore {{ margin-top: .45rem; font-size: .85rem; font-weight: normal; }}
+    @media(min-width:900px) {{
+      .quiz-wrap {{ display: grid; grid-template-columns: minmax(340px, min(760px, 58%)) 1fr; gap: 1.2rem; align-items: start; }}
+    }}
 {style}  </style>
 </head>
 
@@ -218,6 +260,7 @@ SHELL = r'''<!--
       <div class="circuit-panel">
         <div class="panel-label" id="circuitRefLabel">Reference circuit</div>
         <svg id="circuitSvg" viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg">
+          <g id="hlLayer"></g>
           <use id="circuitRefUse" href="#{default}" />
         </svg>
       </div>
@@ -280,7 +323,7 @@ SHELL = r'''<!--
   <script>{script}
   </script>
   <script>
-    RENDER_EXTRA = () => {{ showReveals(); showReadings(); if (typeof PAGE_RENDER === 'function') PAGE_RENDER(); }};
+    RENDER_EXTRA = () => {{ showReveals(); showReadings(); showFocus(); if (typeof PAGE_RENDER === 'function') PAGE_RENDER(); }};
     initQuizNav();
     resetQuiz();
     initQuizFromURL();
