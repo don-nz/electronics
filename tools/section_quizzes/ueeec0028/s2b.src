@@ -1,0 +1,188 @@
+@@META
+out: open-loop-faults/open_loop_fault_diagnosis.html
+title: Open-Loop Fault Diagnosis
+crumb: Open-Loop Fault Diagnosis
+h1: Open-Loop Fault Diagnosis
+sub: Reading the Measurements · Bias Faults · Pass Transistor Faults · Load Faults · Input Faults · Zener Reference Faults
+default: fig-div
+shapes: 'circuit-components', 'diodes-led', 'bjt-symbols'
+comment: UEEEC0028 Section 2 (fault-finding the voltage-divider-biased series regulator), quiz 2 of 2. Each question gives
+  DMM readings [point, reading, normal] for FIG-DIV or FIG-ZREF (ueeec0028/common_defs.svg) and asks for the fault.
+  Q1 collector open: base current only, through the divider's 600 Ω Thevenin resistance and R_L: I_B ≈ 11.4 V ÷ 612 Ω
+  = 18.6 mA, V_out ≈ 0.22 V, V_B ≈ 0.82 V. Input low 14 V: V_B = 8.4 V, V_out = 7.8 V. Built 2026-12-09 from gen.py.
+@@DEFS
+@@SCRIPT
+    const DIV = { leftPanel: 'circuit', circuitId: 'fig-div', circuitLabel: 'Voltage-divider-biased series regulator', circuitViewBox: '-30 20 630 292', readingsTitle: 'DMM readings (normal)' };
+    const ZR = { leftPanel: 'circuit', circuitId: 'fig-zref', circuitLabel: 'Series regulator with a zener base reference', circuitViewBox: '-30 20 630 292', readingsTitle: 'DMM readings (normal)' };
+    const Vin = V('V<sub>in</sub>'), Vout = V('V<sub>out</sub>'), VB = V('V<sub>B</sub>'), VCE = V('V<sub>CE</sub>'), VBE = V('V<sub>BE</sub>');
+    const R1 = R('R1'), R2 = R('R2'), RL = R('R<sub>L</sub>');
+    const rd = (vin, vb, vout, vbe, vce) => [['V<sub>in</sub>', vin, '20 V'], ['V<sub>B</sub>', vb, '12 V'], ['V<sub>out</sub>', vout, '11.4 V'], ['V<sub>BE</sub>', vbe, '0.6 V'], ['V<sub>CE</sub>', vce, '8.6 V']];
+
+    const QUESTIONS = [
+      {
+        ...DIV, readings: rd('20 V', '0 V', '0 V', '0 V', '20 V'),
+        text: () => `This regulator gives these readings. Which fault fits?`,
+        hint: () => `The input is fine but the base has no voltage. What could pull the base to 0 V, or stop voltage reaching it?`,
+        options: () => shuffle([
+          { label: 'R1 open or R2 shorted', type: 'correct' },
+          { label: 'Q1 base-emitter open', type: 'wrong' },
+          { label: 'Q1 collector-emitter shorted', type: 'wrong' },
+          { label: 'R2 open or R1 shorted', type: 'wrong' },
+        ]),
+        correctExplain: () => `${R1} open or ${R2} shorted: no voltage at the base`,
+        working: () => `
+    <div class="working-line">${Vin} is normal, so the fault is in the regulator. ${VB} = 0 V, so Q1 has no bias and is off: ${Vout} = 0 V and ${VCE} = the full 20 V.</div>
+    <div class="working-line">Either ${R1} is open (no current reaches the base) or ${R2} is shorted (the base is tied to 0 V). Both give the same voltages.</div>
+    <div class="working-total">To tell them apart, power off and test each one, or feel for heat: a shorted ${R2} puts 20 V across ${R1}, so ${R1} runs warm (0.4 W).</div>`
+      },
+      {
+        ...DIV, readings: rd('20 V', '12 V', '0 V', '12 V', '20 V'),
+        text: () => `This regulator gives these readings. Which fault fits?`,
+        hint: () => `The base voltage is correct. Compare ${VBE} with what a working junction drops.`,
+        options: () => shuffle([
+          { label: 'Q1 base-emitter open', type: 'correct' },
+          { label: 'Q1 collector-emitter shorted', type: 'wrong' },
+          { label: 'R1 open', type: 'wrong' },
+          { label: 'R2 shorted', type: 'wrong' },
+        ]),
+        correctExplain: () => `Q1 base-emitter open: ${VBE} = 12 V`,
+        working: () => `
+    <div class="working-line">The bias network is fine (${VB} = 12 V), so the fault is at Q1 or after it.</div>
+    <div class="working-line">A working junction drops 0.6 V. Here the whole 12 V appears from base to emitter, so the B-E junction is <b>open</b>, Q1 never turns on, and ${Vout} = 0 V.</div>
+    <div class="working-total">A shorted load would pull the base down to about 0.6 V, not leave it at 12 V.</div>`
+      },
+      {
+        ...DIV, readings: rd('20 V', '12 V', '20 V', '−8 V', '0 V'),
+        text: () => `This regulator gives these readings. Which fault fits?`,
+        hint: () => `${VCE} = 0 V. What joins the collector to the emitter?`,
+        options: () => shuffle([
+          { label: 'Q1 collector-emitter shorted', type: 'correct' },
+          { label: 'Q1 base-emitter shorted', type: 'wrong' },
+          { label: 'R2 open', type: 'wrong' },
+          { label: 'R<sub>L</sub> open circuit', type: 'wrong' },
+        ]),
+        correctExplain: () => `Q1 C-E shorted: ${Vout} = ${Vin}`,
+        working: () => `
+    <div class="working-line">${VCE} = 0 V with the full 20 V at the output: the collector is joined to the emitter. Q1's C-E is shorted.</div>
+    <div class="working-line">The base is still at 12 V from the divider, so ${VBE} = 12 V − 20 V = −8 V: the emitter is above the base.</div>
+    <div class="working-total">${R2} open would put the base near 20 V too, but ${VBE} would still be about +0.6 V.</div>`
+      },
+      {
+        ...DIV, readings: rd('20 V', '19.6 V', '19 V', '0.6 V', '1 V'),
+        text: () => `This regulator gives these readings. Which fault fits?`,
+        hint: () => `Q1 is behaving normally (${VBE} = 0.6 V), but its base is far too high.`,
+        options: () => shuffle([
+          { label: 'R2 open or R1 shorted', type: 'correct' },
+          { label: 'R1 open or R2 shorted', type: 'wrong' },
+          { label: 'Q1 collector-emitter shorted', type: 'wrong' },
+          { label: 'Q1 base-emitter open', type: 'wrong' },
+        ]),
+        correctExplain: () => `${R2} open or ${R1} shorted: the base is pulled up to the input`,
+        working: () => `
+    <div class="working-line">${VBE} = 0.6 V, so Q1 is fine and following its base. The base is at 19.6 V instead of 12 V, so the divider is faulty.</div>
+    <div class="working-line">The base is pulled up toward 20 V: either the bottom resistor ${R2} is open, or the top resistor ${R1} is shorted.</div>
+    <div class="working-total">Q1 has only about 1 V across it, so the load gets almost the whole input, ripple included.</div>`
+      },
+      {
+        ...DIV, readings: rd('20 V', '0.8 V', '0.2 V', '0.6 V', '19.8 V'),
+        text: () => `This regulator gives these readings. Which fault fits?`,
+        hint: () => `${VBE} is normal, so the B-E junction is working. Where is the output current coming from?`,
+        options: () => shuffle([
+          { label: 'Q1 collector open circuit', type: 'correct' },
+          { label: 'Q1 base-emitter open', type: 'wrong' },
+          { label: 'R1 open circuit', type: 'wrong' },
+          { label: 'R2 shorted', type: 'wrong' },
+        ]),
+        correctExplain: () => `Q1 collector open: only base current reaches the load`,
+        working: () => `
+    <div class="working-line">With the collector open, the only current into the load is Q1's base current, which flows through the divider and the B-E junction.</div>
+    <div class="working-line">That current, about 19 mA, drags the divider down: ${VB} ≈ 0.8 V, and ${Vout} ≈ 19 mA × 12 Ω ≈ 0.2 V.</div>
+    <div class="working-total">The clue is ${VBE} = 0.6 V with almost no output. An open ${R1} or shorted ${R2} gives exactly 0 V at the base, not 0.8 V.</div>`
+      },
+      {
+        ...DIV, readings: rd('20 V', '0.6 V', '0 V', '0.6 V', '20 V'),
+        text: () => `These readings were taken quickly, just after switch-on, and Q1 is very hot. Which fault fits?`,
+        hint: () => `${VBE} is normal, but the emitter is stuck at 0 V.`,
+        options: () => shuffle([
+          { label: 'The load R<sub>L</sub> is shorted', type: 'correct' },
+          { label: 'Q1 collector open circuit', type: 'wrong' },
+          { label: 'R2 shorted', type: 'wrong' },
+          { label: 'Q1 base-emitter open', type: 'wrong' },
+        ]),
+        correctExplain: () => `${RL} shorted: Q1 is overloaded`,
+        working: () => `
+    <div class="working-line">Q1's junction is working (${VBE} = 0.6 V), but something is holding the emitter at 0 V: a short on the output.</div>
+    <div class="working-line">The base is clamped at 0.6 V, and Q1 carries a large current with 20 V across it. That's why it's hot.</div>
+    <div class="working-total">Switch off at once and disconnect the load. If ${Vout} returns to 11.4 V with no load, the fault is in the load.</div>`
+      },
+      {
+        ...DIV, readings: rd('14 V', '8.4 V', '7.8 V', '0.6 V', '6.2 V'),
+        text: () => `This regulator gives these readings. Where is the fault?`,
+        hint: () => `Check each reading against the input it's actually getting.`,
+        options: () => shuffle([
+          { label: 'Before the regulator: the unregulated input is low', type: 'correct' },
+          { label: 'In the divider: R2 has drifted lower in value', type: 'wrong' },
+          { label: 'In Q1: its base-emitter junction is leaky', type: 'wrong' },
+          { label: 'In the load: R<sub>L</sub> is drawing too much current', type: 'wrong' },
+        ]),
+        correctExplain: () => `The input is only 14 V. The regulator is doing what it should with it`,
+        working: () => `
+    <div class="working-line">With 14 V in: ${VB} = 14 V × ${frac('1.5 kΩ', '2.5 kΩ')} = 8.4 V and ${Vout} = 8.4 V − 0.6 V = 7.8 V. Every reading is right for a 14 V input.</div>
+    <div class="working-line">The regulator is healthy. Look upstream: transformer, rectifier, filter capacitor or fuse.</div>
+    <div class="working-total">This is why ${Vin} is always the first measurement.</div>`
+      },
+      {
+        ...ZR,
+        readings: [['V<sub>in</sub>', '20 V', '20 V'], ['V<sub>B</sub>', '0 V', '12 V'], ['V<sub>out</sub>', '0 V', '11.4 V'], ['V<sub>R1</sub>', '20 V', '8 V']],
+        text: () => `This regulator gives these readings, and ${R1} is hot. Which fault fits?`,
+        hint: () => `${R1} has the full input across it, so current is flowing through it. Where to?`,
+        options: () => shuffle([
+          { label: 'ZD1 or C1 shorted', type: 'correct' },
+          { label: 'R1 open circuit', type: 'wrong' },
+          { label: 'ZD1 open circuit', type: 'wrong' },
+          { label: 'Q1 base-emitter open', type: 'wrong' },
+        ]),
+        correctExplain: () => `ZD1 or C1 shorted: the base is tied to 0 V`,
+        working: () => `
+    <div class="working-line">${R1} has 20 V across it and is hot, so current flows through it: (20 V ÷ 1 kΩ = 20 mA, 0.4 W). It can't be open.</div>
+    <div class="working-line">The base end of ${R1} is at 0 V, so something from the base to 0 V is shorted: ZD1 or C1.</div>
+    <div class="working-total">Lift one end of ZD1 and see whether the short goes with it.</div>`
+      },
+      {
+        ...ZR,
+        readings: [['V<sub>in</sub>', '20 V', '20 V'], ['V<sub>B</sub>', '20 V', '12 V'], ['V<sub>out</sub>', '19.4 V', '11.4 V'], ['V<sub>R1</sub>', '0 V', '8 V']],
+        readingsTitle: 'DMM readings, R<sub>L</sub> disconnected (normal)',
+        text: () => `With the load disconnected, this regulator gives these readings. Which fault fits?`,
+        hint: () => `${R1} has no voltage across it, so no current flows through it.`,
+        options: () => shuffle([
+          { label: 'ZD1 open circuit', type: 'correct' },
+          { label: 'ZD1 shorted', type: 'wrong' },
+          { label: 'C1 shorted', type: 'wrong' },
+          { label: 'R1 open circuit', type: 'wrong' },
+        ]),
+        correctExplain: () => `ZD1 open: nothing pulls the base down`,
+        working: () => `
+    <div class="working-line">With no load, Q1 needs almost no base current. ${V('V<sub>R1</sub>')} = 0 V means nothing draws current from the base: ZD1 is <b>open</b>.</div>
+    <div class="working-line">The base floats up to 20 V and ${Vout} = 20 V − 0.6 V = 19.4 V.</div>
+    <div class="working-total">An open ${R1} would put the base at 0 V, the opposite symptom.</div>`
+      },
+      {
+        ...DIV,
+        readings: [['V<sub>in</sub> (DMM)', '14.5 V', '20 V'], ['V<sub>in</sub> ripple (CRO)', '12 V<sub>p-p</sub>', '≈ 1 V<sub>p-p</sub>'], ['V<sub>out</sub> (DMM)', '8.1 V', '11.4 V'], ['V<sub>out</sub> ripple (CRO)', '7 V<sub>p-p</sub>', 'very small']],
+        readingsTitle: 'Readings (normal)',
+        text: () => `The output of this regulator has a large 100 Hz ripple. Which fault fits these readings?`,
+        hint: () => `A divider-biased regulator passes input changes straight through to the output. Where does a big ripple come from?`,
+        options: () => shuffle([
+          { label: 'The filter capacitor in the unregulated supply has dried out', type: 'correct' },
+          { label: 'Q1 has developed a collector-emitter short', type: 'wrong' },
+          { label: 'R1 has drifted high, so the base current falls', type: 'wrong' },
+          { label: 'The load R<sub>L</sub> has gone open circuit', type: 'wrong' },
+        ]),
+        correctExplain: () => `Dried filter capacitor upstream: big input ripple`,
+        working: () => `
+    <div class="working-line">The input itself has 12 V<sub>p-p</sub> of ripple, and its average is down to 14.5 V. That's the classic sign of a filter capacitor that has lost its capacitance.</div>
+    <div class="working-line">The divider passes 60 % of the input ripple to the base, and the emitter follows it, so the output ripple is about 0.6 × 12 V ≈ 7 V<sub>p-p</sub>.</div>
+    <div class="working-total">The regulator isn't the fault. Replace the reservoir capacitor in the unregulated supply.</div>`
+      },
+    ];
+@@STYLE

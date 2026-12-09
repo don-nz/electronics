@@ -6,7 +6,7 @@ Usage:  python3 tools/section_quizzes/gen.py tools/section_quizzes/ueeec0075/s4a
 
 A .src file has sections @@META / @@DEFS / @@SCRIPT (and an optional @@STYLE):
   META lines: key: value  (out, title, crumb, h1, sub, default, comment, shapes); indent two spaces to continue a value
-  DEFS: the page's SVG figures (shared ones live in COMMON_DEFS below, and a unit's in <unit>/common_defs.svg)
+  DEFS: the page's SVG figures (shared ones live in COMMON_DEFS below, and a unit's in <unit>/*.svg)
   SCRIPT: the QUESTIONS array (shared helpers live in COMMON_JS below)
 Pages are written to cert_iii/<UNIT>/<out>, where <unit> is the folder the .src sits in (ueeec0075/ → UEEEC0075). Edit the .src and rebuild, rather than editing the HTML,
 or the next rebuild will overwrite the hand edit."""
@@ -70,6 +70,12 @@ COMMON_JS = r'''
     const V = s => `<b class="colour-voltage">${s}</b>`, I = s => `<b class="colour-current">${s}</b>`, R = s => `<b class="colour-resistor">${s}</b>`;
     const C_ = s => `<b class="colour-cap">${s}</b>`, P_ = s => `<b class="colour-power">${s}</b>`;
     const calcOpt = (chain, value, type) => ({ label: `<span class="calc-option">${chain} <span style="white-space:nowrap">= ${value}</span></span>`, type });
+    // order questions: steps = [[key, label], …] in the right order; each step must come after the one before it
+    const orderOpts = steps => shuffle(steps.map(([key, label], i) => ({ label, key, col: i, after: i ? [steps[i - 1][0]] : [] })));
+    const orderCount = noun => st => {
+      const ok = st.opts.filter((o, i) => orderChipOk(st, i)).length;
+      return ok === st.opts.length ? `All ${st.opts.length} ${noun} in order` : `${ok} of ${st.opts.length} ${noun} in the right place`;
+    };
     const matchCount = noun => st => {
       const wrong = st.opts.filter((o, i) => st.place[i] !== st.cor[i]).length;
       return wrong === 0 ? `All ${st.opts.length} ${noun} matched` : `${st.opts.length - wrong} of ${st.opts.length} ${noun} matched`;
@@ -178,6 +184,8 @@ SHELL = r'''<!--
     .ckt-letter {{ fill: var(--colour-ui-primary); font-size: 20px; font-weight: 700; }}
     .ckt-bjt-label {{ fill: var(--colour-bjt-labels); font-size: 16px; font-weight: 700; }}
     .ckt-fuse-label {{ fill: var(--colour-fuse-labels); font-size: 15px; font-weight: 700; }}
+    .ckt-mos-label {{ fill: var(--colour-mosfet-labels); font-size: 16px; font-weight: 700; }}
+    .ckt-sw-label {{ fill: var(--colour-switch-labels); font-size: 16px; font-weight: 700; }}
     .rv-text {{ font-size: 16px; font-weight: 700; }}
     #circuitSvg {{ font-family: 'Share Tech Mono', monospace; }}
     .q-readings {{ margin: .2rem 0 .9rem; }}
@@ -302,8 +310,8 @@ def build(src):
         key = key.strip(); meta[key] = val.strip()
     unit_dir = pathlib.Path(src).resolve().parent
     out = CERT / unit_dir.name.upper() / meta['out']
-    unit_defs = unit_dir / 'common_defs.svg'      # optional: drawings shared by one unit's quizzes
-    common_defs = COMMON_DEFS + (unit_defs.read_text().rstrip() + '\n' if unit_defs.exists() else '')
+    # optional: drawings shared by one unit's quizzes, every <unit>/*.svg (common_defs.svg by hand, others from a script)
+    common_defs = COMMON_DEFS + ''.join(f.read_text().rstrip() + '\n' for f in sorted(unit_dir.glob('*.svg')))
     out.parent.mkdir(parents=True, exist_ok=True)
     page = SHELL.format(
         comment='  ' + meta['comment'].replace('\n', '\n  '), title=meta['title'], crumb=meta['crumb'],

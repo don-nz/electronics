@@ -1,0 +1,1099 @@
+<!--
+  UEEEC0028 Section 2 (fault-finding the voltage-divider-biased series regulator), quiz 1 of 2. Uses FIG-DIV and
+  FIG-ZREF from ueeec0028/common_defs.svg. Normal: V_in 20 V, V_B 12 V, V_out 11.4 V, V_CE 8.6 V, V_BE 0.6 V.
+  Fault effects (base current ignored unless the fault makes it matter): R1 open / R2 short → V_B 0, V_out 0;
+  R1 short / R2 open → V_B ≈ 20 V, V_out ≈ 19.4 V; Q1 B-E open → V_B 12 V, V_out 0; Q1 C-E short → V_out = V_in.
+  Built 2026-12-09 from gen.py.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <script src="../../assets/quiz-engine.js"></script>
+  <title>Open-Loop Regulator Faults</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-l-label { fill: var(--colour-inductor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 15px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 14px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 15px; font-weight: 700; }
+    .ckt-note { fill: var(--colour-text); font-size: 13px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 13px; font-weight: 700; }
+    .ckt-block { fill: var(--colour-gain); font-size: 15px; font-weight: 700; }
+    .ckt-letter { fill: var(--colour-ui-primary); font-size: 20px; font-weight: 700; }
+    .ckt-bjt-label { fill: var(--colour-bjt-labels); font-size: 16px; font-weight: 700; }
+    .ckt-fuse-label { fill: var(--colour-fuse-labels); font-size: 15px; font-weight: 700; }
+    .ckt-mos-label { fill: var(--colour-mosfet-labels); font-size: 16px; font-weight: 700; }
+    .ckt-sw-label { fill: var(--colour-switch-labels); font-size: 16px; font-weight: 700; }
+    .rv-text { font-size: 16px; font-weight: 700; }
+    #circuitSvg { font-family: 'Share Tech Mono', monospace; }
+    .q-readings { margin: .2rem 0 .9rem; }
+    .q-readings table { min-width: 14rem; border-collapse: collapse; font-family: 'Share Tech Mono', monospace; font-size: .9rem; }
+    .q-readings caption { white-space: nowrap; text-align: left; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--colour-label); padding-bottom: .25rem; }
+    .q-readings td { padding: .25rem .9rem .25rem 0; border-bottom: 1px solid var(--colour-border); }
+    .q-readings td.val { white-space: nowrap; font-weight: bold; color: var(--colour-voltage-label); padding-right: 0; }
+    .q-readings .norm { display: block; font-weight: normal; color: var(--colour-label); font-size: .78rem; }
+    .wave-fig { display: inline-block; margin: .3rem 1rem .5rem 0; vertical-align: top; text-align: center; font-size: .75rem; color: var(--colour-label); }
+    .wave-fig svg { display: block; width: 240px; max-width: 100%; }
+    .calc-option { font-size: .9em; }
+
+  </style>
+</head>
+
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <!-- ════════════════════ SHARED: transformer symbol, 230 V mains into T1, bridge block ════════════════════ -->
+      <g id="xfmr-sym">
+        <path d="M -30,-40 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20 a 10,10 0 0 1 0,20" fill="none" style="stroke: var(--colour-inductor)" stroke-width="2.5" />
+        <path d="M 30,-40 a 10,10 0 0 0 0,20 a 10,10 0 0 0 0,20 a 10,10 0 0 0 0,20 a 10,10 0 0 0 0,20" fill="none" style="stroke: var(--colour-inductor)" stroke-width="2.5" />
+        <line x1="-6" y1="-50" x2="-6" y2="50" style="stroke: var(--colour-label)" stroke-width="2.5" />
+        <line x1="6" y1="-50" x2="6" y2="50" style="stroke: var(--colour-label)" stroke-width="2.5" />
+      </g>
+      <g id="mains-in">
+        <line x1="60" y1="80" x2="110" y2="80" style="stroke: var(--colour-series)" stroke-width="2" />
+        <line x1="60" y1="160" x2="110" y2="160" style="stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="60" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <circle cx="60" cy="160" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="50" y="116" text-anchor="end">230 V</text>
+        <text class="ckt-rail-label" x="50" y="134" text-anchor="end">AC</text>
+        <use href="#xfmr-sym" transform="translate(140,120)" />
+        <text class="ckt-l-label" x="140" y="58" text-anchor="middle">T1</text>
+      </g>
+      <g id="bridge-block">
+        <rect x="220" y="66" width="80" height="108" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-diode)" stroke-width="2" />
+        <text class="ckt-pin" x="228" y="86" text-anchor="start">AC</text>
+        <text class="ckt-pin" x="228" y="164" text-anchor="start">AC</text>
+        <text class="ckt-pin" x="290" y="86" text-anchor="end">+</text>
+        <text class="ckt-pin" x="290" y="164" text-anchor="end">−</text>
+        <text class="ckt-diode-label" x="260" y="116" text-anchor="middle">bridge</text>
+        <text class="ckt-pin" x="260" y="134" text-anchor="middle">BR1</text>
+      </g>
+      <!-- ── electrolytic capacitor, vertical, centred on the origin: straight + plate on top, curved − plate below ── -->
+      <g id="ecap-v">
+        <rect x="-14" y="-4" width="28" height="10" style="fill: var(--colour-component-fill)" />
+        <line x1="-14" y1="-4" x2="14" y2="-4" style="stroke: var(--colour-capacitor)" stroke-width="2.5" />
+        <path d="M -14,8 Q 0,1 14,8" fill="none" style="stroke: var(--colour-capacitor)" stroke-width="2.5" />
+        <text x="-18" y="-9" text-anchor="end" font-size="14" font-weight="bold" style="fill: var(--colour-capacitor)">+</text>
+      </g>
+      <!-- ── short vertical resistor (24 × 50), top-centre on the origin, for tight rail spacing ── -->
+      <g id="res-v50">
+        <rect x="-12" y="0" width="24" height="50" rx="3" style="fill: var(--colour-component-fill)" stroke="var(--colour-resistor)" stroke-width="2" />
+      </g>
+      <!-- ── fuse, horizontal, centred on the origin (fuse colours, never resistor colours) ── -->
+      <g id="fuse-h">
+        <rect x="-16" y="-7" width="32" height="14" rx="3" style="fill: var(--colour-component-fill); stroke: var(--colour-fuse)" stroke-width="2" />
+        <line x1="-16" y1="0" x2="16" y2="0" style="stroke: var(--colour-fuse)" stroke-width="1.5" />
+      </g>
+      <g id="ecap-v-rev">
+        <rect x="-14" y="-6" width="28" height="10" style="fill: var(--colour-component-fill)" />
+        <line x1="-14" y1="4" x2="14" y2="4" style="stroke: var(--colour-capacitor)" stroke-width="2.5" />
+        <path d="M -14,-8 Q 0,-1 14,-8" fill="none" style="stroke: var(--colour-capacitor)" stroke-width="2.5" />
+        <text x="-18" y="20" text-anchor="end" font-size="14" font-weight="bold" style="fill: var(--colour-capacitor)">+</text>
+      </g>
+      <!-- ════════════════════ UEEEC0028 SHARED — FIG-DIV: voltage-divider-biased BJT series regulator ════════════════════
+           +20 V unregulated in; R1 1k / R2 1.5k divider sets Q1's base; Q1 emitter follower feeds RL 12 Ω.
+           V_B = 12 V, V_out = 11.4 V, I_L = 0.95 A, V_CE = 8.6 V, P_Q1 = 8.17 W, η = 57 %. -->
+      <g id="fig-div">
+        <g style="stroke: var(--colour-series)" stroke-width="2" fill="none">
+          <line x1="70" y1="50" x2="334" y2="50" />
+          <line x1="70" y1="290" x2="540" y2="290" />
+          <line x1="200" y1="50" x2="200" y2="290" />
+          <line x1="200" y1="150" x2="303" y2="150" />
+          <line x1="334" y1="50" x2="334" y2="116" />
+          <line x1="334" y1="184" x2="334" y2="200" />
+          <line x1="334" y1="200" x2="540" y2="200" />
+          <line x1="470" y1="200" x2="470" y2="290" />
+        </g>
+        <use href="#resistor-vertical" transform="translate(200,60)" />
+        <text class="ckt-r-label" x="222" y="96">R1</text><text class="ckt-value" x="222" y="114">1 kΩ</text>
+        <use href="#resistor-vertical" transform="translate(200,190)" />
+        <text class="ckt-r-label" x="222" y="226">R2</text><text class="ckt-value" x="222" y="244">1.5 kΩ</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(320,150)" />
+        <text class="ckt-bjt-label" x="362" y="155">Q1</text>
+        <text class="ckt-pin" x="342" y="100">C</text><text class="ckt-pin" x="342" y="198">E</text><text class="ckt-pin" x="290" y="143" text-anchor="end">B</text>
+        <use href="#resistor-vertical" transform="translate(470,205)" />
+        <text class="ckt-r-label" x="492" y="241">R<tspan baseline-shift="sub" font-size="11">L</tspan></text><text class="ckt-value" x="492" y="259">12 Ω</text>
+        <g style="fill: var(--colour-series)">
+          <circle cx="200" cy="50" r="4" /><circle cx="200" cy="150" r="4" /><circle cx="200" cy="290" r="4" />
+          <circle cx="470" cy="200" r="4" /><circle cx="470" cy="290" r="4" />
+        </g>
+        <g style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2">
+          <circle cx="70" cy="50" r="5" /><circle cx="70" cy="290" r="5" /><circle cx="540" cy="200" r="5" /><circle cx="540" cy="290" r="5" />
+        </g>
+        <text class="ckt-rail-label" x="60" y="55" text-anchor="end">+20 V</text>
+        <text class="ckt-pin" x="60" y="72" text-anchor="end">unregulated</text>
+        <text class="ckt-rail-label" x="60" y="295" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="540" y="186" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <!-- ── KNOWN VALUES — revealed as the calculation questions are answered ── -->
+        <line x1="20" y1="318" x2="580" y2="318" style="stroke: var(--colour-border)" stroke-width="1" />
+        <g id="rvVB" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="30" y="346"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">B</tspan></tspan><tspan style="fill: var(--colour-text)"> = 12 V</tspan></text></g>
+        <g id="rvVout" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="210" y="346"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out</tspan></tspan><tspan style="fill: var(--colour-text)"> = 11.4 V</tspan></text></g>
+        <g id="rvIL" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="400" y="346"><tspan style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">L</tspan></tspan><tspan style="fill: var(--colour-text)"> = 0.95 A</tspan></text></g>
+        <g id="rvVCE" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="30" y="380"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">CE</tspan></tspan><tspan style="fill: var(--colour-text)"> = 8.6 V</tspan></text></g>
+        <g id="rvPQ1" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="210" y="380"><tspan style="fill: var(--colour-power)">P<tspan baseline-shift="sub" font-size="10">Q1</tspan></tspan><tspan style="fill: var(--colour-text)"> = 8.17 W</tspan></text></g>
+        <g id="rvEff" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="400" y="380"><tspan style="fill: var(--colour-power)">η</tspan><tspan style="fill: var(--colour-text)"> = 57 %</tspan></text></g>
+      </g>
+      <!-- ════════════════════ UEEEC0028 SHARED — FIG-ZREF: the same regulator with a zener base reference ════════════════════
+           R2 replaced by ZD1 12 V; C1 100 µF across ZD1 (with R1, a low-pass filter for line transients and ripple).
+           V_out = 12 − 0.6 = 11.4 V at any input above about 13 V; I_ZD1 = (20 − 12) ÷ 1k = 8 mA (base current ignored). -->
+      <g id="fig-zref">
+        <g style="stroke: var(--colour-series)" stroke-width="2" fill="none">
+          <line x1="70" y1="50" x2="334" y2="50" />
+          <line x1="70" y1="290" x2="540" y2="290" />
+          <line x1="200" y1="50" x2="200" y2="290" />
+          <line x1="200" y1="150" x2="303" y2="150" />
+          <line x1="250" y1="150" x2="250" y2="290" />
+          <line x1="334" y1="50" x2="334" y2="116" />
+          <line x1="334" y1="184" x2="334" y2="200" />
+          <line x1="334" y1="200" x2="540" y2="200" />
+          <line x1="470" y1="200" x2="470" y2="290" />
+        </g>
+        <use href="#resistor-vertical" transform="translate(200,60)" />
+        <text class="ckt-r-label" x="222" y="96">R1</text><text class="ckt-value" x="222" y="114">1 kΩ</text>
+        <use href="#zener-up" transform="translate(200,225)" />
+        <text class="ckt-diode-label" x="180" y="222" text-anchor="end">ZD1</text><text class="ckt-value" x="180" y="240" text-anchor="end">12 V</text>
+        <use href="#ecap-v" transform="translate(250,225)" />
+        <text class="ckt-cap-label" x="270" y="222">C1</text><text class="ckt-value" x="270" y="240">100 µF</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(320,150)" />
+        <text class="ckt-bjt-label" x="362" y="155">Q1</text>
+        <text class="ckt-pin" x="342" y="100">C</text><text class="ckt-pin" x="342" y="198">E</text><text class="ckt-pin" x="290" y="143" text-anchor="end">B</text>
+        <use href="#resistor-vertical" transform="translate(470,205)" />
+        <text class="ckt-r-label" x="492" y="241">R<tspan baseline-shift="sub" font-size="11">L</tspan></text><text class="ckt-value" x="492" y="259">12 Ω</text>
+        <g style="fill: var(--colour-series)">
+          <circle cx="200" cy="50" r="4" /><circle cx="200" cy="150" r="4" /><circle cx="200" cy="290" r="4" />
+          <circle cx="250" cy="150" r="4" /><circle cx="250" cy="290" r="4" />
+          <circle cx="470" cy="200" r="4" /><circle cx="470" cy="290" r="4" />
+        </g>
+        <g style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2">
+          <circle cx="70" cy="50" r="5" /><circle cx="70" cy="290" r="5" /><circle cx="540" cy="200" r="5" /><circle cx="540" cy="290" r="5" />
+        </g>
+        <text class="ckt-rail-label" x="60" y="55" text-anchor="end">+20 V</text>
+        <text class="ckt-pin" x="60" y="72" text-anchor="end">unregulated</text>
+        <text class="ckt-rail-label" x="60" y="295" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="540" y="186" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <!-- ── KNOWN VALUES ── -->
+        <line x1="20" y1="318" x2="580" y2="318" style="stroke: var(--colour-border)" stroke-width="1" />
+        <g id="rvZout" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="30" y="346"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out</tspan></tspan><tspan style="fill: var(--colour-text)"> = 11.4 V</tspan></text></g>
+        <g id="rvIZ" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />
+          <text class="rv-text" x="240" y="346"><tspan style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">ZD1</tspan></tspan><tspan style="fill: var(--colour-text)"> = 8 mA</tspan></text></g>
+      </g>
+      <!-- ════════════════════ UEEEC0028 Sections 3–8 figures — generated by draw.py; edit draw.py, not this file ════════════════════ -->
+      <!-- ════ FIG-BJTEA: fixed-output series regulator, BJT error amplifier Q2 ════ -->
+      <g id="fig-bjtea">
+        <polyline points="40,50 284,50" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,440 600,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="80,50 80,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="180,50 180,291" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="180,170 253,170" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="284,50 284,136" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="284,204 284,220" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="284,220 600,220" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="180,359 180,375 80,375" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="470,220 470,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="560,220 560,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#resistor-vertical" transform="translate(180,60)" /><text class="ckt-r-label" x="202" y="98.0" text-anchor="start">R1</text><text class="ckt-value" x="202" y="116.0" text-anchor="start">1 kΩ</text>
+        <use href="#resistor-vertical" transform="translate(80,180)" /><text class="ckt-r-label" x="102" y="218.0" text-anchor="start">R2</text><text class="ckt-value" x="102" y="236.0" text-anchor="start">1 kΩ</text>
+        <use href="#zener-up" transform="translate(80,407)" /><text class="ckt-diode-label" x="102" y="404" text-anchor="start">ZD1</text><text class="ckt-value" x="102" y="422" text-anchor="start">5.6 V</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(270,170)" /><text class="ckt-bjt-label" x="312" y="175" text-anchor="start">Q1</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(194,325) scale(-1,1)" /><text class="ckt-bjt-label" x="156" y="306" text-anchor="end">Q2</text>
+        <use href="#resistor-vertical" transform="translate(560,290)" /><text class="ckt-r-label" x="582" y="328.0" text-anchor="start">R<tspan baseline-shift="sub" font-size="10">L</tspan></text><text class="ckt-value" x="582" y="346.0" text-anchor="start">12.4 Ω</text>
+        <use href="#res-v50" transform="translate(470,250)" /><text class="ckt-r-label" x="492" y="273.0" text-anchor="start">R3</text><text class="ckt-value" x="492" y="291.0" text-anchor="start">4.7 kΩ</text>
+        <use href="#res-v50" transform="translate(470,360)" /><text class="ckt-r-label" x="492" y="383.0" text-anchor="start">R4</text><text class="ckt-value" x="492" y="401.0" text-anchor="start">4.7 kΩ</text>
+        <polyline points="211,325 470,325" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <circle cx="470" cy="325" r="4" style="fill: var(--colour-series)" />
+        <circle cx="80" cy="50" r="4" style="fill: var(--colour-series)" /><circle cx="180" cy="50" r="4" style="fill: var(--colour-series)" /><circle cx="180" cy="170" r="4" style="fill: var(--colour-series)" /><circle cx="80" cy="375" r="4" style="fill: var(--colour-series)" /><circle cx="80" cy="440" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="220" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="440" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="220" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="440" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="50" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="440" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="220" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="440" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="55" text-anchor="end">+20 V</text>
+        <text class="ckt-pin" x="30" y="72" text-anchor="end">unregulated</text>
+        <text class="ckt-rail-label" x="30" y="445" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="600" y="206" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <line x1="-20" y1="468" x2="640" y2="468" style="stroke: var(--colour-border)" stroke-width="1" /><g id="rvQ2B" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="496"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">B(Q2)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 6.2 V</tspan></text></g><g id="rvEaOut" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="230" y="496"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out</tspan></tspan><tspan style="fill: var(--colour-text)"> = 12.4 V</tspan></text></g><g id="rvQ1B" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="430" y="496"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">B(Q1)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 13 V</tspan></text></g><g id="rvIR1" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="530"><tspan style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">R1</tspan></tspan><tspan style="fill: var(--colour-text)"> = 7 mA</tspan></text></g><g id="rvEaIL" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="230" y="530"><tspan style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">L</tspan></tspan><tspan style="fill: var(--colour-text)"> = 1 A</tspan></text></g><g id="rvEaP" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="430" y="530"><tspan style="fill: var(--colour-power)">P<tspan baseline-shift="sub" font-size="10">Q1</tspan></tspan><tspan style="fill: var(--colour-text)"> = 7.6 W</tspan></text></g>
+      </g>
+      <!-- ════ FIG-BJTEA-VAR: variable-output series regulator, BJT error amplifier Q2 ════ -->
+      <g id="fig-bjtea-var">
+        <polyline points="40,50 284,50" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,440 600,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="80,50 80,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="180,50 180,291" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="180,170 253,170" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="284,50 284,136" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="284,204 284,220" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="284,220 600,220" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="180,359 180,375 80,375" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="470,220 470,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="560,220 560,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#resistor-vertical" transform="translate(180,60)" /><text class="ckt-r-label" x="202" y="98.0" text-anchor="start">R1</text><text class="ckt-value" x="202" y="116.0" text-anchor="start">1 kΩ</text>
+        <use href="#resistor-vertical" transform="translate(80,180)" /><text class="ckt-r-label" x="102" y="218.0" text-anchor="start">R2</text><text class="ckt-value" x="102" y="236.0" text-anchor="start">1 kΩ</text>
+        <use href="#zener-up" transform="translate(80,407)" /><text class="ckt-diode-label" x="102" y="404" text-anchor="start">ZD1</text><text class="ckt-value" x="102" y="422" text-anchor="start">5.6 V</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(270,170)" /><text class="ckt-bjt-label" x="312" y="175" text-anchor="start">Q1</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(194,325) scale(-1,1)" /><text class="ckt-bjt-label" x="156" y="306" text-anchor="end">Q2</text>
+        <use href="#resistor-vertical" transform="translate(560,290)" /><text class="ckt-r-label" x="582" y="328.0" text-anchor="start">R<tspan baseline-shift="sub" font-size="10">L</tspan></text><text class="ckt-value" x="582" y="346.0" text-anchor="start">12.4 Ω</text>
+        <use href="#res-v50" transform="translate(470,228)" /><text class="ckt-r-label" x="492" y="251.0" text-anchor="start">R3</text><text class="ckt-value" x="492" y="269.0" text-anchor="start">2.2 kΩ</text>
+        <use href="#res-v50" transform="translate(470,300)" /><text class="ckt-r-label" x="492" y="323.0" text-anchor="start">VR1</text><text class="ckt-value" x="492" y="341.0" text-anchor="start">1 kΩ</text>
+        <use href="#res-v50" transform="translate(470,372)" /><text class="ckt-r-label" x="492" y="395.0" text-anchor="start">R4</text><text class="ckt-value" x="492" y="413.0" text-anchor="start">2.2 kΩ</text>
+        <polyline points="436,325 452,325" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="458,325 450,320 450,330" style="fill: var(--colour-resistor)" />
+        <polyline points="211,325 436,325" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <circle cx="80" cy="50" r="4" style="fill: var(--colour-series)" /><circle cx="180" cy="50" r="4" style="fill: var(--colour-series)" /><circle cx="180" cy="170" r="4" style="fill: var(--colour-series)" /><circle cx="80" cy="375" r="4" style="fill: var(--colour-series)" /><circle cx="80" cy="440" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="220" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="440" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="220" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="440" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="50" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="440" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="220" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="440" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="55" text-anchor="end">+20 V</text>
+        <text class="ckt-pin" x="30" y="72" text-anchor="end">unregulated</text>
+        <text class="ckt-rail-label" x="30" y="445" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="600" y="206" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <line x1="-20" y1="468" x2="640" y2="468" style="stroke: var(--colour-border)" stroke-width="1" /><g id="rvEaMin" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="496"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out(min)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 10.46 V</tspan></text></g><g id="rvEaMax" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="230" y="496"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out(max)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 15.22 V</tspan></text></g>
+      </g>
+      <!-- ════ FIG-OPEA: fixed-output series regulator, op-amp error amplifier U1 ════ -->
+      <g id="fig-opea">
+        <polyline points="40,50 334,50" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,440 600,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="100,50 100,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="100,260 170,260" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="240,280 290,280 290,150 303,150" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="334,50 334,116" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="334,184 334,220" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="334,220 600,220" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="470,220 470,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="560,220 560,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#resistor-vertical" transform="translate(100,70)" /><text class="ckt-r-label" x="122" y="108.0" text-anchor="start">R2</text><text class="ckt-value" x="122" y="126.0" text-anchor="start">2.2 kΩ</text>
+        <use href="#zener-up" transform="translate(100,365)" /><text class="ckt-diode-label" x="122" y="362" text-anchor="start">ZD1</text><text class="ckt-value" x="122" y="380" text-anchor="start">6.2 V</text>
+        <polygon points="170,240 170,320 240,280" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-pin" x="176" y="265" text-anchor="start">+</text><text class="ckt-pin" x="176" y="305" text-anchor="start">−</text><text class="ckt-block" x="205" y="232" text-anchor="middle">U1</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(320,150)" /><text class="ckt-bjt-label" x="362" y="155" text-anchor="start">Q1</text>
+        <use href="#resistor-vertical" transform="translate(560,290)" /><text class="ckt-r-label" x="582" y="328.0" text-anchor="start">R<tspan baseline-shift="sub" font-size="10">L</tspan></text><text class="ckt-value" x="582" y="346.0" text-anchor="start">10 Ω</text>
+        <text class="ckt-pin" x="300" y="412" text-anchor="middle">(U1 powered from V<tspan baseline-shift="sub" font-size="10">in)</tspan></text>
+        <use href="#res-v50" transform="translate(470,250)" /><text class="ckt-r-label" x="492" y="273.0" text-anchor="start">R3</text><text class="ckt-value" x="492" y="291.0" text-anchor="start">15 kΩ</text>
+        <use href="#res-v50" transform="translate(470,365)" /><text class="ckt-r-label" x="492" y="388.0" text-anchor="start">R4</text><text class="ckt-value" x="492" y="406.0" text-anchor="start">10 kΩ</text>
+        <polyline points="470,330 150,330 150,300 170,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <circle cx="470" cy="330" r="4" style="fill: var(--colour-series)" />
+        <circle cx="100" cy="50" r="4" style="fill: var(--colour-series)" /><circle cx="100" cy="260" r="4" style="fill: var(--colour-series)" /><circle cx="100" cy="440" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="220" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="440" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="220" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="440" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="50" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="440" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="220" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="440" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="55" text-anchor="end">+24 V</text>
+        <text class="ckt-pin" x="30" y="72" text-anchor="end">unregulated</text>
+        <text class="ckt-rail-label" x="30" y="445" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="600" y="206" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <line x1="-20" y1="468" x2="640" y2="468" style="stroke: var(--colour-border)" stroke-width="1" /><g id="rvOpOut" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="496"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out</tspan></tspan><tspan style="fill: var(--colour-text)"> = 15.5 V</tspan></text></g><g id="rvOpU1" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="230" y="496"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">U1(out)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 16.1 V</tspan></text></g><g id="rvOpIL" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="430" y="496"><tspan style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">L</tspan></tspan><tspan style="fill: var(--colour-text)"> = 1.55 A</tspan></text></g><g id="rvOpP" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="530"><tspan style="fill: var(--colour-power)">P<tspan baseline-shift="sub" font-size="10">Q1</tspan></tspan><tspan style="fill: var(--colour-text)"> = 13.18 W</tspan></text></g><g id="rvOpIZ" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="230" y="530"><tspan style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">ZD1</tspan></tspan><tspan style="fill: var(--colour-text)"> = 8.09 mA</tspan></text></g>
+      </g>
+      <!-- ════ FIG-OPEA-VAR: variable-output series regulator, op-amp error amplifier U1 ════ -->
+      <g id="fig-opea-var">
+        <polyline points="40,50 334,50" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,440 600,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="100,50 100,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="100,260 170,260" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="240,280 290,280 290,150 303,150" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="334,50 334,116" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="334,184 334,220" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="334,220 600,220" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="470,220 470,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="560,220 560,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#resistor-vertical" transform="translate(100,70)" /><text class="ckt-r-label" x="122" y="108.0" text-anchor="start">R2</text><text class="ckt-value" x="122" y="126.0" text-anchor="start">2.2 kΩ</text>
+        <use href="#zener-up" transform="translate(100,365)" /><text class="ckt-diode-label" x="122" y="362" text-anchor="start">ZD1</text><text class="ckt-value" x="122" y="380" text-anchor="start">6.2 V</text>
+        <polygon points="170,240 170,320 240,280" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-pin" x="176" y="265" text-anchor="start">+</text><text class="ckt-pin" x="176" y="305" text-anchor="start">−</text><text class="ckt-block" x="205" y="232" text-anchor="middle">U1</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(320,150)" /><text class="ckt-bjt-label" x="362" y="155" text-anchor="start">Q1</text>
+        <use href="#resistor-vertical" transform="translate(560,290)" /><text class="ckt-r-label" x="582" y="328.0" text-anchor="start">R<tspan baseline-shift="sub" font-size="10">L</tspan></text><text class="ckt-value" x="582" y="346.0" text-anchor="start">10 Ω</text>
+        <text class="ckt-pin" x="300" y="412" text-anchor="middle">(U1 powered from V<tspan baseline-shift="sub" font-size="10">in)</tspan></text>
+        <use href="#res-v50" transform="translate(470,232)" /><text class="ckt-r-label" x="492" y="255.0" text-anchor="start">R3</text><text class="ckt-value" x="492" y="273.0" text-anchor="start">10 kΩ</text>
+        <use href="#res-v50" transform="translate(470,305)" /><text class="ckt-r-label" x="492" y="328.0" text-anchor="start">VR1</text><text class="ckt-value" x="492" y="346.0" text-anchor="start">5 kΩ</text>
+        <use href="#res-v50" transform="translate(470,378)" /><text class="ckt-r-label" x="492" y="401.0" text-anchor="start">R4</text><text class="ckt-value" x="492" y="419.0" text-anchor="start">10 kΩ</text>
+        <polyline points="436,330 452,330" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="458,330 450,325 450,335" style="fill: var(--colour-resistor)" />
+        <polyline points="436,330 150,330 150,300 170,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <circle cx="100" cy="50" r="4" style="fill: var(--colour-series)" /><circle cx="100" cy="260" r="4" style="fill: var(--colour-series)" /><circle cx="100" cy="440" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="220" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="440" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="220" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="440" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="50" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="440" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="220" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="440" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="55" text-anchor="end">+24 V</text>
+        <text class="ckt-pin" x="30" y="72" text-anchor="end">unregulated</text>
+        <text class="ckt-rail-label" x="30" y="445" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="600" y="206" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <line x1="-20" y1="468" x2="640" y2="468" style="stroke: var(--colour-border)" stroke-width="1" /><g id="rvOpMin" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="496"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out(min)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 10.33 V</tspan></text></g><g id="rvOpMax" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="230" y="496"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out(max)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 15.5 V</tspan></text></g>
+      </g>
+      <!-- ════ FIG-CLIMIT: BJT error-amp regulator with R_SC and Q3 constant current limiting ════ -->
+      <g id="fig-climit">
+        <polyline points="40,50 284,50" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,500 600,500" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="80,50 80,500" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="180,50 180,361" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="180,170 253,170" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="284,50 284,136" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="284,204 284,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="230,300 600,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="261,234 268,234 268,209 284,209" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="230,268 230,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="230,200 230,170" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="180,429 180,440 80,440" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="470,300 470,500" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="560,300 560,500" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="211,395 470,395" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#resistor-vertical" transform="translate(180,60)" /><text class="ckt-r-label" x="202" y="98.0" text-anchor="start">R1</text><text class="ckt-value" x="202" y="116.0" text-anchor="start">1 kΩ</text>
+        <use href="#resistor-vertical" transform="translate(80,200)" /><text class="ckt-r-label" x="102" y="238.0" text-anchor="start">R2</text><text class="ckt-value" x="102" y="256.0" text-anchor="start">1 kΩ</text>
+        <use href="#zener-up" transform="translate(80,470)" /><text class="ckt-diode-label" x="102" y="467" text-anchor="start">ZD1</text><text class="ckt-value" x="102" y="485" text-anchor="start">5.6 V</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(270,170)" /><text class="ckt-bjt-label" x="300" y="140" text-anchor="start">Q1</text>
+        <use href="#res-v50" transform="translate(284,214)" />
+        <text class="ckt-r-label" x="304" y="236" text-anchor="start">R<tspan baseline-shift="sub" font-size="10">SC</tspan></text><text class="ckt-value" x="304" y="254" text-anchor="start">0.5 Ω</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(244,234) scale(-1,1)" /><text class="ckt-bjt-label" x="238" y="292" text-anchor="start">Q3</text>
+        <use href="#bjt-npn-standard-circle" transform="translate(194,395) scale(-1,1)" /><text class="ckt-bjt-label" x="156" y="376" text-anchor="end">Q2</text>
+        <use href="#res-v50" transform="translate(470,320)" /><text class="ckt-r-label" x="492" y="343.0" text-anchor="start">R3</text><text class="ckt-value" x="492" y="361.0" text-anchor="start">4.7 kΩ</text>
+        <use href="#res-v50" transform="translate(470,420)" /><text class="ckt-r-label" x="492" y="443.0" text-anchor="start">R4</text><text class="ckt-value" x="492" y="461.0" text-anchor="start">4.7 kΩ</text>
+        <use href="#resistor-vertical" transform="translate(560,360)" /><text class="ckt-r-label" x="582" y="398.0" text-anchor="start">R<tspan baseline-shift="sub" font-size="10">L</tspan></text><text class="ckt-value" x="582" y="416.0" text-anchor="start">12.4 Ω</text>
+        <circle cx="80" cy="50" r="4" style="fill: var(--colour-series)" /><circle cx="180" cy="50" r="4" style="fill: var(--colour-series)" /><circle cx="180" cy="170" r="4" style="fill: var(--colour-series)" /><circle cx="230" cy="170" r="4" style="fill: var(--colour-series)" /><circle cx="284" cy="209" r="4" style="fill: var(--colour-series)" /><circle cx="284" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="80" cy="440" r="4" style="fill: var(--colour-series)" /><circle cx="80" cy="500" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="395" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="500" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="500" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="50" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="500" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="300" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="500" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="55" text-anchor="end">+20 V</text>
+        <text class="ckt-pin" x="30" y="72" text-anchor="end">unregulated</text>
+        <text class="ckt-rail-label" x="30" y="505" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="600" y="286" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <line x1="-20" y1="528" x2="640" y2="528" style="stroke: var(--colour-border)" stroke-width="1" /><g id="rvClim" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="556"><tspan style="fill: var(--colour-current)">I<tspan baseline-shift="sub" font-size="10">limit</tspan></tspan><tspan style="fill: var(--colour-text)"> = 1.2 A</tspan></text></g><g id="rvClV" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="230" y="556"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">RSC</tspan></tspan><tspan style="fill: var(--colour-text)"> = 0.5 V</tspan></text></g><g id="rvClP" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="430" y="556"><tspan style="fill: var(--colour-power)">P<tspan baseline-shift="sub" font-size="10">Q1(short)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 24 W</tspan></text></g>
+      </g>
+      <!-- ════ FIG-CROWBAR: SCR crowbar across the output of a 12.4 V regulator, F1 in the input ════ -->
+      <g id="fig-crowbar">
+        <polyline points="40,80 94,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="126,80 170,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="290,80 600,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,280 600,280" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="230,160 230,280" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="380,80 380,280" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="460,80 460,280" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="560,80 560,280" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#fuse-h" transform="translate(110,80)" />
+        <text class="ckt-fuse-label" x="110" y="62" text-anchor="middle">F1</text>
+        <text class="ckt-value" x="110" y="106" text-anchor="middle">2 A</text>
+        <rect x="170" y="50" width="120" height="110" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="230.0" y="93.0" text-anchor="middle">Series</text><text class="ckt-pin" x="230.0" y="110.0" text-anchor="middle">regulator</text><text class="ckt-pin" x="230.0" y="127.0" text-anchor="middle">12.4 V out</text>
+        <use href="#diode-down" transform="translate(380,180)" />
+        <polyline points="389,192 405,205 460,205" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <text class="ckt-diode-label" x="362" y="178" text-anchor="end">SCR1</text>
+        <use href="#zener-up" transform="translate(460,140)" /><text class="ckt-diode-label" x="482" y="137" text-anchor="start">ZD2</text><text class="ckt-value" x="482" y="155" text-anchor="start">13 V</text>
+        <use href="#res-v50" transform="translate(460,220)" /><text class="ckt-r-label" x="482" y="243.0" text-anchor="start">R5</text><text class="ckt-value" x="482" y="261.0" text-anchor="start">1 kΩ</text>
+        <use href="#resistor-vertical" transform="translate(560,140)" /><text class="ckt-r-label" x="582" y="178.0" text-anchor="start">R<tspan baseline-shift="sub" font-size="10">L</tspan></text><text class="ckt-value" x="582" y="196.0" text-anchor="start">12.4 Ω</text>
+        <circle cx="380" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="460" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="380" cy="280" r="4" style="fill: var(--colour-series)" /><circle cx="460" cy="280" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="280" r="4" style="fill: var(--colour-series)" /><circle cx="230" cy="280" r="4" style="fill: var(--colour-series)" /><circle cx="460" cy="205" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="280" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="280" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="85" text-anchor="end">+20 V</text>
+        <text class="ckt-rail-label" x="30" y="285" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="600" y="66" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <line x1="-20" y1="306" x2="640" y2="306" style="stroke: var(--colour-border)" stroke-width="1" /><g id="rvTrip" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="334"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">trip</tspan></tspan><tspan style="fill: var(--colour-text)"> = 13.6 V</tspan></text></g>
+      </g>
+      <!-- ════ FIG-VI: output V–I curves: P constant-current limit, Q foldback limit ════ -->
+      <g id="fig-vi">
+        <line x1="90" y1="240" x2="320" y2="240" style="stroke: var(--colour-label)" stroke-width="1.5" /><line x1="90" y1="240" x2="90" y2="50" style="stroke: var(--colour-label)" stroke-width="1.5" /><text class="ckt-letter" x="205" y="40" text-anchor="middle">P</text><text class="ckt-pin" x="84" y="95" text-anchor="end">12.4 V</text><text class="ckt-pin" x="84" y="245" text-anchor="end">0</text><text class="ckt-pin" x="250" y="258" text-anchor="middle">1.2 A</text><text class="ckt-note" x="322" y="258" text-anchor="middle">I<tspan baseline-shift="sub" font-size="10">L</tspan></text><text class="ckt-note" x="84" y="60" text-anchor="end">V<tspan baseline-shift="sub" font-size="10">out</tspan></text><line x1="250" y1="236" x2="250" y2="244" style="stroke: var(--colour-label)" stroke-width="1.5" /><polyline points="90,91 250,91 250,240" fill="none" style="stroke: var(--colour-signal)" stroke-width="3" stroke-linejoin="round" />
+        <line x1="390" y1="240" x2="620" y2="240" style="stroke: var(--colour-label)" stroke-width="1.5" /><line x1="390" y1="240" x2="390" y2="50" style="stroke: var(--colour-label)" stroke-width="1.5" /><text class="ckt-letter" x="505" y="40" text-anchor="middle">Q</text><text class="ckt-pin" x="384" y="95" text-anchor="end">12.4 V</text><text class="ckt-pin" x="384" y="245" text-anchor="end">0</text><text class="ckt-pin" x="550" y="258" text-anchor="middle">1.2 A</text><text class="ckt-note" x="622" y="258" text-anchor="middle">I<tspan baseline-shift="sub" font-size="10">L</tspan></text><text class="ckt-note" x="384" y="60" text-anchor="end">V<tspan baseline-shift="sub" font-size="10">out</tspan></text><line x1="550" y1="236" x2="550" y2="244" style="stroke: var(--colour-label)" stroke-width="1.5" /><text class="ckt-pin" x="443" y="258" text-anchor="middle">0.4 A</text><polyline points="390,91 550,91 443,240" fill="none" style="stroke: var(--colour-signal)" stroke-width="3" stroke-linejoin="round" />
+      </g>
+      <!-- ════ FIG-DCDC-BLOCKS: basic DC-DC converter block diagram ════ -->
+      <g id="fig-dcdc-blocks">
+        <polyline points="20,90 50.0,90.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="60,90 50.0,85.0 50.0,95.0" style="fill: var(--colour-series)" />
+        <text class="ckt-note" x="20" y="76" text-anchor="start">V<tspan baseline-shift="sub" font-size="10">in</tspan></text>
+        <rect x="60" y="60" width="110" height="60" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="115.0" y="86.5" text-anchor="middle">Switch</text><text class="ckt-pin" x="115.0" y="103.5" text-anchor="middle">(transistor)</text>
+        <polyline points="170,90 210.0,90.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="220,90 210.0,85.0 210.0,95.0" style="fill: var(--colour-series)" />
+        <rect x="220" y="60" width="130" height="60" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="285.0" y="86.5" text-anchor="middle">Inductor</text><text class="ckt-pin" x="285.0" y="103.5" text-anchor="middle">&amp; diode</text>
+        <polyline points="350,90 390.0,90.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="400,90 390.0,85.0 390.0,95.0" style="fill: var(--colour-series)" />
+        <rect x="400" y="60" width="110" height="60" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="455.0" y="86.5" text-anchor="middle">Filter</text><text class="ckt-pin" x="455.0" y="103.5" text-anchor="middle">capacitor</text>
+        <polyline points="510,90 570.0,90.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="580,90 570.0,85.0 570.0,95.0" style="fill: var(--colour-series)" />
+        <text class="ckt-note" x="560" y="76" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <polyline points="545,90 545,220 175,220" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <circle cx="545" cy="90" r="4" style="fill: var(--colour-series)" />
+        <rect x="65" y="190" width="110" height="60" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="120.0" y="216.5" text-anchor="middle">PWM</text><text class="ckt-pin" x="120.0" y="233.5" text-anchor="middle">control</text>
+        <polyline points="120,190 120.0,130.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="120,120 115.0,130.0 125.0,130.0" style="fill: var(--colour-series)" />
+        <text class="ckt-pin" x="360" y="238" text-anchor="middle">output sample (feedback)</text>
+      </g>
+      <!-- ════ FIG-BUCK: buck (step-down) converter ════ -->
+      <g id="fig-buck">
+        <polyline points="40,80 85,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="135,80 210,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="210,80 210,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="210,80 240,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="340,80 500,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,240 500,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="380,80 380,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="470,80 470,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#switch-spst-shape" transform="translate(110,80) scale(1.4)" /><text class="ckt-sw-label" x="110" y="110" text-anchor="middle">Q1</text>
+        <text class="ckt-pin" x="110" y="42" text-anchor="middle">PWM</text>
+        <polyline points="110,48 110.0,60.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="110,70 115.0,60.0 105.0,60.0" style="fill: var(--colour-series)" />
+        <use href="#inductor-shape" transform="translate(290,80)" /><text class="ckt-l-label" x="290" y="58" text-anchor="middle">L1</text><text class="ckt-value" x="290" y="106" text-anchor="middle">100 µH</text>
+        <use href="#diode-up" transform="translate(210,165)" /><text class="ckt-diode-label" x="232" y="162" text-anchor="start">D1</text>
+        <use href="#ecap-v" transform="translate(380,160)" /><text class="ckt-cap-label" x="402" y="157" text-anchor="start">C1</text><text class="ckt-value" x="402" y="175" text-anchor="start">470 µF</text>
+        <use href="#resistor-vertical" transform="translate(470,120)" /><text class="ckt-r-label" x="492" y="158.0" text-anchor="start">R<tspan baseline-shift="sub" font-size="10">L</tspan></text>
+        <circle cx="210" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="380" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="210" cy="240" r="4" style="fill: var(--colour-series)" /><circle cx="380" cy="240" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="240" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="240" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="500" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="500" cy="240" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="85" text-anchor="end">V<tspan baseline-shift="sub" font-size="10">in</tspan></text>
+        <text class="ckt-rail-label" x="30" y="245" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="515" y="85" text-anchor="start">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <text class="ckt-pin" x="210" y="66" text-anchor="middle">X</text>
+      </g>
+      <!-- ════ FIG-BOOST: boost (step-up) converter ════ -->
+      <g id="fig-boost">
+        <polyline points="40,80 130,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="230,80 245,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="295,80 500,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,240 500,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="230,80 230,135" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="230,185 230,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="380,80 380,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="470,80 470,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#inductor-shape" transform="translate(180,80)" /><text class="ckt-l-label" x="180" y="58" text-anchor="middle">L1</text><text class="ckt-value" x="180" y="106" text-anchor="middle">100 µH</text>
+        <use href="#switch-spst-shape" transform="translate(230,160) rotate(90) scale(1.4)" /><text class="ckt-sw-label" x="252" y="165" text-anchor="start">Q1</text>
+        <text class="ckt-pin" x="180" y="164" text-anchor="end">PWM</text>
+        <polyline points="186,160 204.0,160.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="214,160 204.0,155.0 204.0,165.0" style="fill: var(--colour-series)" />
+        <use href="#diode-right" transform="translate(270,80)" /><text class="ckt-diode-label" x="270" y="58" text-anchor="middle">D1</text>
+        <use href="#ecap-v" transform="translate(380,160)" /><text class="ckt-cap-label" x="402" y="157" text-anchor="start">C1</text><text class="ckt-value" x="402" y="175" text-anchor="start">470 µF</text>
+        <use href="#resistor-vertical" transform="translate(470,120)" /><text class="ckt-r-label" x="492" y="158.0" text-anchor="start">R<tspan baseline-shift="sub" font-size="10">L</tspan></text>
+        <circle cx="230" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="380" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="230" cy="240" r="4" style="fill: var(--colour-series)" /><circle cx="380" cy="240" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="240" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="240" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="500" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="500" cy="240" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="85" text-anchor="end">V<tspan baseline-shift="sub" font-size="10">in</tspan></text>
+        <text class="ckt-rail-label" x="30" y="245" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="515" y="85" text-anchor="start">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <text class="ckt-pin" x="230" y="66" text-anchor="middle">X</text>
+      </g>
+      <!-- ════ FIG-INVERT: inverting (buck-boost) converter: output negative ════ -->
+      <g id="fig-invert">
+        <polyline points="40,80 85,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="135,80 245,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="295,80 500,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,240 500,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="210,80 210,110" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="210,210 210,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="380,80 380,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="470,80 470,240" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#switch-spst-shape" transform="translate(110,80) scale(1.4)" /><text class="ckt-sw-label" x="110" y="110" text-anchor="middle">Q1</text>
+        <text class="ckt-pin" x="110" y="42" text-anchor="middle">PWM</text>
+        <polyline points="110,48 110.0,60.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="110,70 115.0,60.0 105.0,60.0" style="fill: var(--colour-series)" />
+        <use href="#inductor-shape" transform="translate(210,160) rotate(90)" /><text class="ckt-l-label" x="186" y="157" text-anchor="end">L1</text><text class="ckt-value" x="186" y="175" text-anchor="end">100 µH</text>
+        <use href="#diode-left" transform="translate(270,80)" /><text class="ckt-diode-label" x="270" y="58" text-anchor="middle">D1</text>
+        <use href="#ecap-v-rev" transform="translate(380,160)" /><text class="ckt-cap-label" x="402" y="157" text-anchor="start">C1</text><text class="ckt-value" x="402" y="175" text-anchor="start">470 µF</text>
+        <use href="#resistor-vertical" transform="translate(470,120)" /><text class="ckt-r-label" x="492" y="158.0" text-anchor="start">R<tspan baseline-shift="sub" font-size="10">L</tspan></text>
+        <circle cx="210" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="380" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="210" cy="240" r="4" style="fill: var(--colour-series)" /><circle cx="380" cy="240" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="240" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="240" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="500" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="500" cy="240" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="85" text-anchor="end">V<tspan baseline-shift="sub" font-size="10">in</tspan></text>
+        <text class="ckt-rail-label" x="30" y="245" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="515" y="85" text-anchor="start">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <text class="ckt-pin" x="210" y="66" text-anchor="middle">X</text>
+      </g>
+      <!-- ════ FIG-CRO-PWM: CRO screen: switch-node square wave ════ -->
+      <g id="fig-cro-pwm">
+        <rect x="150" y="40" width="300" height="240" style="fill: var(--colour-component-fill); stroke: var(--colour-label)" stroke-width="1.5" />
+        <line x1="180" y1="40" x2="180" y2="280" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="210" y1="40" x2="210" y2="280" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="240" y1="40" x2="240" y2="280" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="270" y1="40" x2="270" y2="280" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="300" y1="40" x2="300" y2="280" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="330" y1="40" x2="330" y2="280" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="360" y1="40" x2="360" y2="280" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="390" y1="40" x2="390" y2="280" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="420" y1="40" x2="420" y2="280" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="150" y1="70" x2="450" y2="70" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="150" y1="100" x2="450" y2="100" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="150" y1="130" x2="450" y2="130" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="150" y1="160" x2="450" y2="160" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="150" y1="190" x2="450" y2="190" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="150" y1="220" x2="450" y2="220" style="stroke: var(--colour-border)" stroke-width="1" />
+        <line x1="150" y1="250" x2="450" y2="250" style="stroke: var(--colour-border)" stroke-width="1" />
+        <polyline points="150,220 180,220 180,148.0 240,148.0 240,220 330,220 330,148.0 390,148.0 390,220 450,220" fill="none" style="stroke: var(--colour-signal)" stroke-width="2.5" />
+        <text class="ckt-pin" x="140" y="224" text-anchor="end">0 V ▸</text>
+        <text class="ckt-note" x="470" y="80" text-anchor="start">5 V/div</text>
+        <text class="ckt-note" x="470" y="102" text-anchor="start">5 µs/div</text>
+        <text class="ckt-note" x="470" y="124" text-anchor="start">DC coupled</text>
+      </g>
+      <!-- ════ FIG-SWREG-BLOCKS: closed-loop switching regulator, functional blocks ════ -->
+      <g id="fig-swreg-blocks">
+        <polyline points="10,85 50.0,85.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="60,85 50.0,80.0 50.0,90.0" style="fill: var(--colour-series)" />
+        <text class="ckt-note" x="10" y="72" text-anchor="start">V<tspan baseline-shift="sub" font-size="10">in</tspan></text>
+        <rect x="60" y="60" width="120" height="50" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="120.0" y="90.0" text-anchor="middle">Switch</text>
+        <polyline points="180,85 230.0,85.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="240,85 230.0,80.0 230.0,90.0" style="fill: var(--colour-series)" />
+        <rect x="240" y="60" width="160" height="50" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="320.0" y="90.0" text-anchor="middle">L, D &amp; C</text>
+        <polyline points="400,85 510.0,85.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="520,85 510.0,80.0 510.0,90.0" style="fill: var(--colour-series)" />
+        <text class="ckt-note" x="520" y="72" text-anchor="end">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <polyline points="480,85 480,170" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <circle cx="480" cy="85" r="4" style="fill: var(--colour-series)" />
+        <rect x="420" y="170" width="130" height="50" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="485.0" y="191.5" text-anchor="middle">Sampling</text><text class="ckt-pin" x="485.0" y="208.5" text-anchor="middle">divider</text>
+        <polyline points="420,195 390.0,195.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="380,195 390.0,200.0 390.0,190.0" style="fill: var(--colour-series)" />
+        <rect x="240" y="170" width="140" height="50" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="310.0" y="191.5" text-anchor="middle">Error</text><text class="ckt-pin" x="310.0" y="208.5" text-anchor="middle">amplifier</text>
+        <polyline points="240,195 190.0,195.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="180,195 190.0,200.0 190.0,190.0" style="fill: var(--colour-series)" />
+        <rect x="240" y="270" width="140" height="50" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="310.0" y="300.0" text-anchor="middle">Reference</text>
+        <polyline points="310,270 310.0,230.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="310,220 305.0,230.0 315.0,230.0" style="fill: var(--colour-series)" />
+        <rect x="60" y="170" width="120" height="50" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="120.0" y="191.5" text-anchor="middle">PWM</text><text class="ckt-pin" x="120.0" y="208.5" text-anchor="middle">comparator</text>
+        <polyline points="120,170 120.0,120.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="120,110 115.0,120.0 125.0,120.0" style="fill: var(--colour-series)" />
+        <rect x="60" y="270" width="120" height="50" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="120.0" y="291.5" text-anchor="middle">Oscillator</text><text class="ckt-pin" x="120.0" y="308.5" text-anchor="middle">(sawtooth)</text>
+        <polyline points="120,270 120.0,230.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="120,220 115.0,230.0 125.0,230.0" style="fill: var(--colour-series)" />
+      </g>
+      <!-- ════ FIG-SWREG: fixed buck regulator, op-amp error amp U1, PWM block ════ -->
+      <g id="fig-swreg">
+        <polyline points="40,140 125,140" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="175,140 240,140" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="340,140 580,140" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,340 635,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="210,140 210,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="390,140 390,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="470,140 470,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="580,140 580,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="740,60 150,60" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="150,60 150.0,116.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="150,126 155.0,116.0 145.0,116.0" style="fill: var(--colour-series)" />
+        <polyline points="730,220 790,220 790,100" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="660,240 635,240 635,262" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="635,292 635,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#switch-spst-shape" transform="translate(150,140) scale(1.4)" /><text class="ckt-sw-label" x="150" y="170" text-anchor="middle">Q1</text>
+        <use href="#inductor-shape" transform="translate(290,140)" /><text class="ckt-l-label" x="290" y="118" text-anchor="middle">L1</text><text class="ckt-value" x="290" y="166" text-anchor="middle">100 µH</text>
+        <use href="#diode-up" transform="translate(210,240)" /><text class="ckt-diode-label" x="232" y="237" text-anchor="start">D1</text>
+        <use href="#ecap-v" transform="translate(390,240)" /><text class="ckt-cap-label" x="360" y="237" text-anchor="end">C1</text><text class="ckt-value" x="360" y="255" text-anchor="end">470 µF</text>
+        <use href="#resistor-vertical" transform="translate(470,200)" /><text class="ckt-r-label" x="448" y="238.0" text-anchor="end">R<tspan baseline-shift="sub" font-size="10">L</tspan></text>
+        <polygon points="660,180 660,260 730,220" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-pin" x="666" y="205" text-anchor="start">−</text><text class="ckt-pin" x="666" y="245" text-anchor="start">+</text><text class="ckt-block" x="688" y="278" text-anchor="middle">U1</text>
+        <rect x="740" y="40" width="130" height="60" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="805.0" y="66.5" text-anchor="middle">PWM</text><text class="ckt-pin" x="805.0" y="83.5" text-anchor="middle">osc + comparator</text>
+        <rect x="612" y="262" width="46" height="30" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-voltage-label)" stroke-width="2" /><text class="ckt-block" x="635.0" y="282.0" text-anchor="middle">V<tspan baseline-shift="sub" font-size="9">ref</tspan></text>
+        <text class="ckt-value" x="635" y="310" text-anchor="middle">1.25 V</text>
+        <use href="#res-v50" transform="translate(580,160)" /><text class="ckt-r-label" x="558" y="183.0" text-anchor="end">R1</text><text class="ckt-value" x="558" y="201.0" text-anchor="end">3 kΩ</text>
+        <use href="#res-v50" transform="translate(580,260)" /><text class="ckt-r-label" x="558" y="283.0" text-anchor="end">R2</text><text class="ckt-value" x="558" y="301.0" text-anchor="end">1 kΩ</text>
+        <polyline points="580,235 620,235 620,200 660,200" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <circle cx="580" cy="235" r="4" style="fill: var(--colour-series)" />
+        <circle cx="210" cy="140" r="4" style="fill: var(--colour-series)" /><circle cx="390" cy="140" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="140" r="4" style="fill: var(--colour-series)" /><circle cx="210" cy="340" r="4" style="fill: var(--colour-series)" /><circle cx="390" cy="340" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="340" r="4" style="fill: var(--colour-series)" /><circle cx="580" cy="340" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="140" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="340" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="145" text-anchor="end">+24 V</text>
+        <text class="ckt-rail-label" x="30" y="345" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="520" y="128" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <text class="ckt-pin" x="450" y="54" text-anchor="middle">drive</text>
+        <line x1="-20" y1="372" x2="860" y2="372" style="stroke: var(--colour-border)" stroke-width="1" /><g id="rvSwOut" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="400"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out</tspan></tspan><tspan style="fill: var(--colour-text)"> = 5 V</tspan></text></g><g id="rvSwD" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="290" y="400"><tspan style="fill: var(--colour-voltage-label)">D</tspan><tspan style="fill: var(--colour-text)"> = 0.21</tspan></text></g>
+      </g>
+      <!-- ════ FIG-SWREG-VAR: variable buck regulator, op-amp error amp U1, PWM block ════ -->
+      <g id="fig-swreg-var">
+        <polyline points="40,140 125,140" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="175,140 240,140" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="340,140 580,140" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,340 635,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="210,140 210,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="390,140 390,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="470,140 470,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="580,140 580,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="740,60 150,60" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="150,60 150.0,116.0" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="150,126 155.0,116.0 145.0,116.0" style="fill: var(--colour-series)" />
+        <polyline points="730,220 790,220 790,100" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="660,240 635,240 635,262" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="635,292 635,340" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#switch-spst-shape" transform="translate(150,140) scale(1.4)" /><text class="ckt-sw-label" x="150" y="170" text-anchor="middle">Q1</text>
+        <use href="#inductor-shape" transform="translate(290,140)" /><text class="ckt-l-label" x="290" y="118" text-anchor="middle">L1</text><text class="ckt-value" x="290" y="166" text-anchor="middle">100 µH</text>
+        <use href="#diode-up" transform="translate(210,240)" /><text class="ckt-diode-label" x="232" y="237" text-anchor="start">D1</text>
+        <use href="#ecap-v" transform="translate(390,240)" /><text class="ckt-cap-label" x="360" y="237" text-anchor="end">C1</text><text class="ckt-value" x="360" y="255" text-anchor="end">470 µF</text>
+        <use href="#resistor-vertical" transform="translate(470,200)" /><text class="ckt-r-label" x="448" y="238.0" text-anchor="end">R<tspan baseline-shift="sub" font-size="10">L</tspan></text>
+        <polygon points="660,180 660,260 730,220" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-pin" x="666" y="205" text-anchor="start">−</text><text class="ckt-pin" x="666" y="245" text-anchor="start">+</text><text class="ckt-block" x="688" y="278" text-anchor="middle">U1</text>
+        <rect x="740" y="40" width="130" height="60" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="805.0" y="66.5" text-anchor="middle">PWM</text><text class="ckt-pin" x="805.0" y="83.5" text-anchor="middle">osc + comparator</text>
+        <rect x="612" y="262" width="46" height="30" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-voltage-label)" stroke-width="2" /><text class="ckt-block" x="635.0" y="282.0" text-anchor="middle">V<tspan baseline-shift="sub" font-size="9">ref</tspan></text>
+        <text class="ckt-value" x="635" y="310" text-anchor="middle">1.25 V</text>
+        <use href="#res-v50" transform="translate(580,150)" /><text class="ckt-r-label" x="558" y="173.0" text-anchor="end">R1</text><text class="ckt-value" x="558" y="191.0" text-anchor="end">2 kΩ</text>
+        <use href="#res-v50" transform="translate(580,210)" /><text class="ckt-r-label" x="558" y="233.0" text-anchor="end">VR1</text><text class="ckt-value" x="558" y="251.0" text-anchor="end">10 kΩ</text>
+        <use href="#res-v50" transform="translate(580,270)" /><text class="ckt-r-label" x="558" y="293.0" text-anchor="end">R2</text><text class="ckt-value" x="558" y="311.0" text-anchor="end">1 kΩ</text>
+        <polyline points="614,235 598,235" style="stroke: var(--colour-series)" stroke-width="2" fill="none" /><polygon points="592,235 600,230 600,240" style="fill: var(--colour-resistor)" />
+        <polyline points="614,235 620,235 620,200 660,200" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <circle cx="210" cy="140" r="4" style="fill: var(--colour-series)" /><circle cx="390" cy="140" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="140" r="4" style="fill: var(--colour-series)" /><circle cx="210" cy="340" r="4" style="fill: var(--colour-series)" /><circle cx="390" cy="340" r="4" style="fill: var(--colour-series)" /><circle cx="470" cy="340" r="4" style="fill: var(--colour-series)" /><circle cx="580" cy="340" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="140" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="340" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="145" text-anchor="end">+24 V</text>
+        <text class="ckt-rail-label" x="30" y="345" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="520" y="128" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <text class="ckt-pin" x="450" y="54" text-anchor="middle">drive</text>
+        <line x1="-20" y1="372" x2="860" y2="372" style="stroke: var(--colour-border)" stroke-width="1" /><g id="rvSwMin" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="400"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out(min)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 1.48 V</tspan></text></g><g id="rvSwMax" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="290" y="400"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out(max)</tspan></tspan><tspan style="fill: var(--colour-text)"> = 16.25 V</tspan></text></g>
+      </g>
+      <!-- ════ FIG-LM2576: LM2576-ADJ buck regulator IC with R1/R2 feedback ════ -->
+      <g id="fig-lm2576">
+        <polyline points="40,100 180,100" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="300,100 330,100" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="430,100 600,100" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,300 600,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="110,100 110,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="240,160 240,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="330,100 330,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="480,100 480,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="560,100 560,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="270,70 270,40 630,40 630,210 560,210" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <rect x="180" y="70" width="120" height="90" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="240.0" y="111.5" text-anchor="middle">U1</text><text class="ckt-pin" x="240.0" y="128.5" text-anchor="middle">LM2576-ADJ</text>
+        <text class="ckt-pin" x="186" y="90" text-anchor="start">1 V<tspan baseline-shift="sub" font-size="10">in</tspan></text>
+        <text class="ckt-pin" x="294" y="90" text-anchor="end">OUT 2</text>
+        <text class="ckt-pin" x="276" y="64" text-anchor="start">FB 4</text>
+        <text class="ckt-pin" x="248" y="175" text-anchor="start">3 GND</text>
+        <use href="#ecap-v" transform="translate(110,200)" /><text class="ckt-cap-label" x="132" y="197" text-anchor="start">C<tspan baseline-shift="sub" font-size="10">in</tspan></text><text class="ckt-value" x="132" y="215" text-anchor="start">100 µF</text>
+        <use href="#diode-up" transform="translate(330,240)" /><text class="ckt-diode-label" x="308" y="237" text-anchor="end">D1</text><text class="ckt-value" x="308" y="255" text-anchor="end">1N5822</text>
+        <use href="#inductor-shape" transform="translate(380,100)" /><text class="ckt-l-label" x="380" y="78" text-anchor="middle">L1</text><text class="ckt-value" x="380" y="126" text-anchor="middle">100 µH</text>
+        <use href="#ecap-v" transform="translate(480,250)" /><text class="ckt-cap-label" x="450" y="247" text-anchor="end">C<tspan baseline-shift="sub" font-size="10">out</tspan></text><text class="ckt-value" x="450" y="265" text-anchor="end">1000 µF</text>
+        <use href="#res-v50" transform="translate(560,120)" /><text class="ckt-r-label" x="582" y="143.0" text-anchor="start">R2</text><text class="ckt-value" x="582" y="161.0" text-anchor="start">3.9 kΩ</text>
+        <use href="#res-v50" transform="translate(560,230)" /><text class="ckt-r-label" x="582" y="253.0" text-anchor="start">R1</text><text class="ckt-value" x="582" y="271.0" text-anchor="start">1 kΩ</text>
+        <circle cx="110" cy="100" r="4" style="fill: var(--colour-series)" /><circle cx="330" cy="100" r="4" style="fill: var(--colour-series)" /><circle cx="480" cy="100" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="100" r="4" style="fill: var(--colour-series)" /><circle cx="110" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="240" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="330" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="480" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="560" cy="210" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="100" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="300" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="100" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="600" cy="300" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="105" text-anchor="end">+24 V</text>
+        <text class="ckt-rail-label" x="30" y="305" text-anchor="end">0 V</text>
+        <text class="ckt-rail-label" x="600" y="86" text-anchor="middle">V<tspan baseline-shift="sub" font-size="10">out</tspan></text>
+        <line x1="-20" y1="330" x2="640" y2="330" style="stroke: var(--colour-border)" stroke-width="1" /><g id="rvLmOut" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" /><text class="rv-text" x="30" y="358"><tspan style="fill: var(--colour-voltage-label)">V<tspan baseline-shift="sub" font-size="10">out</tspan></tspan><tspan style="fill: var(--colour-text)"> = 6.03 V</tspan></text></g>
+      </g>
+      <!-- ════ FIG-FLYBACK: flyback off-line SMPS: bridge, C1 bulk, R1 start-up, U1, Q1, T1, D2/C2, U2 opto ════ -->
+      <g id="fig-flyback">
+        <polyline points="40,80 114,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="146,80 220,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,160 220,160" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#fuse-h" transform="translate(130,80)" />
+        <text class="ckt-fuse-label" x="130" y="62" text-anchor="middle">F1</text>
+        <use href="#bridge-block" />
+        <polyline points="300,80 600,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="300,160 300,330 600,330" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="350,80 350,330" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#ecap-v" transform="translate(350,210)" /><text class="ckt-cap-label" x="372" y="207" text-anchor="start">C1</text><text class="ckt-value" x="372" y="225" text-anchor="start">220 µF</text>
+        <text class="ckt-value" x="372" y="246" text-anchor="start">400 V</text>
+        <polyline points="420,80 420,120" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#res-v50" transform="translate(420,120)" /><text class="ckt-r-label" x="398" y="143.0" text-anchor="end">R1</text><text class="ckt-value" x="398" y="161.0" text-anchor="end">100 kΩ</text>
+        <polyline points="420,170 420,230" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <rect x="395" y="230" width="90" height="60" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="440.0" y="256.5" text-anchor="middle">U1</text><text class="ckt-pin" x="440.0" y="273.5" text-anchor="middle">PWM ctrl</text>
+        <polyline points="415,290 415,330" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="600,80 600,100" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="600,180 600,210" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="600,282 600,330" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#xfmr-sym" transform="translate(630,140)" />
+        <text class="ckt-l-label" x="678" y="146" text-anchor="start">T1</text>
+        <use href="#mosfet-n-e-shape" transform="translate(575,242)" />
+        <text class="ckt-mos-label" x="546" y="232" text-anchor="end">Q1</text>
+        <polyline points="485,266 545,266" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="525,80 525,110" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <rect x="500" y="110" width="50" height="60" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-diode)" stroke-width="2" /><text class="ckt-block" x="525.0" y="145.0" text-anchor="middle">RCD</text>
+        <polyline points="525,170 525,195 600,195" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <text class="ckt-pin" x="496" y="128" text-anchor="end">snubber</text>
+        <line x1="630" y1="30" x2="630" y2="400" style="stroke: var(--colour-label)" stroke-width="1.5" stroke-dasharray="6 5" />
+        <text class="ckt-pin" x="636" y="44" text-anchor="start">isolation</text>
+        <rect x="585" y="345" width="90" height="40" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-signal)" stroke-width="2" /><text class="ckt-block" x="630.0" y="370.0" text-anchor="middle">U2 opto</text>
+        <polyline points="585,365 465,365" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <path d="M 465,365 L 465,337 A 7,7 0 0 1 465,323 L 465,290" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <text class="ckt-pin" x="472" y="306" text-anchor="start">FB</text>
+        <polyline points="675,365 880,365" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <path d="M 880,365 L 880,307 A 7,7 0 0 1 880,293 L 880,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <text class="ckt-pin" x="870" y="356" text-anchor="end">TL431 sense</text>
+        <circle cx="350" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="420" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="525" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="350" cy="330" r="4" style="fill: var(--colour-series)" /><circle cx="415" cy="330" r="4" style="fill: var(--colour-series)" /><circle cx="600" cy="195" r="4" style="fill: var(--colour-series)" /><circle cx="600" cy="330" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="160" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="116" text-anchor="end">230 V</text>
+        <text class="ckt-rail-label" x="30" y="134" text-anchor="end">AC</text>
+        <circle cx="612" cy="104" r="3.5" style="fill: var(--colour-inductor)" />
+        <circle cx="648" cy="176" r="3.5" style="fill: var(--colour-inductor)" />
+        <polyline points="660,100 660,80 705,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="755,80 900,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="660,180 660,300 900,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#diode-right" transform="translate(730,80)" /><text class="ckt-diode-label" x="730" y="58" text-anchor="middle">D2</text>
+        <polyline points="800,80 800,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#ecap-v" transform="translate(800,190)" /><text class="ckt-cap-label" x="822" y="187" text-anchor="start">C2</text><text class="ckt-value" x="822" y="205" text-anchor="start">1000 µF</text>
+        <circle cx="800" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="800" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="880" cy="80" r="4" style="fill: var(--colour-series)" />
+        <circle cx="900" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="900" cy="300" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="900" y="66" text-anchor="middle">+12 V</text>
+        <text class="ckt-rail-label" x="900" y="322" text-anchor="middle">0 V</text>
+      </g>
+      <!-- ════ FIG-FORWARD: forward off-line SMPS: bridge, C1 bulk, R1 start-up, U1, Q1, T1, D2/C2, U2 opto ════ -->
+      <g id="fig-forward">
+        <polyline points="40,80 114,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="146,80 220,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="40,160 220,160" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#fuse-h" transform="translate(130,80)" />
+        <text class="ckt-fuse-label" x="130" y="62" text-anchor="middle">F1</text>
+        <use href="#bridge-block" />
+        <polyline points="300,80 600,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="300,160 300,330 600,330" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="350,80 350,330" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#ecap-v" transform="translate(350,210)" /><text class="ckt-cap-label" x="372" y="207" text-anchor="start">C1</text><text class="ckt-value" x="372" y="225" text-anchor="start">220 µF</text>
+        <text class="ckt-value" x="372" y="246" text-anchor="start">400 V</text>
+        <polyline points="420,80 420,120" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#res-v50" transform="translate(420,120)" /><text class="ckt-r-label" x="398" y="143.0" text-anchor="end">R1</text><text class="ckt-value" x="398" y="161.0" text-anchor="end">100 kΩ</text>
+        <polyline points="420,170 420,230" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <rect x="395" y="230" width="90" height="60" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" /><text class="ckt-block" x="440.0" y="256.5" text-anchor="middle">U1</text><text class="ckt-pin" x="440.0" y="273.5" text-anchor="middle">PWM ctrl</text>
+        <polyline points="415,290 415,330" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="600,80 600,100" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="600,180 600,210" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="600,282 600,330" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#xfmr-sym" transform="translate(630,140)" />
+        <text class="ckt-l-label" x="678" y="146" text-anchor="start">T1</text>
+        <use href="#mosfet-n-e-shape" transform="translate(575,242)" />
+        <text class="ckt-mos-label" x="546" y="232" text-anchor="end">Q1</text>
+        <polyline points="485,266 545,266" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="525,80 525,110" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <rect x="500" y="110" width="50" height="60" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-diode)" stroke-width="2" /><text class="ckt-block" x="525.0" y="145.0" text-anchor="middle">RCD</text>
+        <polyline points="525,170 525,195 600,195" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <text class="ckt-pin" x="496" y="128" text-anchor="end">snubber</text>
+        <line x1="630" y1="30" x2="630" y2="400" style="stroke: var(--colour-label)" stroke-width="1.5" stroke-dasharray="6 5" />
+        <text class="ckt-pin" x="636" y="44" text-anchor="start">isolation</text>
+        <rect x="585" y="345" width="90" height="40" rx="6" style="fill: var(--colour-component-fill); stroke: var(--colour-signal)" stroke-width="2" /><text class="ckt-block" x="630.0" y="370.0" text-anchor="middle">U2 opto</text>
+        <polyline points="585,365 465,365" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <path d="M 465,365 L 465,337 A 7,7 0 0 1 465,323 L 465,290" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <text class="ckt-pin" x="472" y="306" text-anchor="start">FB</text>
+        <polyline points="675,365 880,365" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <path d="M 880,365 L 880,307 A 7,7 0 0 1 880,293 L 880,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <text class="ckt-pin" x="870" y="356" text-anchor="end">TL431 sense</text>
+        <circle cx="350" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="420" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="525" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="350" cy="330" r="4" style="fill: var(--colour-series)" /><circle cx="415" cy="330" r="4" style="fill: var(--colour-series)" /><circle cx="600" cy="195" r="4" style="fill: var(--colour-series)" /><circle cx="600" cy="330" r="4" style="fill: var(--colour-series)" />
+        <circle cx="40" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="40" cy="160" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="30" y="116" text-anchor="end">230 V</text>
+        <text class="ckt-rail-label" x="30" y="134" text-anchor="end">AC</text>
+        <circle cx="612" cy="104" r="3.5" style="fill: var(--colour-inductor)" />
+        <circle cx="648" cy="104" r="3.5" style="fill: var(--colour-inductor)" />
+        <polyline points="660,100 660,80 675,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="725,80 740,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="840,80 900,80" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <polyline points="660,180 660,300 900,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#diode-right" transform="translate(700,80)" /><text class="ckt-diode-label" x="700" y="58" text-anchor="middle">D2</text>
+        <polyline points="730,80 730,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#diode-up" transform="translate(730,190)" /><text class="ckt-diode-label" x="750" y="190" text-anchor="start">D3</text>
+        <use href="#inductor-shape" transform="translate(790,80)" /><text class="ckt-l-label" x="790" y="58" text-anchor="middle">L1</text>
+        <polyline points="820,80 820,300" style="stroke: var(--colour-series)" stroke-width="2" fill="none" />
+        <use href="#ecap-v" transform="translate(820,190)" /><text class="ckt-cap-label" x="842" y="187" text-anchor="start">C2</text><text class="ckt-value" x="842" y="205" text-anchor="start">1000 µF</text>
+        <circle cx="730" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="820" cy="80" r="4" style="fill: var(--colour-series)" /><circle cx="730" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="820" cy="300" r="4" style="fill: var(--colour-series)" /><circle cx="880" cy="80" r="4" style="fill: var(--colour-series)" />
+        <circle cx="900" cy="80" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" /><circle cx="900" cy="300" r="5" style="fill: var(--colour-component-fill); stroke: var(--colour-series)" stroke-width="2" />
+        <text class="ckt-rail-label" x="900" y="66" text-anchor="middle">+12 V</text>
+        <text class="ckt-rail-label" x="900" y="322" text-anchor="middle">0 V</text>
+      </g>
+
+    </defs>
+  </svg>
+
+  <div class="crumb" id="crumb" data-current="Open-Loop Regulator Faults"></div>
+  <header>
+    <h1>Open-Loop Regulator Faults</h1>
+    <p>Typical Faults · Output Low or High · Pass Transistor Faults · Zener &amp; Capacitor Faults · Fault-finding Order · Transistor Tests</p>
+  </header>
+
+  <div class="quiz-wrap" id="quizWrap">
+
+    <div class="circuit-col">
+      <div class="circuit-panel">
+        <div class="panel-label" id="circuitRefLabel">Reference circuit</div>
+        <svg id="circuitSvg" viewBox="0 0 600 320" xmlns="http://www.w3.org/2000/svg">
+          <use id="circuitRefUse" href="#fig-div" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="questions-col">
+      <div class="card">
+        <div class="progress-wrap">
+          <div id="progressDots" style="display:contents"></div>
+          <span class="progress-label" id="progressLabel"></span>
+          <a id="menuLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+        </div>
+
+        <div class="q-panel" id="qPanel">
+          <div class="q-header">
+            <div class="q-num" id="qNum"></div>
+            <div>
+              <div class="q-text" id="qText"></div>
+              <div class="q-hint" id="qHint"></div>
+            </div>
+          </div>
+
+          <div class="options" id="qOptions"></div>
+          <div class="match-wrap" id="qMatch" style="display:none">
+            <div class="match-pool-row" id="matchPoolRow">
+              <div class="match-pool-arrow">▶</div>
+              <div class="match-pool" id="matchPool"></div>
+            </div>
+            <div class="match-columns" id="matchColumns"></div>
+          </div>
+          <div class="selected-list" id="qSelectedList" style="display:none"></div>
+          <div class="result-banner" id="qBanner"><span id="qIcon"></span>&nbsp;<span id="qBannerText"></span></div>
+          <div class="working-box" id="qWorking">
+            <div class="working-title">Worked Solution</div>
+            <div id="qWorkingContent"></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-prev" id="qBack" onclick="backQuestion()" style="display:none">← Prev</button>
+            <button class="btn btn-check" id="qCheck" onclick="checkAnswer()" disabled>Check</button>
+            <button class="btn btn-next" id="qNext" onclick="nextQuestion()" style="display:none">Next →</button>
+            <button class="btn btn-summary" id="qSummary" onclick="showSummary()" style="display:none">See Summary →</button>
+            <button class="btn btn-shuffle" onclick="resetQuiz()">↺ Restart</button>
+          </div>
+        </div>
+
+        <div id="summaryPanel" style="display:none">
+          <div class="summary-head">
+            <div class="summary-title">Quiz Summary</div>
+            <button class="btn btn-shuffle" onclick="resetQuiz()">↺ Restart</button>
+          </div>
+          <div id="summaryContent"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>Shapes.use('circuit-components', 'diodes-led', 'bjt-symbols');</script>
+  <script>
+    // ── shared helpers: coloured symbols, formula-first options, waveform sketches, reveals, readings tables ──
+    const V = s => `<b class="colour-voltage">${s}</b>`, I = s => `<b class="colour-current">${s}</b>`, R = s => `<b class="colour-resistor">${s}</b>`;
+    const C_ = s => `<b class="colour-cap">${s}</b>`, P_ = s => `<b class="colour-power">${s}</b>`;
+    const calcOpt = (chain, value, type) => ({ label: `<span class="calc-option">${chain} <span style="white-space:nowrap">= ${value}</span></span>`, type });
+    // order questions: steps = [[key, label], …] in the right order; each step must come after the one before it
+    const orderOpts = steps => shuffle(steps.map(([key, label], i) => ({ label, key, col: i, after: i ? [steps[i - 1][0]] : [] })));
+    const orderCount = noun => st => {
+      const ok = st.opts.filter((o, i) => orderChipOk(st, i)).length;
+      return ok === st.opts.length ? `All ${st.opts.length} ${noun} in order` : `${ok} of ${st.opts.length} ${noun} in the right place`;
+    };
+    const matchCount = noun => st => {
+      const wrong = st.opts.filter((o, i) => st.place[i] !== st.cor[i]).length;
+      return wrong === 0 ? `All ${st.opts.length} ${noun} matched` : `${st.opts.length - wrong} of ${st.opts.length} ${noun} matched`;
+    };
+
+    // Two cycles of 50 Hz (40 ms). Positive-only kinds sit on a low baseline; 'sine', 'hw-neg', 'diode-hw', 'diode-ct' on a centre line.
+    function wave(kind, caption) {
+      const W = 300, N = 300, pts = [], ghost = [];
+      const centred = ['sine', 'hw-neg', 'diode-hw', 'diode-ct'].includes(kind);
+      let c = 0;
+      for (let k = 0; k <= N; k++) {
+        const x = 10 + k * (W - 20) / N, s = Math.sin(2 * Math.PI * 2 * k / N);
+        let v;
+        if (kind === 'sine') v = s;
+        else if (kind === 'hw') v = Math.max(0, s);
+        else if (kind === 'hw-neg') v = -Math.max(0, s);
+        else if (kind === 'fw') v = Math.abs(s);
+        else if (kind === 'diode-hw') v = s > 0 ? 0.04 : s;
+        else if (kind === 'diode-ct') v = s > 0 ? 0.02 : s;          // drawn at half scale: the trough is 2 × the peak
+        else {                                                         // 'hw-c' / 'fw-c' / 'fw-c-big': reservoir C charges to the peak, droops between
+          const r = kind === 'hw-c' ? Math.max(0, s) : Math.abs(s), droop = kind === 'fw-c' ? 0.0028 : 0.0075;
+          c = r >= c ? r : Math.max(0, c - droop);
+          v = c; ghost.push(`${x.toFixed(1)},${(80 - 60 * r).toFixed(1)}`);
+        }
+        pts.push(`${x.toFixed(1)},${(centred ? 46 - 36 * v : 80 - 60 * v).toFixed(1)}`);
+      }
+      const zero = centred ? 46 : 80;
+      return `<span class="wave-fig"><svg viewBox="0 0 ${W} 92" xmlns="http://www.w3.org/2000/svg">
+        <line x1="10" y1="${zero}" x2="${W - 10}" y2="${zero}" style="stroke: var(--colour-label)" stroke-width="1" />
+        ${ghost.length ? `<polyline points="${ghost.join(' ')}" fill="none" style="stroke: var(--colour-label)" stroke-width="1" stroke-dasharray="3 3" />` : ''}
+        <polyline points="${pts.join(' ')}" fill="none" style="stroke: var(--colour-signal)" stroke-width="2.2" stroke-linejoin="round" />
+      </svg>${caption}</span>`;
+    }
+
+    // Known values on a drawing: <g id="rv…"> groups appear once their own question (reveal: 'rv…') is answered
+    function fitHighlight(g) {
+      const t = g.querySelector('text'), box = g.querySelector('rect'), svg = document.getElementById('circuitSvg');
+      const tmp = t.cloneNode(true);
+      tmp.setAttribute('visibility', 'hidden');
+      svg.appendChild(tmp);
+      const s = tmp.textContent, a = s.lastIndexOf('=') + 1;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let i = a; i < tmp.getNumberOfChars(); i++) {
+        if (s[i] === ' ') continue;
+        const e = tmp.getExtentOfChar(i);
+        x0 = Math.min(x0, e.x); x1 = Math.max(x1, e.x + e.width); y0 = Math.min(y0, e.y); y1 = Math.max(y1, e.y + e.height);
+      }
+      svg.removeChild(tmp);
+      if (x1 > x0) { box.setAttribute('x', x0 - 2); box.setAttribute('width', x1 - x0 + 4); box.setAttribute('y', y0 + 1); box.setAttribute('height', y1 - y0 - 2); }
+    }
+    function showReveals() {
+      QUESTIONS.forEach((q, i) => {
+        if (!q.reveal) return;
+        [].concat(q.reveal).forEach(id => {
+          const g = document.getElementById(id);
+          if (!g) return;
+          const on = !!(Q[i] && Q[i].ans);
+          g.setAttribute('display', on ? 'inline' : 'none');
+          if (on) fitHighlight(g);
+        });
+      });
+    }
+    // Readings given with a question sit between the question/hint and the options: readings: [[label, value, normal?]]
+    function showReadings() {
+      let box = document.getElementById('qReadings');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'qReadings'; box.className = 'q-readings';
+        const opts = document.getElementById('qOptions');
+        opts.parentNode.insertBefore(box, opts);
+      }
+      const q = QUESTIONS[cur] || {}, r = q.readings;
+      box.hidden = !r;
+      box.innerHTML = r ? `<table><caption>${q.readingsTitle || 'Readings'}</caption>${r.map(([k, v, n]) => `<tr><td>${k}</td><td class="val">${v}${n ? `<span class="norm">(${n})</span>` : ''}</td></tr>`).join('')}</table>` : '';
+    }
+  </script>
+  <script>
+    const DIV = { leftPanel: 'circuit', circuitId: 'fig-div', circuitLabel: 'Voltage-divider-biased series regulator', circuitViewBox: '-30 20 630 292' };
+    const ZR = { leftPanel: 'circuit', circuitId: 'fig-zref', circuitLabel: 'Series regulator with a zener base reference', circuitViewBox: '-30 20 630 292' };
+    const Vin = V('V<sub>in</sub>'), Vout = V('V<sub>out</sub>'), VB = V('V<sub>B</sub>'), VCE = V('V<sub>CE</sub>'), VBE = V('V<sub>BE</sub>');
+    const R1 = R('R1'), R2 = R('R2'), RL = R('R<sub>L</sub>');
+    const STEPS = [
+      ['in', 'Check V<sub>in</sub>'],
+      ['out', 'Measure V<sub>out</sub>'],
+      ['base', 'Measure V<sub>B</sub>'],
+      ['vbe', 'Measure V<sub>BE</sub>, V<sub>CE</sub>'],
+      ['ohm', 'Power off, ohms test'],
+    ];
+
+    const QUESTIONS = [
+      {
+        ...ZR,
+        kind: 'match',
+        columns: () => ['Resistor', 'Transistor', 'Electrolytic capacitor'],
+        text: () => `<span style="color:var(--colour-ui-primary)">Place</span> each typical fault under the type of part it happens to.`,
+        hint: () => `Resistors mostly fail open or drift. Junctions short or open. Electrolytics dry out.`,
+        options: () => shuffle([
+          { label: 'Goes open circuit', col: 0 },
+          { label: 'Value drifts high', col: 0 },
+          { label: 'Collector-emitter shorts', col: 1 },
+          { label: 'Base-emitter junction opens', col: 1 },
+          { label: 'Dries out, loses capacitance', col: 2 },
+          { label: 'Shorts internally', col: 2 },
+        ]),
+        correctExplain: matchCount('faults'),
+        working: () => `
+    <div class="working-line"><b>Resistors</b> rarely short. They burn open when overloaded, or drift high in value with age and heat.</div>
+    <div class="working-line"><b>Transistors</b> (and zeners) fail at their junctions: shorted (often C-E after an overload) or open.</div>
+    <div class="working-line"><b>Electrolytic capacitors</b> dry out with heat and age (capacitance falls, ESR rises), or short.</div>`
+      },
+      {
+        ...DIV,
+        kind: 'match',
+        columns: () => ['V<sub>out</sub> ≈ 0 V', 'V<sub>out</sub> ≈ 19 V'],
+        text: () => `<span style="color:var(--colour-ui-primary)">Place</span> each fault in this circuit under the output it causes.`,
+        hint: () => `Does the fault pull Q1's base down to 0 V, push it up toward 20 V, or connect the input straight to the output?`,
+        options: () => shuffle([
+          { label: 'R1 open', col: 0 },
+          { label: 'R2 shorted', col: 0 },
+          { label: 'Q1 base-emitter open', col: 0 },
+          { label: 'R1 shorted', col: 1 },
+          { label: 'R2 open', col: 1 },
+          { label: 'Q1 collector-emitter shorted', col: 1 },
+        ]),
+        correctExplain: matchCount('faults'),
+        working: () => `
+    <div class="working-line"><b>Output ≈ 0 V</b>: R1 open or R2 shorted pulls ${VB} to 0 V, so Q1 is off. B-E open means no path from base to emitter, so Q1 can't turn on.</div>
+    <div class="working-line"><b>Output high</b>: R1 shorted or R2 open lets ${VB} rise to about 20 V, so Q1 turns fully on (≈ 19.4 V out). C-E shorted joins the input straight to the output (20 V).</div>`
+      },
+      {
+        ...DIV,
+        kind: 'match', order: true, numbered: true, keepPicker: true,
+        columns: () => STEPS.map((_, i) => `${i + 1}`),
+        text: () => `This regulator's output is wrong. Click the fault-finding steps in a sensible order.`,
+        hint: () => `Start by proving the input is right, then work from the output back toward the cause. Leave the power-off checks until last. Click a numbered step again to take its number back.`,
+        options: () => shuffle(STEPS.map(([key, label], i) => ({ label, key, col: i, after: i ? [STEPS[i - 1][0]] : [] }))),
+        correctExplain: (st) => {
+          const ok = st.opts.filter((o, i) => orderChipOk(st, i)).length;
+          return ok === st.opts.length ? `All ${st.opts.length} steps in order` : `${ok} of ${st.opts.length} steps in the right place`;
+        },
+        working: () => `
+    <div class="working-line">1. <b>${Vin}</b>: if the input is wrong, the fault is before the regulator.</div>
+    <div class="working-line">2. <b>${Vout}</b>: confirms the symptom (0 V, low, or high).</div>
+    <div class="working-line">3. <b>${VB}</b>: splits the circuit in half. Is the bias network or Q1 at fault?</div>
+    <div class="working-line">4. <b>${VBE}</b> and <b>${VCE}</b>: show whether Q1 is open, shorted or working.</div>
+    <div class="working-total">5. Only then power off, and confirm the suspect part with an ohms or diode test.</div>`
+      },
+      {
+        ...DIV,
+        text: () => `${R2} goes open circuit. Why does ${Vout} rise to about 19 V?`,
+        hint: () => `With ${R2} gone, what is left connected to Q1's base?`,
+        options: () => shuffle([
+          { label: 'Only R1 is left, so it pulls the base up toward 20 V and turns Q1 fully on', type: 'correct' },
+          { label: 'R2 open removes the load, so the output rises to its no-load voltage', type: 'wrong' },
+          { label: 'The base floats at 0 V, so Q1 can no longer drop any voltage at all', type: 'wrong' },
+          { label: 'Current that went through R2 now flows through R<sub>L</sub>, raising its voltage', type: 'wrong' },
+        ]),
+        correctExplain: () => `${R1} alone pulls ${VB} up to about 20 V`,
+        working: () => `
+    <div class="working-line">Without ${R2}, nothing holds the base down. ${R1} pulls ${VB} up toward 20 V, limited only by the base current it has to supply.</div>
+    <div class="working-line">The emitter follows: ${Vout} ≈ 20 V − 0.6 V ≈ 19.4 V. Q1 is turned fully on and no longer regulates.</div>
+    <div class="working-total">${R1} shorted gives the same symptom. Tell them apart with an ohms test, power off.</div>`
+      },
+      {
+        ...DIV,
+        text: () => `Q1's collector-emitter junction shorts. What happens to the output?`,
+        hint: () => `A short from collector to emitter joins two rails.`,
+        options: () => shuffle([
+          { label: 'V<sub>out</sub> = V<sub>in</sub>: the full 20 V, ripple and all, with no regulation at all', type: 'correct' },
+          { label: 'V<sub>out</sub> = 0 V, because the shorted junction stops any base current', type: 'wrong' },
+          { label: 'V<sub>out</sub> = 12 V, because the divider now sets the output directly', type: 'wrong' },
+          { label: 'V<sub>out</sub> stays at 11.4 V, because only the collector side is affected', type: 'wrong' },
+        ]),
+        correctExplain: () => `${Vout} = ${Vin}, unregulated`,
+        working: () => `
+    <div class="working-line">With C-E shorted, the input rail is joined straight to the output: ${VCE} = 0 V and ${Vout} = ${Vin} = 20 V.</div>
+    <div class="working-line">Any ripple or change on the input now reaches the load, and the extra voltage may damage it.</div>
+    <div class="working-total">Q1's emitter (20 V) is now above its base (12 V): ${VBE} reads about −8 V, which is a giveaway.</div>`
+      },
+      {
+        ...DIV,
+        text: () => `The load ${RL} develops a short circuit. What is likely to happen in this circuit?`,
+        hint: () => `Is there anything in this circuit that limits Q1's current?`,
+        options: () => shuffle([
+          { label: 'Q1 passes a very large current with 20 V across it, overheats and fails, or the fuse blows', type: 'correct' },
+          { label: 'Q1 turns off, because its emitter is now at 0 V, so the circuit is protected', type: 'wrong' },
+          { label: 'R1 and R2 limit the load current to a few milliamps, so nothing is damaged', type: 'wrong' },
+          { label: 'V<sub>out</sub> rises to 20 V, because the short connects the input to the output', type: 'wrong' },
+        ]),
+        correctExplain: () => `No current limit: Q1 is likely to be destroyed`,
+        working: () => `
+    <div class="working-line">With the emitter held at 0 V, Q1's base is clamped at about 0.6 V and the divider pushes all the base current it can into Q1. That base current times h<sub>FE</sub> can be several amps.</div>
+    <div class="working-line">Q1 now has the full 20 V across it at several amps: tens of watts. It overheats and usually fails short, or the input fuse blows.</div>
+    <div class="working-total">This basic circuit has no protection. Current limiting (Section 5) fixes this.</div>`
+      },
+      {
+        ...ZR,
+        text: () => `C1 shorts internally. What happens to this circuit?`,
+        hint: () => `C1 is connected from the base to 0 V.`,
+        options: () => shuffle([
+          { label: 'The base is pulled to 0 V, so V<sub>out</sub> is 0 V, and R1 runs warm with 20 V across it', type: 'correct' },
+          { label: 'The zener now carries the whole load current, so ZD1 overheats and fails', type: 'wrong' },
+          { label: 'Q1 turns fully on, so the output rises to about 19.4 V and stays there', type: 'wrong' },
+          { label: 'Only the transient filtering is lost, so the output still reads 11.4 V', type: 'wrong' },
+        ]),
+        correctExplain: () => `${VB} = 0 V, ${Vout} = 0 V, ${R1} dissipates 0.4 W`,
+        working: () => `
+    <div class="working-line">A shorted C1 joins the base to 0 V. Q1 can't turn on, so ${Vout} = 0 V.</div>
+    <div class="working-line">${R1} now has all 20 V across it: P = ${frac('(20 V)²', '1 kΩ')} = 0.4 W. A 0.25 W resistor will scorch.</div>
+    <div class="working-total">A shorted ZD1 looks the same. Lift one end of each and test them out of circuit.</div>`
+      },
+      {
+        ...ZR,
+        text: () => `ZD1 goes open circuit. With ${RL} disconnected, ${Vout} reads about 19 V. Why?`,
+        hint: () => `What held the base at 12 V before?`,
+        options: () => shuffle([
+          { label: 'Nothing holds the base down now, so R1 pulls it to near 20 V and Q1 turns fully on', type: 'correct' },
+          { label: 'C1 charges to the peak of the input ripple and pushes the base above 20 V', type: 'wrong' },
+          { label: 'The zener now conducts forward, adding 12 V to the base voltage of Q1', type: 'wrong' },
+          { label: 'With no load the transistor has no V<sub>BE</sub>, so the base voltage is lost', type: 'wrong' },
+        ]),
+        correctExplain: () => `Base pulled toward 20 V through ${R1}: ${Vout} ≈ 19.4 V`,
+        working: () => `
+    <div class="working-line">With ZD1 open, only ${R1} (and C1, which passes no DC) is on the base. With no load, Q1 needs almost no base current, so ${VB} ≈ 20 V and ${Vout} ≈ 19.4 V.</div>
+    <div class="working-total">With the load connected, the base current drawn through ${R1} drags the voltage down and the output can be anywhere. Testing at no load gives a clear symptom.</div>`
+      },
+      {
+        ...DIV,
+        text: () => `You remove Q1 and test it on the DMM's diode range. Which set of readings shows a good NPN transistor?`,
+        hint: () => `An NPN transistor acts like two diodes, with both anodes at the base.`,
+        options: () => shuffle([
+          { label: 'B→E 0.6 V, B→C 0.6 V, both reversed OL, C↔E OL both ways', type: 'correct' },
+          { label: 'B→E 0.6 V, B→C 0.6 V, both reversed OL, C↔E 0.0 V both ways', type: 'wrong' },
+          { label: 'B→E OL, B→C OL, both reversed 0.6 V, C↔E OL both ways', type: 'wrong' },
+          { label: 'B→E 0.6 V, B→C OL, both reversed OL, C↔E 0.6 V both ways', type: 'wrong' },
+        ]),
+        correctExplain: () => `Two good junctions from the base, and nothing between C and E`,
+        working: () => `
+    <div class="working-line">Red on the base, black on E then C: each junction reads about 0.6 V forward. Reversed, each reads OL.</div>
+    <div class="working-line">Collector to emitter should read OL in both directions. A low reading there is the classic shorted pass transistor.</div>
+    <div class="working-total">"Both reversed 0.6 V" with the forward readings OL is a good <b>PNP</b>. An OL on B→C is an open junction.</div>`
+      },
+      {
+        ...DIV,
+        text: () => `With the power off, ${R1} (1 kΩ) measures much lower than 1 kΩ in circuit. What should you do before deciding it's faulty?`,
+        hint: () => `What else is connected to each end of ${R1}?`,
+        options: () => shuffle([
+          { label: 'Lift one end of R1 and measure again, since other parts are in parallel with it', type: 'correct' },
+          { label: 'Turn the power back on and measure R1 on the ohms range with the circuit running', type: 'wrong' },
+          { label: 'Replace R1 straight away, because any reading under 1 kΩ means it has shorted', type: 'wrong' },
+          { label: 'Reverse the probes and average the two readings to get R1\'s true resistance', type: 'wrong' },
+        ]),
+        correctExplain: () => `Lift one end: parallel paths make in-circuit readings low`,
+        working: () => `
+    <div class="working-line">In circuit, the meter also sees paths through ${R2}, Q1's base-emitter junction, ${RL} and the supply's own parts. These are in parallel with ${R1}, so the reading comes out low.</div>
+    <div class="working-line">Lifting one leg isolates ${R1}, so the meter reads only ${R1}.</div>
+    <div class="working-total">Never use the ohms range on a powered circuit. Discharge the filter capacitors first.</div>`
+      },
+    ];
+  </script>
+  <script>
+    RENDER_EXTRA = () => { showReveals(); showReadings(); if (typeof PAGE_RENDER === 'function') PAGE_RENDER(); };
+    initQuizNav();
+    resetQuiz();
+    initQuizFromURL();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => RENDER_EXTRA());
+  </script>
+</body>
+</html>

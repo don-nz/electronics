@@ -1,0 +1,175 @@
+@@META
+out: smps-offline/offline_smps_faults.html
+title: Off-line SMPS — Voltages &amp; Faults
+crumb: Off-line SMPS — Voltages &amp; Faults
+h1: Off-line SMPS — Voltages &amp; Faults
+sub: Bulk Capacitor Voltage · High Mains · Output Set by the TL431 · MOSFET Drain Voltage · Fault Readings · Stored Charge
+default: fig-flyback
+shapes: 'circuit-components', 'diodes-led', 'bjt-symbols', 'mosfet-symbols'
+comment: UEEEC0028 Section 8, quiz 2 of 2. FIG-FLYBACK. Equation sheet: V_C1 = 230 × 1.414 − 1.2 = 324.02 V; at 253 V mains
+  357.74 − 1.2 = 356.54 V. TL431 sense 9.1k over 2.4k: V_out = 2.5 × (1 + 9.1 ÷ 2.4) = 11.98 V. Flyback drain with 8:1 turns:
+  324.02 + 8 × (12 + 0.6) = 424.82 V (before the leakage spike). Faults: R1 open, Q1 shorted (F1 blown), D2 open, U2 LED open,
+  C2 dried. Built 2026-12-09 from gen.py.
+@@DEFS
+@@SCRIPT
+    const FB = { leftPanel: 'circuit', circuitId: 'fig-flyback', circuitLabel: 'Flyback off-line SMPS', circuitViewBox: '-40 20 960 390', readingsTitle: 'Measured (normal)' };
+    const Vrms = V('V<sub>rms</sub>'), VC1 = V('V<sub>C1</sub>'), Vp = V('V<sub>p</sub>'), Vout = V('V<sub>out</sub>'), VD = V('V<sub>D</sub>');
+    const rd = (f1, c1, vcc, drain, out) => [['F1', f1, 'intact'], ['V<sub>C1</sub>', c1, '324 V'], ['U1 supply', vcc, '≈ 14 V steady'], ['Q1 drain (CRO)', drain, 'pulses'], ['V<sub>out</sub>', out, '12 V']];
+
+    const QUESTIONS = [
+      {
+        ...FB,
+        text: () => `On 230 V mains, what DC voltage does C1 charge to?`,
+        hint: () => `Peak of the mains, less the drop of two bridge diodes.`,
+        options: () => shuffle([
+          calcOpt(`${VC1} = ${Vrms} × 1.414 − 1.2 V = 230 V × 1.414 − 1.2 V`, '324.02 V', 'correct'),
+          calcOpt(`${VC1} = ${Vrms} × 1.414 = 230 V × 1.414`, '325.22 V', 'wrong'),
+          calcOpt(`${VC1} = ${Vrms} × 0.636 = 230 V × 0.636`, '146.28 V', 'wrong'),
+          calcOpt(`${VC1} = ${Vrms} − 1.2 V = 230 V − 1.2 V`, '228.8 V', 'wrong'),
+        ]),
+        correctExplain: () => `${VC1} = <b>324.02 V</b>`,
+        working: () => `
+    <div class="working-line">${Vp} = 230 V × 1.414 = 325.22 V. Two bridge diodes conduct at a time: ${VC1} = 325.22 V − 1.2 V = <b>324.02 V</b>.</div>
+    <div class="working-total">This is the bulk voltage you measure (and must discharge) on the primary side.</div>`
+      },
+      {
+        ...FB,
+        text: () => `The mains can rise 10 % to 253 V. What does C1 reach then?`,
+        hint: () => `Same method, with the higher RMS voltage.`,
+        options: () => shuffle([
+          calcOpt(`${VC1} = 253 V × 1.414 − 1.2 V`, '356.54 V', 'correct'),
+          calcOpt(`${VC1} = 324.02 V × 1.1 × 1.414`, '503.98 V', 'wrong'),
+          calcOpt(`${VC1} = 253 V − 1.2 V`, '251.8 V', 'wrong'),
+          calcOpt(`${VC1} = 253 V × 0.707 − 1.2 V`, '177.67 V', 'wrong'),
+        ]),
+        correctExplain: () => `${VC1} = <b>356.54 V</b>`,
+        working: () => `
+    <div class="working-line">${VC1} = 253 V × 1.414 − 1.2 V = 357.74 V − 1.2 V = <b>356.54 V</b>.</div>
+    <div class="working-total">That's why C1 is rated 400 V: a 350 V part would be at its limit on high mains, before any surge.</div>`
+      },
+      {
+        ...FB,
+        text: () => `The TL431 sense divider is 9.1 kΩ (top) over 2.4 kΩ (bottom), and the TL431 holds its reference pin at 2.5 V. What is ${Vout}?`,
+        hint: () => `It's the same feedback equation as the op-amp regulators, with a 2.5 V reference.`,
+        options: () => shuffle([
+          calcOpt(`${Vout} = 2.5 V × (1 + ${frac('9.1 kΩ', '2.4 kΩ')})`, '11.98 V', 'correct'),
+          calcOpt(`${Vout} = 2.5 V × ${frac('9.1 kΩ', '2.4 kΩ')}`, '9.48 V', 'wrong'),
+          calcOpt(`${Vout} = 2.5 V × (1 + ${frac('2.4 kΩ', '9.1 kΩ')})`, '3.16 V', 'wrong'),
+          calcOpt(`${Vout} = 2.5 V × ${frac('2.4 kΩ', '11.5 kΩ')}`, '0.52 V', 'wrong'),
+        ]),
+        correctExplain: () => `${Vout} = <b>11.98 V</b>`,
+        working: () => `
+    <div class="working-line">${Vout} = 2.5 V × (1 + 3.79) = <b>11.98 V</b>: a "12 V" output.</div>
+    <div class="working-total">Changing this divider is how SMPS outputs are trimmed. Changing T1's turns ratio doesn't set ${Vout}; the loop does.</div>`
+      },
+      {
+        ...FB,
+        text: () => `T1 has an 8 : 1 turns ratio. While D2 conducts (Q1 off), the secondary voltage is ${Vout} + ${VD} = 12.6 V. About what voltage appears on Q1's drain? (Ignore the leakage spike.)`,
+        hint: () => `When Q1 is off, the drain sits at ${VC1} plus the secondary voltage reflected back through the turns ratio.`,
+        options: () => shuffle([
+          calcOpt(`V<sub>drain</sub> = ${VC1} + 8 × 12.6 V = 324.02 V + 100.8 V`, '424.82 V', 'correct'),
+          calcOpt(`V<sub>drain</sub> = ${VC1}`, '324.02 V', 'wrong'),
+          calcOpt(`V<sub>drain</sub> = 8 × 12.6 V`, '100.8 V', 'wrong'),
+          calcOpt(`V<sub>drain</sub> = ${VC1} + ${frac('12.6 V', '8')}`, '325.6 V', 'wrong'),
+        ]),
+        correctExplain: () => `V<sub>drain</sub> ≈ <b>424.82 V</b>`,
+        working: () => `
+    <div class="working-line">With D2 conducting, the secondary is clamped at 12.6 V, which reflects to the primary as 8 × 12.6 V = 100.8 V on top of ${VC1}: <b>424.82 V</b>.</div>
+    <div class="working-total">Add the leakage spike that the snubber clamps, and Q1 sees 500 V or more. That's why flyback MOSFETs are rated 600–800 V. A 400 V replacement would fail at once.</div>`
+      },
+      {
+        ...FB, readings: rd('intact', '324 V', '0 V', '324 V DC, no pulses', '0 V'),
+        text: () => `This SMPS is dead. The measurements are shown. Which fault fits?`,
+        hint: () => `The bulk voltage is there, but the controller never gets power.`,
+        options: () => shuffle([
+          { label: 'R1 (start-up resistor) open circuit', type: 'correct' },
+          { label: 'Q1 drain-source shorted', type: 'wrong' },
+          { label: 'D2 open circuit', type: 'wrong' },
+          { label: 'U2 opto LED open circuit', type: 'wrong' },
+        ]),
+        correctExplain: () => `R1 open: U1 can't start`,
+        working: () => `
+    <div class="working-line">F1, the bridge and C1 are fine (324 V). U1 has no supply, so Q1 never switches and the drain just sits at 324 V.</div>
+    <div class="working-line">U1 gets its start-up current through R1, so an open R1 (high-value start-up resistors often fail open) leaves the supply dead.</div>
+    <div class="working-total">Discharge C1 before measuring R1.</div>`
+      },
+      {
+        ...FB, readings: rd('blown (open)', '0 V', '0 V', '—', '0 V'),
+        text: () => `F1 has blown violently (blackened glass). Which part most likely failed and caused it?`,
+        hint: () => `Which part, if it shorted, would put a dead short across C1 every time the supply is switched on?`,
+        options: () => shuffle([
+          { label: 'Q1 drain-source shorted', type: 'correct' },
+          { label: 'R1 open circuit', type: 'wrong' },
+          { label: 'D2 open circuit', type: 'wrong' },
+          { label: 'C2 dried out', type: 'wrong' },
+        ]),
+        correctExplain: () => `A shorted Q1 shorts C1 through T1's primary`,
+        working: () => `
+    <div class="working-line">A violently blown fuse means a dead short on the primary side: a shorted bridge diode, a shorted C1, or most often a shorted Q1 (through the low-resistance primary).</div>
+    <div class="working-line">When Q1 fails it often takes its current-sense resistor, gate resistor and even U1 with it.</div>
+    <div class="working-total">Test all of these before fitting a new fuse, and power up through a series lamp or variac.</div>`
+      },
+      {
+        ...FB, readings: rd('intact', '324 V', 'rises, drops, repeats', 'bursts of pulses', '0 V'),
+        readingsTitle: 'Measured (normal). Output terminals are not shorted',
+        text: () => `This SMPS "hiccups" (starts, stops, restarts) and the output stays at 0 V, but the output isn't shorted. Which fault fits?`,
+        hint: () => `The primary side starts up, but no energy reaches C2.`,
+        options: () => shuffle([
+          { label: 'D2 open circuit', type: 'correct' },
+          { label: 'R1 open circuit', type: 'wrong' },
+          { label: 'Q1 drain-source shorted', type: 'wrong' },
+          { label: 'U2 opto LED open circuit', type: 'wrong' },
+        ]),
+        correctExplain: () => `D2 open: no path to C2`,
+        working: () => `
+    <div class="working-line">U1 starts and Q1 switches, so the primary side works. With D2 open, T1's stored energy has nowhere to go. U1 senses the fault (or runs out of supply) and shuts down, then R1 restarts it: a hiccup.</div>
+    <div class="working-total">An output short gives the same hiccup, which is why you check the output for a short first.</div>`
+      },
+      {
+        ...FB, readings: rd('intact', '324 V', '≈ 14 V', 'wide pulses', '16 V, then shuts down'),
+        text: () => `The output climbs to about 16 V, then the supply shuts itself down. Which fault fits?`,
+        hint: () => `The output is too high, so the controller isn't being told to back off.`,
+        options: () => shuffle([
+          { label: 'U2 opto LED open circuit (no feedback)', type: 'correct' },
+          { label: 'TL431 shorted (LED always on)', type: 'wrong' },
+          { label: 'R1 open circuit (no start-up)', type: 'wrong' },
+          { label: 'C2 dried out (high ripple)', type: 'wrong' },
+        ]),
+        correctExplain: () => `Lost feedback: U1 runs at maximum duty cycle`,
+        working: () => `
+    <div class="working-line">With U2's LED open, U1 never sees the output, so it assumes the output is low and drives maximum duty cycle. The output rises until over-voltage protection shuts the supply down.</div>
+    <div class="working-total">A shorted TL431 does the opposite: the LED is fully on, U1 backs right off, and the output stays low.</div>`
+      },
+      {
+        ...FB, readings: [['V<sub>out</sub> (DMM)', '11.4 V', '12 V'], ['V<sub>out</sub> ripple (CRO)', '2 V<sub>p-p</sub>', '50 mV<sub>p-p</sub>'], ['Sound', 'high whine', 'silent'], ['C2 top', 'domed', 'flat']],
+        text: () => `This SMPS gives these readings. Which fault fits?`,
+        hint: () => `A part that's domed on top and a large ripple point to the same component.`,
+        options: () => shuffle([
+          { label: 'C2 dried out (low capacitance, high ESR)', type: 'correct' },
+          { label: 'R1 has drifted high in value', type: 'wrong' },
+          { label: 'Q1 has a leaky gate', type: 'wrong' },
+          { label: 'The TL431 divider has drifted', type: 'wrong' },
+        ]),
+        correctExplain: () => `C2 dried out`,
+        working: () => `
+    <div class="working-line">C2 can no longer smooth the high-frequency pulses: large ripple, a sagging average, and the loop "hunting" (audible whine).</div>
+    <div class="working-total">Output electrolytics are the most common SMPS failure. Replace with a low-ESR, 105 °C type of the same or higher rating.</div>`
+      },
+      {
+        ...FB,
+        readings: [['Mains', 'unplugged 1 minute ago', '—'], ['V<sub>C1</sub>', '300 V', '0 V when safe']],
+        text: () => `The supply was unplugged a minute ago, but C1 still measures 300 V. What should you do?`,
+        hint: () => `C1 has nowhere to discharge if U1 has stopped and there's no bleed resistor.`,
+        options: () => shuffle([
+          { label: 'Discharge C1 through a suitable resistor, then measure again to confirm it is near 0 V', type: 'correct' },
+          { label: 'Short C1\'s terminals with a screwdriver to discharge it as quickly as possible', type: 'wrong' },
+          { label: 'Carry on: C1 is only dangerous while the supply is connected to the mains', type: 'wrong' },
+          { label: 'Wait another minute: C1 always discharges fully within two minutes on its own', type: 'wrong' },
+        ]),
+        correctExplain: () => `Discharge through a resistor and verify`,
+        working: () => `
+    <div class="working-line">With no load and no bleed resistor, C1 can hold a lethal charge for a long time. Discharge it through a resistor (e.g. 2–10 kΩ, 5 W, on insulated leads), then confirm with a meter.</div>
+    <div class="working-total">A screwdriver short gives a violent spark that can damage C1, the tool and you.</div>`
+      },
+    ];
+@@STYLE

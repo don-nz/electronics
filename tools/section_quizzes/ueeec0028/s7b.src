@@ -1,0 +1,188 @@
+@@META
+out: switching-regulators/switching_regulator_calculations.html
+title: Switching Regulator Calculations &amp; Faults
+crumb: Switching Regulator Calculations &amp; Faults
+h1: Switching Regulator Calculations &amp; Faults
+sub: V<sub>out</sub> from the Divider · Duty Cycle · Adjustment Range · LM2576-ADJ · Choosing R2 · Fault Readings
+default: fig-swreg
+shapes: 'circuit-components', 'diodes-led', 'bjt-symbols'
+comment: UEEEC0028 Section 7, quiz 2 of 2. FIG-SWREG: V_out = 1.25 × (1 + 3k ÷ 1k) = 5 V; D = 5 ÷ 24 = 0.21 (ideal buck).
+  FIG-SWREG-VAR (R1 2k, VR1 10k, R2 1k): min = 1.25 × (1 + 2 ÷ 11) = 1.48 V, max = 1.25 × (1 + 12 ÷ 1) = 16.25 V.
+  FIG-LM2576: V_out = 1.23 × (1 + 3.9k ÷ 1k) = 6.03 V; for 12 V with R1 = 1k, R2 = 1k × (12 ÷ 1.23 − 1) = 8.76 kΩ.
+  Faults: R2 open → V_out = V_ref = 1.25 V; R1 open → − = 0, full duty, V_out ≈ V_in; Q1 shorted → X = 24 V DC; C1 high ESR → large
+  ripple; D1 open → L1's current has no path at turn-off. Built 2026-12-09 from gen.py.
+@@DEFS
+@@SCRIPT
+    const SW = { leftPanel: 'circuit', circuitId: 'fig-swreg', circuitLabel: 'Switching regulator with an op-amp error amplifier', circuitViewBox: '-30 30 910 385' };
+    const SWF = { ...SW, circuitViewBox: '-30 30 910 340', readingsTitle: 'Measured (normal)' };
+    const SWV = { ...SW, circuitId: 'fig-swreg-var', circuitLabel: 'Variable switching regulator' };
+    const LM = { leftPanel: 'circuit', circuitId: 'fig-lm2576', circuitLabel: 'LM2576-ADJ buck regulator', circuitViewBox: '-30 20 680 350' };
+    const Vin = V('V<sub>in</sub>'), Vout = V('V<sub>out</sub>'), Vref = V('V<sub>ref</sub>'), D = V('D');
+    const R1 = R('R1'), R2 = R('R2'), VR1 = R('VR1');
+    const rd = (out, inv, u1, x) => [['V<sub>out</sub> (DMM)', out, '5 V'], ['U1 − input', inv, '1.25 V'], ['U1 output', u1, 'mid-range'], ['X (CRO)', x, '24 V pulses, D ≈ 0.21']];
+
+    const QUESTIONS = [
+      {
+        ...SW, reveal: 'rvSwOut',
+        text: () => `What output voltage does this regulator give?`,
+        hint: () => `The loop holds the sample (across ${R2}) at ${Vref}. ${R1} is the top of the divider.`,
+        options: () => shuffle([
+          calcOpt(`${Vout} = ${Vref} × (1 + ${frac(R1, R2)}) = 1.25 V × (1 + ${frac('3 kΩ', '1 kΩ')})`, '5 V', 'correct'),
+          calcOpt(`${Vout} = ${Vref} × ${frac(R1, R2)} = 1.25 V × ${frac('3 kΩ', '1 kΩ')}`, '3.75 V', 'wrong'),
+          calcOpt(`${Vout} = ${Vref} × (1 + ${frac(R2, R1)}) = 1.25 V × (1 + ${frac('1 kΩ', '3 kΩ')})`, '1.67 V', 'wrong'),
+          calcOpt(`${Vout} = ${Vin} × ${frac(R2, `${R1} + ${R2}`)} = 24 V × ${frac('1 kΩ', '4 kΩ')}`, '6 V', 'wrong'),
+        ]),
+        correctExplain: () => `${Vout} = <b>5 V</b>`,
+        working: () => `
+    <div class="working-line">${Vout} = ${Vref} × (1 + ${frac(R1, R2)}) = 1.25 V × 4 = <b>5 V</b>.</div>
+    <div class="working-total">Same equation as the op-amp linear regulator: the error-amp section works the same way.</div>`
+      },
+      {
+        ...SW, reveal: 'rvSwD',
+        text: () => `Ignoring losses, what duty cycle does this buck regulator run at?`,
+        hint: () => `For a buck converter, ${Vout} = ${D} × ${Vin}.`,
+        options: () => shuffle([
+          calcOpt(`${D} = ${frac(Vout, Vin)} = ${frac('5 V', '24 V')}`, '0.21', 'correct'),
+          calcOpt(`${D} = ${frac(Vin, Vout)} = ${frac('24 V', '5 V')}`, '4.8', 'wrong'),
+          calcOpt(`${D} = ${frac(Vref, Vout)} = ${frac('1.25 V', '5 V')}`, '0.25', 'wrong'),
+          calcOpt(`${D} = 1 − ${frac(Vout, Vin)} = 1 − ${frac('5 V', '24 V')}`, '0.79', 'wrong'),
+        ]),
+        correctExplain: () => `${D} = <b>0.21</b>`,
+        working: () => `
+    <div class="working-line">${D} = ${frac('5 V', '24 V')} = <b>0.21</b>: Q1 is on for about a fifth of each cycle. In practice it's a little higher, to make up for losses.</div>`
+      },
+      {
+        ...SWV, reveal: 'rvSwMin',
+        text: () => `In this variable version (R1 = 2 kΩ, ${VR1} = 10 kΩ, R2 = 1 kΩ), what is the <b>lowest</b> output?`,
+        hint: () => `Wiper at the top: 2 kΩ above the tap and 11 kΩ below it.`,
+        options: () => shuffle([
+          calcOpt(`${Vout} = 1.25 V × (1 + ${frac('2 kΩ', '11 kΩ')})`, '1.48 V', 'correct'),
+          calcOpt(`${Vout} = 1.25 V × (1 + ${frac('12 kΩ', '1 kΩ')})`, '16.25 V', 'wrong'),
+          calcOpt(`${Vout} = 1.25 V × (1 + ${frac('2 kΩ', '1 kΩ')})`, '3.75 V', 'wrong'),
+          calcOpt(`${Vout} = 1.25 V × ${frac('2 kΩ', '11 kΩ')}`, '0.23 V', 'wrong'),
+        ]),
+        correctExplain: () => `${V('V<sub>out(min)</sub>')} = <b>1.48 V</b>`,
+        working: () => `
+    <div class="working-line">${Vout} = 1.25 V × (1 + ${frac('2 kΩ', '11 kΩ')}) = <b>1.48 V</b>.</div>`
+      },
+      {
+        ...SWV, reveal: 'rvSwMax',
+        text: () => `What is the <b>highest</b> output of this variable version?`,
+        hint: () => `Wiper at the bottom: 12 kΩ above the tap and 1 kΩ below it.`,
+        options: () => shuffle([
+          calcOpt(`${Vout} = 1.25 V × (1 + ${frac('12 kΩ', '1 kΩ')})`, '16.25 V', 'correct'),
+          calcOpt(`${Vout} = 1.25 V × (1 + ${frac('2 kΩ', '11 kΩ')})`, '1.48 V', 'wrong'),
+          calcOpt(`${Vout} = 1.25 V × (1 + ${frac('10 kΩ', '1 kΩ')})`, '13.75 V', 'wrong'),
+          calcOpt(`${Vout} = 1.25 V × ${frac('12 kΩ', '1 kΩ')}`, '15 V', 'wrong'),
+        ]),
+        correctExplain: () => `${V('V<sub>out(max)</sub>')} = <b>16.25 V</b>`,
+        working: () => `
+    <div class="working-line">${Vout} = 1.25 V × 13 = <b>16.25 V</b>, still below the 24 V input, as a buck output must be.</div>`
+      },
+      {
+        ...LM, reveal: 'rvLmOut',
+        text: () => `The LM2576-ADJ holds its FB pin at 1.23 V. What is ${Vout} in this circuit?`,
+        hint: () => `Same divider idea: ${R2} is on top here, and ${R1} is on the bottom.`,
+        options: () => shuffle([
+          calcOpt(`${Vout} = 1.23 V × (1 + ${frac(R2, R1)}) = 1.23 V × (1 + ${frac('3.9 kΩ', '1 kΩ')})`, '6.03 V', 'correct'),
+          calcOpt(`${Vout} = 1.23 V × (1 + ${frac(R1, R2)}) = 1.23 V × (1 + ${frac('1 kΩ', '3.9 kΩ')})`, '1.55 V', 'wrong'),
+          calcOpt(`${Vout} = 1.23 V × ${frac(R2, R1)} = 1.23 V × ${frac('3.9 kΩ', '1 kΩ')}`, '4.8 V', 'wrong'),
+          calcOpt(`${Vout} = 1.25 V × (1 + ${frac(R2, R1)}) = 1.25 V × 4.9`, '6.13 V', 'wrong'),
+        ]),
+        correctExplain: () => `${Vout} = <b>6.03 V</b>`,
+        working: () => `
+    <div class="working-line">${Vout} = 1.23 V × (1 + ${frac('3.9 kΩ', '1 kΩ')}) = 1.23 V × 4.9 = <b>6.03 V</b>.</div>
+    <div class="working-total">Watch the labels: on the LM2576 data sheet, R1 is the <b>bottom</b> resistor. Always check which is which on the drawing.</div>`
+      },
+      {
+        ...LM,
+        text: () => `Keeping ${R1} = 1 kΩ, what value of ${R2} gives a 12 V output from this LM2576-ADJ circuit?`,
+        hint: () => `Rearrange ${Vout} = 1.23 V × (1 + ${frac(R2, R1)}) for ${R2}.`,
+        options: () => shuffle([
+          calcOpt(`${R2} = ${R1} × (${frac('12 V', '1.23 V')} − 1) = 1 kΩ × 8.76`, '8.76 kΩ', 'correct'),
+          calcOpt(`${R2} = ${R1} × ${frac('12 V', '1.23 V')} = 1 kΩ × 9.76`, '9.76 kΩ', 'wrong'),
+          calcOpt(`${R2} = ${frac(R1, '8.76')} = ${frac('1 kΩ', '8.76')}`, '114 Ω', 'wrong'),
+          calcOpt(`${R2} = ${R1} × (${frac('1.23 V', '12 V')} + 1) = 1 kΩ × 1.1`, '1.1 kΩ', 'wrong'),
+        ]),
+        correctExplain: () => `${R2} = <b>8.76 kΩ</b> (use 8.66 kΩ 1 % or a trimmer)`,
+        working: () => `
+    <div class="working-line">${R2} = ${R1} × (${frac(Vout, '1.23 V')} − 1) = 1 kΩ × (9.76 − 1) = <b>8.76 kΩ</b>.</div>
+    <div class="working-total">The nearest E96 value is 8.66 kΩ (11.88 V). Or use 8.2 kΩ plus a 1 kΩ trimmer to set exactly 12 V.</div>`
+      },
+      {
+        ...SWF, readings: rd('1.25 V', '1.25 V', 'mid-range', 'pulses, D ≈ 0.05'),
+        text: () => `This regulator gives these readings. Which fault fits?`,
+        hint: () => `U1's inputs are equal, so the loop is in control. But the output equals the reference.`,
+        options: () => shuffle([
+          { label: 'R2 open circuit', type: 'correct' },
+          { label: 'R1 open circuit', type: 'wrong' },
+          { label: 'Q1 shorted', type: 'wrong' },
+          { label: 'C1 dried out', type: 'wrong' },
+        ]),
+        correctExplain: () => `${R2} open: the circuit regulates at ${Vref}`,
+        working: () => `
+    <div class="working-line">With ${R2} open, no current flows in ${R1}, so the − input sees all of ${Vout}. The loop sets ${Vout} = ${Vref} = 1.25 V, with very short pulses.</div>`
+      },
+      {
+        ...SWF, readings: rd('23 V', '0 V', 'high (max)', 'almost always on'),
+        text: () => `This regulator gives these readings, and the 5 V load has been damaged. Which fault fits?`,
+        hint: () => `The − input is at 0 V even though the output is high.`,
+        options: () => shuffle([
+          { label: 'R1 open circuit', type: 'correct' },
+          { label: 'R2 open circuit', type: 'wrong' },
+          { label: 'D1 open circuit', type: 'wrong' },
+          { label: 'V<sub>ref</sub> shorted to 0 V', type: 'wrong' },
+        ]),
+        correctExplain: () => `${R1} open: no feedback, so full duty cycle`,
+        working: () => `
+    <div class="working-line">With ${R1} open, ${R2} holds the − input at 0 V. U1 sees a huge error and demands maximum duty cycle, so ${Vout} rises to almost ${Vin}.</div>
+    <div class="working-total">A shorted ${Vref} would do the opposite: the loop would drive the output to 0 V.</div>`
+      },
+      {
+        ...SWF, readings: rd('24 V', '6 V', 'low (min)', '24 V DC, no pulses'),
+        text: () => `This regulator gives these readings. Which fault fits?`,
+        hint: () => `U1 is demanding the minimum duty cycle, but the switch node never switches.`,
+        options: () => shuffle([
+          { label: 'Q1 (the switch) shorted', type: 'correct' },
+          { label: 'R1 open circuit', type: 'wrong' },
+          { label: 'L1 open circuit', type: 'wrong' },
+          { label: 'D1 shorted', type: 'wrong' },
+        ]),
+        correctExplain: () => `Q1 shorted: permanently on`,
+        working: () => `
+    <div class="working-line">The sample is 24 V × ${frac('1 kΩ', '4 kΩ')} = 6 V, so U1 is trying to turn Q1 off, but X sits at 24 V DC. The switch is shorted and permanently on.</div>
+    <div class="working-total">A shorted D1 would short the switch node to 0 V (and blow the fuse or overload Q1), not pass 24 V through.</div>`
+      },
+      {
+        ...SWF, readings: [['V<sub>out</sub> (DMM)', '5 V', '5 V'], ['V<sub>out</sub> ripple (CRO)', '1.5 V<sub>p-p</sub>', '30 mV<sub>p-p</sub>'], ['C1 case', 'hot, bulging', 'cool']],
+        text: () => `This regulator gives these readings. Which fault fits?`,
+        hint: () => `The DC level is right, but something isn't smoothing the pulses.`,
+        options: () => shuffle([
+          { label: 'C1 has dried out (low capacitance, high ESR)', type: 'correct' },
+          { label: 'R2 has drifted high in value', type: 'wrong' },
+          { label: 'Q1 is switching too slowly', type: 'wrong' },
+          { label: 'V<sub>ref</sub> has drifted low', type: 'wrong' },
+        ]),
+        correctExplain: () => `C1 failed: high ESR, large ripple`,
+        working: () => `
+    <div class="working-line">The loop still holds the average at 5 V, but C1 can no longer absorb L1's ripple current. The ripple grows from millivolts to volts.</div>
+    <div class="working-line">The ripple current through its high ESR heats C1, which dries it further and makes it bulge.</div>
+    <div class="working-total">Replace it with a low-ESR type rated for the ripple current. A standard electrolytic soon fails the same way.</div>`
+      },
+      {
+        ...SW,
+        text: () => `D1 goes open circuit. What happens each time Q1 switches off?`,
+        hint: () => `An inductor's current can't stop instantly. Where can it go now?`,
+        options: () => shuffle([
+          { label: 'L1\'s current has no path, so X swings to a large negative spike that stresses and often destroys Q1', type: 'correct' },
+          { label: 'Nothing changes: D1 only conducts at start-up, so the regulator runs normally with it open', type: 'wrong' },
+          { label: 'V<sub>out</sub> rises to V<sub>in</sub>, because L1 now connects the input straight through to C1', type: 'wrong' },
+          { label: 'C1 discharges back through L1 into the input, so the regulator acts as a boost converter', type: 'wrong' },
+        ]),
+        correctExplain: () => `Inductive kick with no freewheel path`,
+        working: () => `
+    <div class="working-line">D1 is the path that keeps L1's current flowing while Q1 is off. Without it, L1's collapsing field drives X very negative, until something breaks down, usually Q1.</div>
+    <div class="working-total">Output falls and the switch runs hot or fails. On a CRO, X shows big negative spikes instead of a clean edge just below 0 V.</div>`
+      },
+    ];
+@@STYLE

@@ -1,0 +1,198 @@
+@@META
+out: open-loop-faults/open_loop_faults.html
+title: Open-Loop Regulator Faults
+crumb: Open-Loop Regulator Faults
+h1: Open-Loop Regulator Faults
+sub: Typical Faults · Output Low or High · Pass Transistor Faults · Zener &amp; Capacitor Faults · Fault-finding Order · Transistor Tests
+default: fig-div
+shapes: 'circuit-components', 'diodes-led', 'bjt-symbols'
+comment: UEEEC0028 Section 2 (fault-finding the voltage-divider-biased series regulator), quiz 1 of 2. Uses FIG-DIV and
+  FIG-ZREF from ueeec0028/common_defs.svg. Normal: V_in 20 V, V_B 12 V, V_out 11.4 V, V_CE 8.6 V, V_BE 0.6 V.
+  Fault effects (base current ignored unless the fault makes it matter): R1 open / R2 short → V_B 0, V_out 0;
+  R1 short / R2 open → V_B ≈ 20 V, V_out ≈ 19.4 V; Q1 B-E open → V_B 12 V, V_out 0; Q1 C-E short → V_out = V_in.
+  Built 2026-12-09 from gen.py.
+@@DEFS
+@@SCRIPT
+    const DIV = { leftPanel: 'circuit', circuitId: 'fig-div', circuitLabel: 'Voltage-divider-biased series regulator', circuitViewBox: '-30 20 630 292' };
+    const ZR = { leftPanel: 'circuit', circuitId: 'fig-zref', circuitLabel: 'Series regulator with a zener base reference', circuitViewBox: '-30 20 630 292' };
+    const Vin = V('V<sub>in</sub>'), Vout = V('V<sub>out</sub>'), VB = V('V<sub>B</sub>'), VCE = V('V<sub>CE</sub>'), VBE = V('V<sub>BE</sub>');
+    const R1 = R('R1'), R2 = R('R2'), RL = R('R<sub>L</sub>');
+    const STEPS = [
+      ['in', 'Check V<sub>in</sub>'],
+      ['out', 'Measure V<sub>out</sub>'],
+      ['base', 'Measure V<sub>B</sub>'],
+      ['vbe', 'Measure V<sub>BE</sub>, V<sub>CE</sub>'],
+      ['ohm', 'Power off, ohms test'],
+    ];
+
+    const QUESTIONS = [
+      {
+        ...ZR,
+        kind: 'match',
+        columns: () => ['Resistor', 'Transistor', 'Electrolytic capacitor'],
+        text: () => `<span style="color:var(--colour-ui-primary)">Place</span> each typical fault under the type of part it happens to.`,
+        hint: () => `Resistors mostly fail open or drift. Junctions short or open. Electrolytics dry out.`,
+        options: () => shuffle([
+          { label: 'Goes open circuit', col: 0 },
+          { label: 'Value drifts high', col: 0 },
+          { label: 'Collector-emitter shorts', col: 1 },
+          { label: 'Base-emitter junction opens', col: 1 },
+          { label: 'Dries out, loses capacitance', col: 2 },
+          { label: 'Shorts internally', col: 2 },
+        ]),
+        correctExplain: matchCount('faults'),
+        working: () => `
+    <div class="working-line"><b>Resistors</b> rarely short. They burn open when overloaded, or drift high in value with age and heat.</div>
+    <div class="working-line"><b>Transistors</b> (and zeners) fail at their junctions: shorted (often C-E after an overload) or open.</div>
+    <div class="working-line"><b>Electrolytic capacitors</b> dry out with heat and age (capacitance falls, ESR rises), or short.</div>`
+      },
+      {
+        ...DIV,
+        kind: 'match',
+        columns: () => ['V<sub>out</sub> ≈ 0 V', 'V<sub>out</sub> ≈ 19 V'],
+        text: () => `<span style="color:var(--colour-ui-primary)">Place</span> each fault in this circuit under the output it causes.`,
+        hint: () => `Does the fault pull Q1's base down to 0 V, push it up toward 20 V, or connect the input straight to the output?`,
+        options: () => shuffle([
+          { label: 'R1 open', col: 0 },
+          { label: 'R2 shorted', col: 0 },
+          { label: 'Q1 base-emitter open', col: 0 },
+          { label: 'R1 shorted', col: 1 },
+          { label: 'R2 open', col: 1 },
+          { label: 'Q1 collector-emitter shorted', col: 1 },
+        ]),
+        correctExplain: matchCount('faults'),
+        working: () => `
+    <div class="working-line"><b>Output ≈ 0 V</b>: R1 open or R2 shorted pulls ${VB} to 0 V, so Q1 is off. B-E open means no path from base to emitter, so Q1 can't turn on.</div>
+    <div class="working-line"><b>Output high</b>: R1 shorted or R2 open lets ${VB} rise to about 20 V, so Q1 turns fully on (≈ 19.4 V out). C-E shorted joins the input straight to the output (20 V).</div>`
+      },
+      {
+        ...DIV,
+        kind: 'match', order: true, numbered: true, keepPicker: true,
+        columns: () => STEPS.map((_, i) => `${i + 1}`),
+        text: () => `This regulator's output is wrong. Click the fault-finding steps in a sensible order.`,
+        hint: () => `Start by proving the input is right, then work from the output back toward the cause. Leave the power-off checks until last. Click a numbered step again to take its number back.`,
+        options: () => shuffle(STEPS.map(([key, label], i) => ({ label, key, col: i, after: i ? [STEPS[i - 1][0]] : [] }))),
+        correctExplain: (st) => {
+          const ok = st.opts.filter((o, i) => orderChipOk(st, i)).length;
+          return ok === st.opts.length ? `All ${st.opts.length} steps in order` : `${ok} of ${st.opts.length} steps in the right place`;
+        },
+        working: () => `
+    <div class="working-line">1. <b>${Vin}</b>: if the input is wrong, the fault is before the regulator.</div>
+    <div class="working-line">2. <b>${Vout}</b>: confirms the symptom (0 V, low, or high).</div>
+    <div class="working-line">3. <b>${VB}</b>: splits the circuit in half. Is the bias network or Q1 at fault?</div>
+    <div class="working-line">4. <b>${VBE}</b> and <b>${VCE}</b>: show whether Q1 is open, shorted or working.</div>
+    <div class="working-total">5. Only then power off, and confirm the suspect part with an ohms or diode test.</div>`
+      },
+      {
+        ...DIV,
+        text: () => `${R2} goes open circuit. Why does ${Vout} rise to about 19 V?`,
+        hint: () => `With ${R2} gone, what is left connected to Q1's base?`,
+        options: () => shuffle([
+          { label: 'Only R1 is left, so it pulls the base up toward 20 V and turns Q1 fully on', type: 'correct' },
+          { label: 'R2 open removes the load, so the output rises to its no-load voltage', type: 'wrong' },
+          { label: 'The base floats at 0 V, so Q1 can no longer drop any voltage at all', type: 'wrong' },
+          { label: 'Current that went through R2 now flows through R<sub>L</sub>, raising its voltage', type: 'wrong' },
+        ]),
+        correctExplain: () => `${R1} alone pulls ${VB} up to about 20 V`,
+        working: () => `
+    <div class="working-line">Without ${R2}, nothing holds the base down. ${R1} pulls ${VB} up toward 20 V, limited only by the base current it has to supply.</div>
+    <div class="working-line">The emitter follows: ${Vout} ≈ 20 V − 0.6 V ≈ 19.4 V. Q1 is turned fully on and no longer regulates.</div>
+    <div class="working-total">${R1} shorted gives the same symptom. Tell them apart with an ohms test, power off.</div>`
+      },
+      {
+        ...DIV,
+        text: () => `Q1's collector-emitter junction shorts. What happens to the output?`,
+        hint: () => `A short from collector to emitter joins two rails.`,
+        options: () => shuffle([
+          { label: 'V<sub>out</sub> = V<sub>in</sub>: the full 20 V, ripple and all, with no regulation at all', type: 'correct' },
+          { label: 'V<sub>out</sub> = 0 V, because the shorted junction stops any base current', type: 'wrong' },
+          { label: 'V<sub>out</sub> = 12 V, because the divider now sets the output directly', type: 'wrong' },
+          { label: 'V<sub>out</sub> stays at 11.4 V, because only the collector side is affected', type: 'wrong' },
+        ]),
+        correctExplain: () => `${Vout} = ${Vin}, unregulated`,
+        working: () => `
+    <div class="working-line">With C-E shorted, the input rail is joined straight to the output: ${VCE} = 0 V and ${Vout} = ${Vin} = 20 V.</div>
+    <div class="working-line">Any ripple or change on the input now reaches the load, and the extra voltage may damage it.</div>
+    <div class="working-total">Q1's emitter (20 V) is now above its base (12 V): ${VBE} reads about −8 V, which is a giveaway.</div>`
+      },
+      {
+        ...DIV,
+        text: () => `The load ${RL} develops a short circuit. What is likely to happen in this circuit?`,
+        hint: () => `Is there anything in this circuit that limits Q1's current?`,
+        options: () => shuffle([
+          { label: 'Q1 passes a very large current with 20 V across it, overheats and fails, or the fuse blows', type: 'correct' },
+          { label: 'Q1 turns off, because its emitter is now at 0 V, so the circuit is protected', type: 'wrong' },
+          { label: 'R1 and R2 limit the load current to a few milliamps, so nothing is damaged', type: 'wrong' },
+          { label: 'V<sub>out</sub> rises to 20 V, because the short connects the input to the output', type: 'wrong' },
+        ]),
+        correctExplain: () => `No current limit: Q1 is likely to be destroyed`,
+        working: () => `
+    <div class="working-line">With the emitter held at 0 V, Q1's base is clamped at about 0.6 V and the divider pushes all the base current it can into Q1. That base current times h<sub>FE</sub> can be several amps.</div>
+    <div class="working-line">Q1 now has the full 20 V across it at several amps: tens of watts. It overheats and usually fails short, or the input fuse blows.</div>
+    <div class="working-total">This basic circuit has no protection. Current limiting (Section 5) fixes this.</div>`
+      },
+      {
+        ...ZR,
+        text: () => `C1 shorts internally. What happens to this circuit?`,
+        hint: () => `C1 is connected from the base to 0 V.`,
+        options: () => shuffle([
+          { label: 'The base is pulled to 0 V, so V<sub>out</sub> is 0 V, and R1 runs warm with 20 V across it', type: 'correct' },
+          { label: 'The zener now carries the whole load current, so ZD1 overheats and fails', type: 'wrong' },
+          { label: 'Q1 turns fully on, so the output rises to about 19.4 V and stays there', type: 'wrong' },
+          { label: 'Only the transient filtering is lost, so the output still reads 11.4 V', type: 'wrong' },
+        ]),
+        correctExplain: () => `${VB} = 0 V, ${Vout} = 0 V, ${R1} dissipates 0.4 W`,
+        working: () => `
+    <div class="working-line">A shorted C1 joins the base to 0 V. Q1 can't turn on, so ${Vout} = 0 V.</div>
+    <div class="working-line">${R1} now has all 20 V across it: P = ${frac('(20 V)²', '1 kΩ')} = 0.4 W. A 0.25 W resistor will scorch.</div>
+    <div class="working-total">A shorted ZD1 looks the same. Lift one end of each and test them out of circuit.</div>`
+      },
+      {
+        ...ZR,
+        text: () => `ZD1 goes open circuit. With ${RL} disconnected, ${Vout} reads about 19 V. Why?`,
+        hint: () => `What held the base at 12 V before?`,
+        options: () => shuffle([
+          { label: 'Nothing holds the base down now, so R1 pulls it to near 20 V and Q1 turns fully on', type: 'correct' },
+          { label: 'C1 charges to the peak of the input ripple and pushes the base above 20 V', type: 'wrong' },
+          { label: 'The zener now conducts forward, adding 12 V to the base voltage of Q1', type: 'wrong' },
+          { label: 'With no load the transistor has no V<sub>BE</sub>, so the base voltage is lost', type: 'wrong' },
+        ]),
+        correctExplain: () => `Base pulled toward 20 V through ${R1}: ${Vout} ≈ 19.4 V`,
+        working: () => `
+    <div class="working-line">With ZD1 open, only ${R1} (and C1, which passes no DC) is on the base. With no load, Q1 needs almost no base current, so ${VB} ≈ 20 V and ${Vout} ≈ 19.4 V.</div>
+    <div class="working-total">With the load connected, the base current drawn through ${R1} drags the voltage down and the output can be anywhere. Testing at no load gives a clear symptom.</div>`
+      },
+      {
+        ...DIV,
+        text: () => `You remove Q1 and test it on the DMM's diode range. Which set of readings shows a good NPN transistor?`,
+        hint: () => `An NPN transistor acts like two diodes, with both anodes at the base.`,
+        options: () => shuffle([
+          { label: 'B→E 0.6 V, B→C 0.6 V, both reversed OL, C↔E OL both ways', type: 'correct' },
+          { label: 'B→E 0.6 V, B→C 0.6 V, both reversed OL, C↔E 0.0 V both ways', type: 'wrong' },
+          { label: 'B→E OL, B→C OL, both reversed 0.6 V, C↔E OL both ways', type: 'wrong' },
+          { label: 'B→E 0.6 V, B→C OL, both reversed OL, C↔E 0.6 V both ways', type: 'wrong' },
+        ]),
+        correctExplain: () => `Two good junctions from the base, and nothing between C and E`,
+        working: () => `
+    <div class="working-line">Red on the base, black on E then C: each junction reads about 0.6 V forward. Reversed, each reads OL.</div>
+    <div class="working-line">Collector to emitter should read OL in both directions. A low reading there is the classic shorted pass transistor.</div>
+    <div class="working-total">"Both reversed 0.6 V" with the forward readings OL is a good <b>PNP</b>. An OL on B→C is an open junction.</div>`
+      },
+      {
+        ...DIV,
+        text: () => `With the power off, ${R1} (1 kΩ) measures much lower than 1 kΩ in circuit. What should you do before deciding it's faulty?`,
+        hint: () => `What else is connected to each end of ${R1}?`,
+        options: () => shuffle([
+          { label: 'Lift one end of R1 and measure again, since other parts are in parallel with it', type: 'correct' },
+          { label: 'Turn the power back on and measure R1 on the ohms range with the circuit running', type: 'wrong' },
+          { label: 'Replace R1 straight away, because any reading under 1 kΩ means it has shorted', type: 'wrong' },
+          { label: 'Reverse the probes and average the two readings to get R1\'s true resistance', type: 'wrong' },
+        ]),
+        correctExplain: () => `Lift one end: parallel paths make in-circuit readings low`,
+        working: () => `
+    <div class="working-line">In circuit, the meter also sees paths through ${R2}, Q1's base-emitter junction, ${RL} and the supply's own parts. These are in parallel with ${R1}, so the reading comes out low.</div>
+    <div class="working-line">Lifting one leg isolates ${R1}, so the meter reads only ${R1}.</div>
+    <div class="working-total">Never use the ohms range on a powered circuit. Discharge the filter capacitors first.</div>`
+      },
+    ];
+@@STYLE
