@@ -3,6 +3,7 @@
 Run:  python3 tools/section_quizzes/ueeec0028/draw.py   then rebuild the quizzes with gen.py.
 Each fig-* group is a <g> placed in the page's <defs> and shown with <use>. Reveal groups (rv*) start hidden."""
 import pathlib
+import re
 
 OUT = pathlib.Path(__file__).resolve().parent / 'drawn.svg'
 S = 'style="stroke: var(--colour-series)" stroke-width="2" fill="none"'
@@ -16,9 +17,20 @@ def sub(t):
     return f'{a}<tspan baseline-shift="sub" font-size="10">{b}</tspan>'
 
 
-def part(name, svg):
-    """group a component's symbol and labels so a question can highlight it (focus: ['R_L'] → data-part "RL")"""
-    return f'<g data-part="{name.replace("_", "")}">{svg}</g>'
+def n(v):
+    """tidy number: 38.0 → 38"""
+    return int(v) if float(v).is_integer() else round(v, 2)
+
+
+def part(name, svg, at=None):
+    """one component: <g data-part transform="translate(x,y)"> holding its symbol and its labels, which are drawn
+    relative to (x, y); a question highlights it with focus: ['R_L'] → data-part "RL" """
+    t = f' transform="translate({n(at[0])},{n(at[1])})"' if at else ''
+    return f'<g data-part="{name.replace("_", "")}"{t}>{svg}</g>'
+
+
+def sym(href, t=''):
+    return f'<use href="#{href}"' + (f' transform="{t}"' if t else '') + ' />'
 
 
 def wire(*pts):
@@ -40,7 +52,7 @@ def term(*pts):
 
 
 def txt(cls, x, y, t, anchor='start'):
-    return f'<text class="{cls}" x="{x}" y="{y}" text-anchor="{anchor}">{sub(t)}</text>'
+    return f'<text class="{cls}" x="{n(x)}" y="{n(y)}" text-anchor="{anchor}">{sub(t)}</text>'
 
 
 def lab(cls, x, y, name, value=None, anchor='start'):
@@ -52,14 +64,18 @@ def lab(cls, x, y, name, value=None, anchor='start'):
 
 def res_v(x, top, name, value, side='r', short=False):
     h = 50 if short else 80
-    sym = 'res-v50' if short else 'resistor-vertical'
-    lx = x + 22 if side == 'r' else x - 22
-    return part(name, f'<use href="#{sym}" transform="translate({x},{top})" />' + lab('ckt-r-label', lx, top + h / 2 - 2, name, value, 'start' if side == 'r' else 'end'))
+    href = 'res-v50' if short else 'resistor-vertical'
+    return part(name, sym(href) + lab('ckt-r-label', 22 if side == 'r' else -22, h / 2 - 2, name, value, 'start' if side == 'r' else 'end'), (x, top))
 
 
 def res_h(cx, cy, name, value, above=True):
-    s = f'<use href="#resistor-horizontal" transform="translate({cx},{cy})" />'
-    return part(name, s + lab('ckt-r-label', cx, cy - 24, name, None, 'middle') + txt('ckt-value', cx, cy + 34, value, 'middle'))
+    return part(name, sym('resistor-horizontal') + lab('ckt-r-label', 0, -24, name, None, 'middle') + txt('ckt-value', 0, 34, value, 'middle'), (cx, cy))
+
+
+def vout(lx, ly, t=None, label='V_out', anchor='middle'):
+    """the output terminal t (if drawn) and its rail label, grouped as part "Vout" so a question about Vout can highlight it"""
+    ox, oy = t or (lx, ly)
+    return part('Vout', (term((0, 0)) if t else '') + txt('ckt-rail-label', lx - ox, ly - oy, label, anchor), (ox, oy))
 
 
 def pot_wiper(x, y, from_side='l'):
@@ -74,67 +90,61 @@ def pot_wiper(x, y, from_side='l'):
 
 
 def zener_up(cx, cy, name, value, side='r'):
-    lx = cx + 22 if side == 'r' else cx - 22
-    return part(name, f'<use href="#zener-up" transform="translate({cx},{cy})" />' + lab('ckt-diode-label', lx, cy - 3, name, value, 'start' if side == 'r' else 'end'))
+    return part(name, sym('zener-up') + lab('ckt-diode-label', 22 if side == 'r' else -22, -3, name, value, 'start' if side == 'r' else 'end'), (cx, cy))
 
 
 def diode(kind, cx, cy, name, value=None, lx=None, ly=None, anchor='middle'):
-    s = f'<use href="#diode-{kind}" transform="translate({cx},{cy})" />'
     if lx is None:
         lx, ly = (cx, cy - 22) if kind in ('right', 'left') else (cx + 22, cy - 3)
         anchor = 'middle' if kind in ('right', 'left') else 'start'
-    return part(name, s + lab('ckt-diode-label', lx, ly, name, value, anchor))
+    return part(name, sym(f'diode-{kind}') + lab('ckt-diode-label', lx - cx, ly - cy, name, value, anchor), (cx, cy))
 
 
 def ecap(cx, cy, name, value, side='r', rev=False):
-    lx = cx + 22 if side == 'r' else cx - 30          # left labels clear the + mark
-    return part(name, f'<use href="#ecap-v{"-rev" if rev else ""}" transform="translate({cx},{cy})" />' + lab('ckt-cap-label', lx, cy - 3, name, value, 'start' if side == 'r' else 'end'))
+    lx = 22 if side == 'r' else -30          # left labels clear the + mark
+    return part(name, sym('ecap-v' + ('-rev' if rev else '')) + lab('ckt-cap-label', lx, -3, name, value, 'start' if side == 'r' else 'end'), (cx, cy))
 
 
 def bjt(x, y, name, mirror=False, lx=None, ly=None, anchor='start'):
-    t = f'translate({x},{y}) scale(-1,1)' if mirror else f'translate({x},{y})'
     if lx is None:
         lx, ly, anchor = (x - 40, y + 5, 'end') if mirror else (x + 42, y + 5, 'start')
-    return part(name, f'<use href="#bjt-npn-standard-circle" transform="{t}" />' + txt('ckt-bjt-label', lx, ly, name, anchor))
+    return part(name, sym('bjt-npn-standard-circle', 'scale(-1,1)' if mirror else '') + txt('ckt-bjt-label', lx - x, ly - y, name, anchor), (x, y))
 
 
 def ind_h(cx, cy, name, value):
-    return part(name, f'<use href="#inductor-shape" transform="translate({cx},{cy})" />'
-                + txt('ckt-l-label', cx, cy - 22, name, 'middle') + (txt('ckt-value', cx, cy + 26, value, 'middle') if value else ''))
+    return part(name, sym('inductor-shape') + txt('ckt-l-label', 0, -22, name, 'middle') + (txt('ckt-value', 0, 26, value, 'middle') if value else ''), (cx, cy))
 
 
 def ind_v(cx, cy, name, value, side='r'):
-    lx = cx + 24 if side == 'r' else cx - 24
-    return part(name, f'<use href="#inductor-shape" transform="translate({cx},{cy}) rotate(90)" />'
-                + lab('ckt-l-label', lx, cy - 3, name, value, 'start' if side == 'r' else 'end'))
+    return part(name, sym('inductor-shape', 'rotate(90)') + lab('ckt-l-label', 24 if side == 'r' else -24, -3, name, value, 'start' if side == 'r' else 'end'), (cx, cy))
 
 
 def switch_h(cx, cy, name):
-    return part(name, f'<use href="#switch-spst-shape" transform="translate({cx},{cy}) scale(1.4)" />'
-                + txt('ckt-sw-label', cx, cy + 30, name, 'middle'))
+    return part(name, sym('switch-spst-shape', 'scale(1.4)') + txt('ckt-sw-label', 0, 30, name, 'middle'), (cx, cy))
 
 
 def switch_v(cx, cy, name):
-    return part(name, f'<use href="#switch-spst-shape" transform="translate({cx},{cy}) rotate(90) scale(1.4)" />'
-                + txt('ckt-sw-label', cx + 22, cy + 5, name))
+    return part(name, sym('switch-spst-shape', 'rotate(90) scale(1.4)') + txt('ckt-sw-label', 22, 5, name), (cx, cy))
 
 
-def box(x, y, w, h, lines, cls='ckt-block', colour='var(--colour-gain)', name=None):
-    s = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" style="fill: var(--colour-component-fill); stroke: {colour}" stroke-width="2" />'
-    n = len(lines)
+def box(x, y, w, h, lines, cls='ckt-block', colour='var(--colour-gain)', name=None, value=None):
+    """block with its top-left corner at (x, y); value: a ckt-value line under it"""
+    s = f'<rect x="0" y="0" width="{w}" height="{h}" rx="6" style="fill: var(--colour-component-fill); stroke: {colour}" stroke-width="2" />'
+    k = len(lines)
     for i, t in enumerate(lines):
-        yy = y + h / 2 + (i - (n - 1) / 2) * 17 + 5
-        s += txt(cls if i == 0 else 'ckt-pin', x + w / 2, yy, t, 'middle')
-    return part(name or lines[0], s)
+        s += txt(cls if i == 0 else 'ckt-pin', w / 2, h / 2 + (i - (k - 1) / 2) * 17 + 5, t, 'middle')
+    if value:
+        s += txt('ckt-value', w / 2, h + 18, value, 'middle')
+    return part(name or lines[0], s, (x, y))
 
 
 def opamp(x, ymid, name, top='−', name_pos=None):
     """triangle 70 wide, 80 high, left edge at x: inputs at ymid ∓ 20, output at (x + 70, ymid)"""
     bot = '+' if top == '−' else '−'
-    s = f'<polygon points="{x},{ymid - 40} {x},{ymid + 40} {x + 70},{ymid}" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" />'
-    s += txt('ckt-pin', x + 6, ymid - 15, top) + txt('ckt-pin', x + 6, ymid + 25, bot)
+    s = '<polygon points="0,-40 0,40 70,0" style="fill: var(--colour-component-fill); stroke: var(--colour-gain)" stroke-width="2" />'
+    s += txt('ckt-pin', 6, -15, top) + txt('ckt-pin', 6, 25, bot)
     nx, ny = name_pos or (x + 28, ymid + 58)
-    return part(name, s + txt('ckt-block', nx, ny, name, 'middle'))
+    return part(name, s + txt('ckt-block', nx - x, ny - ymid, name, 'middle'), (x, ymid))
 
 
 def arrow(x1, y1, x2, y2):
@@ -151,14 +161,40 @@ def reveals(y0, items, x0=30, dx=200, per_row=3, line_x=(20, 640)):
     s = f'<line x1="{line_x[0]}" y1="{y0}" x2="{line_x[1]}" y2="{y0}" style="stroke: var(--colour-border)" stroke-width="1" />'
     for i, (rid, colour, sym, val) in enumerate(items):
         x, y = x0 + (i % per_row) * dx, y0 + 28 + (i // per_row) * 34
-        s += (f'<g id="{rid}" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />'
+        s += (f'\n        <g id="{rid}" display="none"><rect x="0" y="0" width="0" height="0" rx="3" style="fill: var(--colour-highlight)" />'
               f'<text class="rv-text" x="{x}" y="{y}"><tspan style="fill: var(--colour-{colour})">{sub(sym)}</tspan>'
               f'<tspan style="fill: var(--colour-text)"> = {val}</tspan></text></g>')
     return s
 
 
-def fig(fid, comment, *parts):
-    return f'      <!-- ════ {fid.upper()}: {comment} ════ -->\n      <g id="{fid}">\n        ' + '\n        '.join(p for p in parts if p) + '\n      </g>\n'
+def fig(fid, comment, *parts, graph=False):
+    """Every drawing in the same order (as UEEEC0066 coupling_circuit_analysis): lines and junction dots first,
+    then each component in its own headed group, then arrows (on top of what they point at), terminals and labels,
+    known values (reveals) last.
+    graph=True (CRO screen, V-I curves) keeps the parts in the order given."""
+    I = '\n        '
+    def head(t):
+        return f'<!-- ════ {t} ════ -->'
+    parts = [p for p in parts if p]
+    if graph:
+        body = [head('GRAPH')] + parts
+    else:
+        known = [p for p in parts if 'id="rv' in p]
+        arrows = [p for p in parts if '<polygon' in p and not p.startswith('<g')]   # arrowheads and wipers sit on top of what they point at
+        lines = [p for p in parts if p.startswith(('<polyline', '<path', '<line')) and p not in arrows + known]
+        dots = [p for p in parts if p.startswith('<circle') and 'r="4"' in p]
+        comps = [p for p in parts if p.startswith('<g data-part')]
+        labels = [p for p in parts if p not in lines + dots + comps + known + arrows]
+        body = [head('LINES &amp; JUNCTIONS')] + lines + dots
+        for c in comps:
+            body += [head(re.match(r'<g data-part="([^"]*)"', c).group(1)), c]
+        if arrows:
+            body += [head('ARROWS')] + arrows
+        if labels:
+            body += [head('TERMINALS &amp; LABELS')] + labels
+        if known:
+            body += [head('KNOWN VALUES — revealed as the calculation questions are answered')] + known
+    return f'      <!-- ════════════ {fid.upper()}: {comment} ════════════ -->\n      <g id="{fid}">{I}' + I.join(body) + '\n      </g>\n'
 
 
 VL, CU, PW = 'voltage-label', 'current', 'power'
@@ -190,9 +226,9 @@ def bjt_ea(fid, variable, rv):
         parts += [res_v(470, 250, 'R3', '4.7 kΩ', short=True), res_v(470, 360, 'R4', '4.7 kΩ', short=True),
                   wire((211, 325), (470, 325)), dot((470, 325))]
     parts += [dot((80, 50), (180, 50), (180, 170), (80, 375), (80, 440), (470, 220), (470, 440), (560, 220), (560, 440)),
-              term((40, 50), (40, 440), (600, 220), (600, 440)),
+              term((40, 50), (40, 440), (600, 440)),
               txt('ckt-rail-label', 30, 55, '+20 V', 'end'), txt('ckt-pin', 30, 72, 'unregulated', 'end'),
-              txt('ckt-rail-label', 30, 445, '0 V', 'end'), txt('ckt-rail-label', 600, 206, 'V_out', 'middle')]
+              txt('ckt-rail-label', 30, 445, '0 V', 'end'), vout(600, 206, (600, 220))]
     if rv:
         parts.append(reveals(468, rv, line_x=(-20, 640)))
     return fig(fid, ('variable' if variable else 'fixed') + '-output series regulator, BJT error amplifier Q2', *parts)
@@ -218,7 +254,7 @@ def op_ea(fid, variable, rv):
         opamp(170, 280, 'U1', top='+', name_pos=(205, 232)),
         bjt(320, 150, 'Q1'),
         res_v(560, 290, 'R_L', '10 Ω'),
-        txt('ckt-pin', 300, 412, '(U1 powered from V_in)', 'middle'),
+        txt('ckt-pin', 300, 412, '(U1 powered from V<tspan baseline-shift="sub" font-size="10">in</tspan>)', 'middle'),
     ]
     if variable:
         parts += [res_v(470, 232, 'R3', '10 kΩ', short=True), res_v(470, 305, 'VR1', '5 kΩ', short=True),
@@ -229,9 +265,9 @@ def op_ea(fid, variable, rv):
         parts += [res_v(470, 250, 'R3', '15 kΩ', short=True), res_v(470, 365, 'R4', '10 kΩ', short=True),
                   wire((470, 330), (150, 330), (150, 300), (170, 300)), dot((470, 330))]
     parts += [dot((100, 50), (100, 260), (100, 440), (470, 220), (470, 440), (560, 220), (560, 440)),
-              term((40, 50), (40, 440), (600, 220), (600, 440)),
+              term((40, 50), (40, 440), (600, 440)),
               txt('ckt-rail-label', 30, 55, '+24 V', 'end'), txt('ckt-pin', 30, 72, 'unregulated', 'end'),
-              txt('ckt-rail-label', 30, 445, '0 V', 'end'), txt('ckt-rail-label', 600, 206, 'V_out', 'middle')]
+              txt('ckt-rail-label', 30, 445, '0 V', 'end'), vout(600, 206, (600, 220))]
     if rv:
         parts.append(reveals(468, rv, line_x=(-20, 640)))
     return fig(fid, ('variable' if variable else 'fixed') + '-output series regulator, op-amp error amplifier U1', *parts)
@@ -254,16 +290,16 @@ figs.append(fig('fig-climit', 'BJT error-amp regulator with R_SC and Q3 constant
     wire((470, 300), (470, 500)), wire((560, 300), (560, 500)), wire((211, 395), (470, 395)),
     res_v(180, 60, 'R1', '1 kΩ'), res_v(80, 200, 'R2', '1 kΩ'), zener_up(80, 470, 'ZD1', '5.6 V'),
     bjt(270, 170, 'Q1', lx=300, ly=140),
-    part('R_SC', f'<use href="#res-v50" transform="translate(284,214)" />' + lab('ckt-r-label', 304, 236, 'R_SC', '0.5 Ω')),
+    part('R_SC', sym('res-v50') + lab('ckt-r-label', 20, 22, 'R_SC', '0.5 Ω'), (284, 214)),
     bjt(244, 234, 'Q3', mirror=True, lx=238, ly=292),
     bjt(194, 395, 'Q2', mirror=True, lx=156, ly=376, anchor='end'),
     res_v(470, 320, 'R3', '4.7 kΩ', short=True), res_v(470, 420, 'R4', '4.7 kΩ', short=True),
     res_v(560, 360, 'R_L', '12.4 Ω'),
     dot((80, 50), (180, 50), (180, 170), (230, 170), (284, 209), (284, 300), (80, 440), (80, 500), (470, 300),
         (470, 395), (470, 500), (560, 300), (560, 500)),
-    term((40, 50), (40, 500), (600, 300), (600, 500)),
+    term((40, 50), (40, 500), (600, 500)),
     txt('ckt-rail-label', 30, 55, '+20 V', 'end'), txt('ckt-pin', 30, 72, 'unregulated', 'end'),
-    txt('ckt-rail-label', 30, 505, '0 V', 'end'), txt('ckt-rail-label', 600, 286, 'V_out', 'middle'),
+    txt('ckt-rail-label', 30, 505, '0 V', 'end'), vout(600, 286, (600, 300)),
     reveals(528, [('rvClim', CU, 'I_limit', '1.2 A'), ('rvClV', VL, 'V_RSC', '0.5 V'), ('rvClP', PW, 'P_Q1(short)', '24 W')],
             line_x=(-20, 640))))
 
@@ -272,17 +308,17 @@ figs.append(fig('fig-crowbar', 'SCR crowbar across the output of a 12.4 V regula
     wire((40, 80), (94, 80)), wire((126, 80), (170, 80)), wire((290, 80), (600, 80)),
     wire((40, 280), (600, 280)), wire((230, 160), (230, 280)),
     wire((380, 80), (380, 280)), wire((460, 80), (460, 280)), wire((560, 80), (560, 280)),
-    part('F1', f'<use href="#fuse-h" transform="translate(110,80)" />' + txt('ckt-fuse-label', 110, 62, 'F1', 'middle') + txt('ckt-value', 110, 106, '2 A', 'middle')),
+    part('F1', sym('fuse-h') + txt('ckt-fuse-label', 0, -18, 'F1', 'middle') + txt('ckt-value', 0, 26, '2 A', 'middle'), (110, 80)),
     box(170, 50, 120, 110, ['Series', 'regulator', '12.4 V out'], name='regulator'),
     wire((389, 192), (405, 205), (460, 205)),
-    part('SCR1', f'<use href="#diode-down" transform="translate(380,180)" />' + txt('ckt-diode-label', 362, 178, 'SCR1', 'end')),
+    part('SCR1', sym('diode-down') + txt('ckt-diode-label', -18, -2, 'SCR1', 'end'), (380, 180)),
     zener_up(460, 140, 'ZD2', '13 V'),
     res_v(460, 220, 'R5', '1 kΩ', short=True),
     res_v(560, 140, 'R_L', '12.4 Ω'),
     dot((380, 80), (460, 80), (560, 80), (380, 280), (460, 280), (560, 280), (230, 280), (460, 205)),
-    term((40, 80), (40, 280), (600, 80), (600, 280)),
+    term((40, 80), (40, 280), (600, 280)),
     txt('ckt-rail-label', 30, 85, '+20 V', 'end'), txt('ckt-rail-label', 30, 285, '0 V', 'end'),
-    txt('ckt-rail-label', 600, 66, 'V_out', 'middle'),
+    vout(600, 66, (600, 80)),
     reveals(306, [('rvTrip', VL, 'V_trip', '13.6 V')], line_x=(-20, 640))))
 
 # ───────────────────────── Section 5: V–I curves, constant (P) and foldback (Q) ─────────────────────────
@@ -301,7 +337,7 @@ def vi_graph(ox, name, fold):
     return ''.join(s)
 
 
-figs.append(fig('fig-vi', 'output V–I curves: P constant-current limit, Q foldback limit', vi_graph(90, 'P', False), vi_graph(390, 'Q', True)))
+figs.append(fig('fig-vi', 'output V–I curves: P constant-current limit, Q foldback limit', vi_graph(90, 'P', False), vi_graph(390, 'Q', True), graph=True))
 
 # ───────────────────────── Section 6: DC-DC block diagram, buck / boost / inverting ─────────────────────────
 figs.append(fig('fig-dcdc-blocks', 'basic DC-DC converter block diagram',
@@ -320,9 +356,9 @@ def buck(fid, rv=None):
          switch_h(110, 80, 'Q1'), txt('ckt-pin', 110, 42, 'PWM', 'middle'), arrow(110, 48, 110, 70),
          ind_h(290, 80, 'L1', '100 µH'), diode('up', 210, 165, 'D1'),
          ecap(380, 160, 'C1', '470 µF'), res_v(470, 120, 'R_L', None),
-         dot((210, 80), (380, 80), (470, 80), (210, 240), (380, 240), (470, 240)), term((40, 80), (40, 240), (500, 80), (500, 240)),
+         dot((210, 80), (380, 80), (470, 80), (210, 240), (380, 240), (470, 240)), term((40, 80), (40, 240), (500, 240)),
          txt('ckt-rail-label', 30, 85, 'V_in', 'end'), txt('ckt-rail-label', 30, 245, '0 V', 'end'),
-         txt('ckt-rail-label', 515, 85, 'V_out'), txt('ckt-pin', 210, 66, 'X', 'middle')]
+         vout(515, 85, (500, 80), anchor='start'), part('X', txt('ckt-pin', 0, 0, 'X', 'middle'), (210, 66))]
     return fig(fid, 'buck (step-down) converter', *p)
 
 
@@ -334,9 +370,9 @@ def boost(fid):
          ind_h(180, 80, 'L1', '100 µH'), switch_v(230, 160, 'Q1'), txt('ckt-pin', 180, 164, 'PWM', 'end'), arrow(186, 160, 214, 160),
          diode('right', 270, 80, 'D1'),
          ecap(380, 160, 'C1', '470 µF'), res_v(470, 120, 'R_L', None),
-         dot((230, 80), (380, 80), (470, 80), (230, 240), (380, 240), (470, 240)), term((40, 80), (40, 240), (500, 80), (500, 240)),
+         dot((230, 80), (380, 80), (470, 80), (230, 240), (380, 240), (470, 240)), term((40, 80), (40, 240), (500, 240)),
          txt('ckt-rail-label', 30, 85, 'V_in', 'end'), txt('ckt-rail-label', 30, 245, '0 V', 'end'),
-         txt('ckt-rail-label', 515, 85, 'V_out'), txt('ckt-pin', 230, 66, 'X', 'middle')]
+         vout(515, 85, (500, 80), anchor='start'), part('X', txt('ckt-pin', 0, 0, 'X', 'middle'), (230, 66))]
     return fig(fid, 'boost (step-up) converter', *p)
 
 
@@ -349,9 +385,9 @@ def invert(fid):
          ind_v(210, 160, 'L1', '100 µH', side='l'),
          diode('left', 270, 80, 'D1'),
          ecap(380, 160, 'C1', '470 µF', rev=True), res_v(470, 120, 'R_L', None),
-         dot((210, 80), (380, 80), (470, 80), (210, 240), (380, 240), (470, 240)), term((40, 80), (40, 240), (500, 80), (500, 240)),
+         dot((210, 80), (380, 80), (470, 80), (210, 240), (380, 240), (470, 240)), term((40, 80), (40, 240), (500, 240)),
          txt('ckt-rail-label', 30, 85, 'V_in', 'end'), txt('ckt-rail-label', 30, 245, '0 V', 'end'),
-         txt('ckt-rail-label', 515, 85, 'V_out'), txt('ckt-pin', 210, 66, 'X', 'middle')]
+         vout(515, 85, (500, 80), anchor='start'), part('X', txt('ckt-pin', 0, 0, 'X', 'middle'), (210, 66))]
     return fig(fid, 'inverting (buck-boost) converter: output negative', *p)
 
 
@@ -375,7 +411,7 @@ def cro(fid, on_div, period_div, amp_div, settings):
     g.append(txt('ckt-pin', 140, base + 4, '0 V ▸', 'end'))
     for i, t in enumerate(settings):
         g.append(txt('ckt-note', 470, 80 + 22 * i, t))
-    return fig(fid, 'CRO screen: switch-node square wave', *g)
+    return fig(fid, 'CRO screen: switch-node square wave', *g, graph=True)
 
 
 figs.append(cro('fig-cro-pwm', 2, 5, 2.4, ['5 V/div', '5 µs/div', 'DC coupled']))
@@ -405,8 +441,7 @@ def swreg(fid, variable, rv):
          ecap(390, 240, 'C1', '470 µF', side='l'), res_v(470, 200, 'R_L', None, side='l'),
          opamp(660, 220, 'U1'),
          box(740, 40, 130, 60, ['PWM', 'osc + comparator']),
-         part('Vref', box(612, 262, 46, 30, ['V<tspan baseline-shift="sub" font-size="9">ref</tspan>'], colour='var(--colour-voltage-label)', name='Vref')
-                      + txt('ckt-value', 635, 310, '1.25 V', 'middle')),
+         box(612, 262, 46, 30, ['V<tspan baseline-shift="sub" font-size="9">ref</tspan>'], colour='var(--colour-voltage-label)', name='Vref', value='1.25 V'),
          ]
     if variable:
         p += [res_v(580, 150, 'R1', '2 kΩ', side='l', short=True), res_v(580, 210, 'VR1', '10 kΩ', side='l', short=True),
@@ -419,7 +454,7 @@ def swreg(fid, variable, rv):
     p += [dot((210, 140), (390, 140), (470, 140), (210, 340), (390, 340), (470, 340), (580, 340)),
           term((40, 140), (40, 340)),
           txt('ckt-rail-label', 30, 145, '+24 V', 'end'), txt('ckt-rail-label', 30, 345, '0 V', 'end'),
-          txt('ckt-rail-label', 520, 128, 'V_out', 'middle'), txt('ckt-pin', 450, 54, 'drive', 'middle')]
+          vout(520, 128), txt('ckt-pin', 450, 54, 'drive', 'middle')]
     if rv:
         p.append(reveals(372, rv, line_x=(-20, 860), dx=260))
     return fig(fid, ('variable' if variable else 'fixed') + ' buck regulator, op-amp error amp U1, PWM block', *p)
@@ -443,9 +478,9 @@ figs.append(fig('fig-lm2576', 'LM2576-ADJ buck regulator IC with R1/R2 feedback'
     ecap(480, 250, 'C_out', '1000 µF', side='l'),
     res_v(560, 120, 'R2', '3.9 kΩ', short=True), res_v(560, 230, 'R1', '1 kΩ', short=True),
     dot((110, 100), (330, 100), (480, 100), (560, 100), (110, 300), (240, 300), (330, 300), (480, 300), (560, 300), (560, 210)),
-    term((40, 100), (40, 300), (600, 100), (600, 300)),
+    term((40, 100), (40, 300), (600, 300)),
     txt('ckt-rail-label', 30, 105, '+24 V', 'end'), txt('ckt-rail-label', 30, 305, '0 V', 'end'),
-    txt('ckt-rail-label', 600, 86, 'V_out', 'middle'),
+    vout(600, 86, (600, 100)),
     reveals(330, [('rvLmOut', VL, 'V_out', '6.03 V')], line_x=(-20, 640))))
 
 
@@ -454,37 +489,36 @@ def offline(fid, forward):
     p = [
         # mains, F1, bridge, bulk capacitor, hot ground
         wire((40, 80), (114, 80)), wire((146, 80), (220, 80)), wire((40, 160), (220, 160)),
-        part('F1', f'<use href="#fuse-h" transform="translate(130,80)" />' + txt('ckt-fuse-label', 130, 62, 'F1', 'middle')),
-        part('bridge', '<use href="#bridge-block" />'),
+        part('F1', sym('fuse-h') + txt('ckt-fuse-label', 0, -18, 'F1', 'middle'), (130, 80)),
+        part('bridge', sym('bridge-block')),
         wire((300, 80), (600, 80)), wire((300, 160), (300, 330), (600, 330)),
         wire((350, 80), (350, 330)), ecap(350, 210, 'C1', '220 µF', side='r'),
         txt('ckt-value', 372, 246, '400 V'),
         # start-up resistor and controller
-        wire((420, 80), (420, 120)), res_v(420, 120, 'R1', '100 kΩ', side='l', short=True), wire((420, 170), (420, 230)),
-        box(395, 230, 90, 60, ['U1', 'PWM ctrl']), wire((415, 290), (415, 330)),
+        wire((420, 80), (420, 120)), res_v(420, 120, 'R1', '100 kΩ', side='l', short=True), wire((420, 170), (420, 250)),
+        box(395, 250, 90, 60, ['U1', 'PWM ctrl']), wire((415, 310), (415, 330)),
         # primary, MOSFET, snubber
         wire((600, 80), (600, 100)), wire((600, 180), (600, 210)), wire((600, 282), (600, 330)),
-        part('T1', f'<use href="#xfmr-sym" transform="translate(630,140)" />' + txt('ckt-l-label', 678, 146, 'T1')),
-        part('Q1', f'<use href="#mosfet-n-e-shape" transform="translate(575,242)" />' + txt('ckt-mos-label', 546, 232, 'Q1', 'end')),
+        # T1 with its phase dots: flyback opposite ends, forward same end
+        part('T1', sym('xfmr-sym') + txt('ckt-l-label', 48, 6, 'T1') + '<circle cx="-18" cy="-36" r="3.5" style="fill: var(--colour-inductor)" />'
+             + f'<circle cx="18" cy="{-36 if forward else 36}" r="3.5" style="fill: var(--colour-inductor)" />', (630, 140)),
+        part('Q1', sym('mosfet-n-e-shape') + txt('ckt-mos-label', -29, -10, 'Q1', 'end'), (575, 242)),
         wire((485, 266), (545, 266)),
         wire((525, 80), (525, 110)), box(500, 110, 50, 60, ['RCD'], colour='var(--colour-diode)', name='snubber'), wire((525, 170), (525, 195), (600, 195)),
         txt('ckt-pin', 496, 128, 'snubber', 'end'),
         # isolation barrier
-        '<line x1="630" y1="30" x2="630" y2="400" style="stroke: var(--colour-label)" stroke-width="1.5" stroke-dasharray="6 5" />',
-        txt('ckt-pin', 636, 44, 'isolation'),
+        part('isolation', '<line x1="0" y1="0" x2="0" y2="370" style="stroke: var(--colour-label)" stroke-width="1.5" stroke-dasharray="6 5" />'
+             + txt('ckt-pin', 6, 14, 'isolation'), (630, 30)),
         # opto feedback, straddling the barrier
         box(585, 345, 90, 40, ['U2 opto'], colour='var(--colour-signal)', name='U2'),
-        wire((585, 365), (465, 365)), hop_v(465, 365, 290, 330),
-        txt('ckt-pin', 472, 306, 'FB'),
+        wire((585, 365), (465, 365)), hop_v(465, 365, 310, 330),
+        txt('ckt-pin', 472, 324, 'FB'),
         wire((675, 365), (880, 365)), hop_v(880, 365, 80, 300),
         txt('ckt-pin', 870, 356, 'TL431 sense', 'end'),
         dot((350, 80), (420, 80), (525, 80), (350, 330), (415, 330), (600, 195), (600, 330)),
         term((40, 80), (40, 160)),
         txt('ckt-rail-label', 30, 116, '230 V', 'end'), txt('ckt-rail-label', 30, 134, 'AC', 'end'),
     ]
-    # transformer dots: flyback opposite, forward same
-    p.append('<circle cx="612" cy="104" r="3.5" style="fill: var(--colour-inductor)" />')
-    p.append(f'<circle cx="648" cy="{104 if forward else 176}" r="3.5" style="fill: var(--colour-inductor)" />')
     if forward:
         p += [wire((660, 100), (660, 80), (675, 80)), wire((725, 80), (740, 80)), wire((840, 80), (900, 80)),
               wire((660, 180), (660, 300), (900, 300)),
@@ -496,7 +530,7 @@ def offline(fid, forward):
               wire((660, 180), (660, 300), (900, 300)),
               diode('right', 730, 80, 'D2'), wire((800, 80), (800, 300)), ecap(800, 190, 'C2', '1000 µF'),
               dot((800, 80), (800, 300), (880, 80))]
-    p += [term((900, 80), (900, 300)), txt('ckt-rail-label', 900, 66, '+12 V', 'middle'), txt('ckt-rail-label', 900, 322, '0 V', 'middle')]
+    p += [term((900, 300)), vout(900, 66, (900, 80), label='+12 V'), txt('ckt-rail-label', 900, 322, '0 V', 'middle')]
     return fig(fid, ('forward' if forward else 'flyback') + ' off-line SMPS: bridge, C1 bulk, R1 start-up, U1, Q1, T1, D2/C2, U2 opto', *p)
 
 
