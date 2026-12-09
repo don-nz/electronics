@@ -118,20 +118,29 @@ COMMON_JS = r'''
       layer.innerHTML = '';
       const q = QUESTIONS[cur] || {}, fig = document.getElementById((document.getElementById('circuitRefUse').getAttribute('href') || '').slice(1));
       if (!q.focus || !fig) return;
+      // parts can sit in the figure itself or in a shared template it shows with <use href="#template">
+      const wrap = (node, from, stop) => {
+        for (let p = from; p && p !== stop; p = p.parentNode) {
+          if (!p.getAttribute || !p.getAttribute('transform')) continue;
+          const w = document.createElementNS(NS, 'g');
+          w.setAttribute('transform', p.getAttribute('transform')); w.appendChild(node); node = w;
+        }
+        return node;
+      };
+      const scopes = [{ root: fig, use: null }];
+      fig.querySelectorAll('use').forEach(u => {
+        const t = document.getElementById((u.getAttribute('href') || '').slice(1));
+        if (t && t.querySelector('[data-part]')) scopes.push({ root: t, use: u });
+      });
       q.focus.forEach(name => {
-        const els = fig.querySelectorAll(`[data-part="${name}"]`);
-        if (!els.length) { console.warn('focus: no part', name); return; }
         const tmp = document.createElementNS(NS, 'g');
         tmp.setAttribute('visibility', 'hidden');
-        els.forEach(el => {
-          let node = el.cloneNode(true);
-          for (let p = el.parentNode; p && p !== fig; p = p.parentNode) {
-            if (!p.getAttribute('transform')) continue;
-            const w = document.createElementNS(NS, 'g');
-            w.setAttribute('transform', p.getAttribute('transform')); w.appendChild(node); node = w;
-          }
+        scopes.forEach(({ root, use }) => root.querySelectorAll(`[data-part="${name}"]`).forEach(el => {
+          let node = wrap(el.cloneNode(true), el.parentNode, root);
+          if (use) node = wrap(node, use, fig);
           tmp.appendChild(node);
-        });
+        }));
+        if (!tmp.childNodes.length) { console.warn('focus: no part', name); return; }
         svg.appendChild(tmp);
         const b = tmp.getBBox(), pad = 7;
         svg.removeChild(tmp);
@@ -353,7 +362,7 @@ def build(src):
         key = key.strip(); meta[key] = val.strip()
     unit_dir = pathlib.Path(src).resolve().parent
     out = CERT / unit_dir.name.upper() / meta['out']
-    # optional: drawings shared by one unit's quizzes, every <unit>/*.svg (common_defs.svg by hand, others from a script)
+    # optional: drawings shared by one unit's quizzes, every <unit>/*.svg (all edited by hand)
     common_defs = COMMON_DEFS + ''.join(f.read_text().rstrip() + '\n' for f in sorted(unit_dir.glob('*.svg')))
     out.parent.mkdir(parents=True, exist_ok=True)
     page = SHELL.format(
@@ -364,5 +373,6 @@ def build(src):
     print('wrote', out)
 
 
-for s in sys.argv[1:]:
-    build(s)
+if __name__ == '__main__':
+    for s in sys.argv[1:]:
+        build(s)
