@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Build UEEEC0075 section quiz pages (Sections 2-8 of the learner guide) from .src files.
+"""Build learner-guide section quiz pages from .src files, one folder of sources per unit.
 
-Usage:  python3 tools/ueeec0075_quizzes/gen.py tools/ueeec0075_quizzes/s4a.src [more.src ...]
-        ./tools/ueeec0075_quizzes/check.sh s4a 3 7      (build, report JS errors, screenshot Q3 and Q7)
+Usage:  python3 tools/section_quizzes/gen.py tools/section_quizzes/ueeec0075/s4a.src [more.src ...]
+        ./tools/section_quizzes/check.sh ueeec0075/s4a 3 7      (build, report JS errors, screenshot Q3 and Q7)
 
 A .src file has sections @@META / @@DEFS / @@SCRIPT (and an optional @@STYLE):
   META lines: key: value  (out, title, crumb, h1, sub, default, comment, shapes); indent two spaces to continue a value
-  DEFS: the page's SVG figures (shared ones live in COMMON_DEFS below)
+  DEFS: the page's SVG figures (shared ones live in COMMON_DEFS below, and a unit's in <unit>/common_defs.svg)
   SCRIPT: the QUESTIONS array (shared helpers live in COMMON_JS below)
-Pages are written to cert_iii/UEEEC0075/<out>. Edit the .src and rebuild, rather than editing the HTML,
+Pages are written to cert_iii/<UNIT>/<out>, where <unit> is the folder the .src sits in (ueeec0075/ → UEEEC0075). Edit the .src and rebuild, rather than editing the HTML,
 or the next rebuild will overwrite the hand edit."""
 import sys, pathlib, html
 
-ROOT = pathlib.Path(__file__).resolve().parents[2] / 'cert_iii' / 'UEEEC0075'
+CERT = pathlib.Path(__file__).resolve().parents[2] / 'cert_iii'
 
 COMMON_DEFS = r'''
       <!-- ════════════════════ SHARED: transformer symbol, 230 V mains into T1, bridge block ════════════════════ -->
@@ -176,6 +176,8 @@ SHELL = r'''<!--
     .ckt-pin {{ fill: var(--colour-label); font-size: 13px; font-weight: 700; }}
     .ckt-block {{ fill: var(--colour-gain); font-size: 15px; font-weight: 700; }}
     .ckt-letter {{ fill: var(--colour-ui-primary); font-size: 20px; font-weight: 700; }}
+    .ckt-bjt-label {{ fill: var(--colour-bjt-labels); font-size: 16px; font-weight: 700; }}
+    .ckt-fuse-label {{ fill: var(--colour-fuse-labels); font-size: 15px; font-weight: 700; }}
     .rv-text {{ font-size: 16px; font-weight: 700; }}
     #circuitSvg {{ font-family: 'Share Tech Mono', monospace; }}
     .q-readings {{ margin: .2rem 0 .9rem; }}
@@ -298,12 +300,15 @@ def build(src):
             continue
         key, _, val = line.partition(':')
         key = key.strip(); meta[key] = val.strip()
-    out = ROOT / meta['out']
+    unit_dir = pathlib.Path(src).resolve().parent
+    out = CERT / unit_dir.name.upper() / meta['out']
+    unit_defs = unit_dir / 'common_defs.svg'      # optional: drawings shared by one unit's quizzes
+    common_defs = COMMON_DEFS + (unit_defs.read_text().rstrip() + '\n' if unit_defs.exists() else '')
     out.parent.mkdir(parents=True, exist_ok=True)
     page = SHELL.format(
         comment='  ' + meta['comment'].replace('\n', '\n  '), title=meta['title'], crumb=meta['crumb'],
         h1=meta['h1'], sub=meta['sub'], default=meta['default'], shapes=meta.get('shapes', "'circuit-components', 'diodes-led'"),
-        style=style, common_defs=COMMON_DEFS, defs=defs.rstrip(), common_js=COMMON_JS, script=script.rstrip())
+        style=style, common_defs=common_defs, defs=defs.rstrip(), common_js=COMMON_JS, script=script.rstrip())
     out.write_text(page)
     print('wrote', out)
 

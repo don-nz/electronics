@@ -1,6 +1,6 @@
 #!/bin/bash
-# usage: check.sh <name> [q ...]  e.g. check.sh s4a 3 7
-# Builds <name>.src, prints any uncaught page JS errors, and screenshots the listed questions to /tmp/<name>-<q>.png
+# usage: check.sh <unit>/<name> [q ...]  e.g. check.sh ueeec0075/s4a 3 7
+# Builds <unit>/<name>.src, prints any uncaught page JS errors, and screenshots the listed questions to /tmp/<name>-<q>.png
 here=$(cd "$(dirname "$0")" && pwd)
 src=$here/${1%.src}.src; shift
 out=$(python3 "$here/gen.py" "$src") || exit 1
