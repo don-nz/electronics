@@ -274,7 +274,7 @@ SHELL = r'''<!--
         </svg>
       </div>
       <div id="qShapeGridPanel" style="display:none">
-        <div class="panel-label">Click a symbol to choose it</div>
+        <div class="panel-label">{grid}</div>
         <div class="shape-grid" id="shapeGridCells"></div>
       </div>
     </div>
@@ -371,7 +371,7 @@ def build(src):
     out.parent.mkdir(parents=True, exist_ok=True)
     page = SHELL.format(
         comment='  ' + meta['comment'].replace('\n', '\n  '), title=meta['title'], crumb=meta['crumb'],
-        h1=meta['h1'], sub=meta['sub'], default=meta['default'], shapes=meta.get('shapes', "'circuit-components', 'diodes-led'"),
+        h1=meta['h1'], sub=meta['sub'], grid=meta.get('grid', 'Click a symbol to choose it'), default=meta['default'], shapes=meta.get('shapes', "'circuit-components', 'diodes-led'"),
         style=style, common_defs=common_defs, defs=defs.rstrip(), common_js=COMMON_JS, script=script.rstrip())
     out.write_text(page)
     print('wrote', out)
