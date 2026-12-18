@@ -7,7 +7,8 @@
     → D1 (row d, col 13 to 19) → black jumper (col 19) → top − rail → supply −.
     V1 (above the board) measures across R1: red probe col 7 row b, black probe col 13 row b.
     V2 (below the board) measures across D1: red probe col 13 row e, black probe col 19 row e.
-    Scope: CH1 at TP1 (col 7 row e, the top of R1), CH2 at TP2 (col 13 row a, between R1 and D1), ground clip on the − rail.
+    Scope: CH1 at TP1 (col 7 row e, the top of R1), CH2 at TP2 (col 13 row a, between R1 and D1), each drawn as a mini scope on the board
+    (CH1 below, CH2 above); the ground clip isn't drawn.
 
   SUPPLY: 10 V as in the workshop; a slider sets 0–20 V (step 0.1 V). The scope changes to 5 V/div above 12 V.
   MODEL: ideal supply, R1 470 Ω, 1N4007 as a diode equation (SPICE values Is 7.03 nA, n 1.808, Rs 0.034 Ω),
@@ -281,20 +282,28 @@
       lead(`M ${V2.com.x},${V2.com.y} C ${V2.com.x},640 ${X(19)},640 ${X(19)},${ROW.e}`, BLK, L, 4);
       [[X(7), ROW.b], [X(13), ROW.b], [X(13), ROW.e], [X(19), ROW.e]].forEach(([x, y]) => tip(x, y, L));
 
-      // ── scope probes: CH1 at TP1 (col 7 row e), CH2 at TP2 (col 13 row a), ground clip on the − rail (col 21) ──
+      // ── mini scopes on the probes: CH1 at TP1 (col 7 row e, below the board), CH2 at TP2 (col 13 row a, above);
+      //    same settings as the big scope (0 V one division up from the bottom, 2 or 5 V/div, 1 ms/div) ──
       const S = el('g', {}, bb);
-      lead(`M ${X(7)},${ROW.e} C ${X(7)},640 ${X(5)},700 ${X(5)},800`, '#d4a800', S, 4);
-      lead(`M ${X(13)},${ROW.a} L ${X(13)},190`, '#1aa3c4', S, 4);
-      lead(`M ${X(21)},${ROW.tn} L ${X(21)},190`, BLK, S, 4);
-      [[X(7), ROW.e], [X(13), ROW.a], [X(21), ROW.tn]].forEach(([x, y]) => tip(x, y, S));
-      const flag = (x, y, c, t1, t2) => {
-        el('rect', { x: x - 44, y, width: 88, height: 44, rx: 6, fill: c, stroke: '#333', 'stroke-width': 1.5 }, S);
-        el('text', { x, y: y + 19, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 'bold', fill: '#111' }, S, t1);
-        el('text', { x, y: y + 36, 'text-anchor': 'middle', 'font-size': 12, fill: '#111' }, S, t2);
-      };
-      flag(X(5), 800, '#f5d453', 'CH1', 'TP1');
-      flag(X(13), 146, '#7fdcf2', 'CH2', 'TP2');
-      flag(X(21), 146, '#cfcfcf', 'scope ⏚', '0 V');
+      live.minis = [];
+      [[X(7), ROW.e, 380, 800, 'below', '#f5d453', '#d4a800', 'CH1 · TP1'],
+       [X(13), ROW.a, 640, 22, 'above', '#7fdcf2', '#1aa3c4', 'CH2 · TP2']].forEach(([px, py, mx, my, side, c, lc, name]) => {
+        const W = 150, H = 140, sx = mx + 10, sy = my + 28, sw = 130, sh = 92, cx = mx + W / 2;
+        if (side === 'above') lead(`M ${px},${py} C ${px},${py - 60} ${cx},${my + H + 40} ${cx},${my + H}`, lc, S, 4);
+        else lead(`M ${px},${py} C ${px},640 ${cx},${my - 80} ${cx},${my}`, lc, S, 4);
+        tip(px, py, S);
+        el('rect', { x: mx, y: my, width: W, height: H, rx: 10, fill: '#1d2430', stroke: c, 'stroke-width': 3 }, S);
+        el('text', { x: cx, y: my + 19, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 'bold', fill: c }, S, name);
+        el('rect', { x: sx, y: sy, width: sw, height: sh, fill: '#0c1a14' }, S);
+        for (let k = 1; k < 10; k++) el('line', { x1: sx + k * sw / 10, y1: sy, x2: sx + k * sw / 10, y2: sy + sh, stroke: '#24493a', 'stroke-width': 1 }, S);
+        for (let k = 1; k < 8; k++) el('line', { x1: sx, y1: sy + k * sh / 8, x2: sx + sw, y2: sy + k * sh / 8, stroke: '#24493a', 'stroke-width': 1 }, S);
+        const m = { sx, sw, gnd: sy + 7 * sh / 8, div: sh / 8 };
+        m.foot = el('text', { x: cx, y: my + H - 6, 'text-anchor': 'middle', 'font-size': 10, fill: '#c8ccd2' }, S, '2 V/div · 1 ms/div');
+        m.ghost = el('line', { x1: sx, x2: sx + sw, stroke: c, 'stroke-width': 1.5, opacity: .3 }, S);
+        m.line = el('line', { x1: sx, x2: sx, stroke: c, 'stroke-width': 2 }, S);
+        m.dot = el('circle', { r: 2.5, fill: '#fff' }, S);
+        live.minis.push(m);
+      });
 
       // ── conventional current, drawn over everything while it flows ──
       live.flow = el('g', {}, bb);
@@ -389,6 +398,11 @@
       const y1 = yOf(E), y2 = yOf(s.vd);
       [y1, y2].forEach((y, k) => ['ghost', 'line'].forEach(p => { beam[p + k].setAttribute('y1', y); beam[p + k].setAttribute('y2', y); }));
       beam.y = [y1, y2];
+      [E, s.vd].forEach((v, k) => {                                      // the mini scopes on the board
+        const m = live.minis[k], y = Math.max(m.gnd - 7 * m.div, m.gnd - v / vdiv * m.div);
+        m.y = y; m.foot.textContent = vdiv + ' V/div · 1 ms/div';
+        [m.ghost, m.line].forEach(l => { l.setAttribute('y1', y); l.setAttribute('y2', y); });
+      });
       const same = E > 0.05 && Math.abs(E - s.vd) < 0.005;   // only when V1 really reads 0.00
       document.getElementById('scopeRead').innerHTML =
         `<span class="ch1">CH1</span> TP1 (top of R1) = ${volts(E)} V<br><span class="ch2">CH2</span> TP2 (between R1 and D1) = ${volts(s.vd)} V<br>` +
@@ -400,6 +414,8 @@
     function tick(t) {
       const x = SX + (still ? 1 : (t % SWEEP_MS) / SWEEP_MS) * 10 * DIV;
       [0, 1].forEach(k => { beam['line' + k].setAttribute('x2', x); beam['dot' + k].setAttribute('cx', x); beam['dot' + k].setAttribute('cy', beam.y[k]); });
+      const f = (x - SX) / (10 * DIV);
+      live.minis.forEach(m => { const mx = m.sx + f * m.sw; m.line.setAttribute('x2', mx); m.dot.setAttribute('cx', mx); m.dot.setAttribute('cy', m.y); });
       if (!still) requestAnimationFrame(tick);
     }
 
