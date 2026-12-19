@@ -143,6 +143,7 @@
       lead(`M ${m1.red.x},${m1.red.y} C ${m1.red.x},850 ${X(19)},850 ${pt(19, 'bp')}`, RED, L, 4); tip(X(19), ROW.bp, L);
       lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},850 ${X(20)},850 ${pt(20, 'bn')}`, BLK, L, 4); tip(X(20), ROW.bn, L);
       el('text', { x: 85, y: 1046, 'text-anchor': 'middle', 'font-size': 12, style: 'fill: var(--colour-label)' }, bb, 'M3: input current');
+      M.gBb = makeGauge(bb, 700, 950, 1.5, 15);                              // C3 charge gauge, between the decade box and M1
 
       const SG = el('g', {}, bb);
       miniScope(SG, 300, 22, 0, X(buck ? 8 : 7), ROW.j, 0);
@@ -219,6 +220,7 @@
       wire(`${cx2},200 ${xd - 30},200 ${xd - 30},162 ${xd},162`);
       dot(xc3, T); wire(`${xc3},${T} ${xc3},176`); ecap(xc3, 180); wire(`${xc3},188 ${xc3},${B}`); dot(xc3, B);
       txt(xc3 + 18, 196, 'ckt-cap-label', 'C3', 'start'); txt(xc3 + 18, 214, 'ckt-value', '100 µF', 'start');
+      M.gSch = makeGauge(sch, xc3 + 30, B + 75, 1, 13);                         // C3 charge gauge, below the circuit
       wire(`${xm1},${T} ${xm1},155`); wire(`${xm1},195 ${xm1},${B}`); dot(xm1, T); dot(xm1, B);
       meterSym(xm1, 175, 'V', 'M1', xm1 - 4, 222, 'end');
       wire(`${xm1},${T} ${xr},${T}`); meterSym(xm2, T, 'A', 'M2', xm2, T - 28, 'middle');
@@ -327,6 +329,8 @@
     ANIM.simT = 0;
     ANIM.show = t => {
       const s = S, on = rat(s.rec.on, t) > 0.5, iL = rat(s.rec.iL, t), il = s.ilDC, iin = rat(s.rec.iin, t);
+      const vo = rat(s.rec.vo, t), full = mode === 'buck' ? 17.5 : 50;     // gauge full scale: about 1.25 × the set output
+      [M.gSch, M.gBb].forEach(g => g && g.set(vo / full, rat(s.rec.ic, t) > 0, 'C3 ' + vo.toFixed(2) + ' V'));
       return mode === 'buck'
         ? { in: s.iinDC, on: on ? iL : 0, diode: on ? 0 : iL, coil: iL, cap: rat(s.rec.ic, t), load: il, ret: s.iinDC }
         : { in: s.iinDC, coil: iL, on: on ? iL : 0, diode: on ? 0 : iL, cap: rat(s.rec.ic, t), load: il, ret: s.iinDC };

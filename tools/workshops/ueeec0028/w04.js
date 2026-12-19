@@ -19,7 +19,7 @@
       const resid = vo => vop(vo) - vbeOf(vo * G) - vo;
       o.vo = resid(0) <= 0 ? 0 : bisect(resid, 0, Math.max(0, vc - 0.3));
       o.ie = o.vo * G; o.vop = o.vo + vbeOf(o.ie); o.vm = K * o.vo; o.lim = A_OL * (o.vz - K * o.vo) > top - 1e-3;
-      o.il = isFinite(RL) ? o.vo / RL : 0; o.iin = o.ir1 + o.ie * BETA / (BETA + 1) + IQ;
+      o.il = isFinite(RL) ? o.vo / RL : 0; o.iin = o.ir1 + o.ie + IQ;   // Q1's collector current + its base current (through the 741) + the 741's own
       return o;
     }
     const CACHE = new Map();
@@ -39,7 +39,7 @@
     const TPS = { 1: ['TP1 · C1 +', s => s.vcDC], 2: ['TP2 · D1 (+ in)', s => s.vzDC], 3: ['TP3 · − in', s => s.vmDC], 4: ['TP4 · op-amp out', s => s.vopDC], 5: ['TP5 · output', s => s.voDC] };
 
     // ═══════════════════ THE BREADBOARD ═══════════════════
-    // R1 1 kΩ row c 2 → 6 (col 2 → + rail); D1 6V2 row d anode 3 (→ 0 V rail), cathode 6. Col 6 crosses the channel and a
+    // R1 1 kΩ row d 2 → 6 (col 2 → + rail); D1 6V2 row c anode 3 (→ 0 V rail), cathode 6. Col 6 crosses the channel and a
     // wire on row j takes the reference to pin 3 (+). The 741 sits across the channel, pin 1 at col 8: pin 7 (V+, col 9)
     // → + rail; pin 6 (out, col 10) hops to Q1's base; pin 4 (col 11 lower) → 0 V; pin 2 (−, col 9 lower).
     // Q1 TIP31C legs row e: B 14, C 15 (→ + rail), E 16 (hops to the output strip, col 17). R2 3k3 row h 12 → 17 and a
@@ -53,9 +53,9 @@
       M.blkPath = `M ${mod.blk.x},${mod.blk.y} C ${mod.blk.x + 30},${mod.blk.y} ${X(1) - 30},${ROW.tn} ${pt(1, 'tn')}`;
       lead(M.redPath, RED, W, 6); lead(M.blkPath, BLK, W, 6); tip(X(1), ROW.tp, W); tip(X(1), ROW.tn, W);
       jumper(2, 'a', 2, 'tp', RED, W);
-      resistor(W, 2, 6, 'c', bands('1 0 2 gold'));                        // R1 1 kΩ
+      resistor(W, 2, 6, 'd', bands('1 0 2 gold'));                        // R1 1 kΩ
       jumper(3, 'a', 3, 'tn', BLK, W);
-      glassDiode(W, 3, 6, 'd', 6, '#d98c3a', '#8a5520', '6V2');
+      glassDiode(W, 3, 6, 'c', 6, '#d98c3a', '#8a5520', '6V2');
       jumper(6, 'e', 6, 'f', ORG, W);
       jumper(6, 'j', 10, 'j', ORG, W);                                    // the reference → pin 3 (+)
       jumper(9, 'a', 9, 'tp', RED, W);                                    // pin 7 V+
@@ -74,7 +74,7 @@
       M.rl = el('g', {}, bb);
       jumper(21, 'j', 21, 'bn', BLK, W);
       edgeLink(W);
-      partLabel(W, X(4), 'c', 'R1 1 kΩ', -15); partLabel(W, X(4.5), 'd', 'D1 6V2');
+      partLabel(W, X(4.5), 'c', 'D1 6V2', -15); partLabel(W, X(4), 'd', 'R1 1 kΩ');
       partLabel(W, X(14.5), 'h', 'R2 3k3'); partLabel(W, X(7), 'i', 'R3 2k2');
       partLabel(W, X(14) - 30, 'e', 'Q1', CY - ROW.e + 5, 'end');
 
@@ -90,8 +90,13 @@
       miniScope(SG, 820, 22, 1, X(17), ROW.c, 60);
 
       addFlow('in', [[M.redPath, RED], [`M ${pt(1, 'tp')} L ${pt(15, 'tp')}`, RED]]);
-      addFlow('ref', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'c')} L ${pt(6, 'c')} L ${pt(6, 'd')} L ${pt(3, 'd')} L ${pt(3, 'a')} L ${pt(3, 'tn')}`]], 0.01);
+      addFlow('ref', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'd')} L ${pt(6, 'd')} L ${pt(6, 'c')} L ${pt(3, 'c')} L ${pt(3, 'a')} L ${pt(3, 'tn')}`]], 0.01);
       addFlow('ce', [[`M ${pt(15, 'tp')} L ${pt(15, 'a')} L ${pt(15, 'e')} L ${X(15.5)},${ROW.e + 40} L ${pt(16, 'e')} L ${pt(16, 'b')} Q ${X(16.5)},${ROW.b - 22} ${pt(17, 'b')} L ${pt(17, 'e')} L ${pt(17, 'f')} L ${pt(17, 'h')}`]]);
+      // the 741: in at pin 7 (V+); its own supply current out of pin 4 to 0 V, and Q1's base current out of pin 6
+      addFlow('opsup', [[`M ${pt(9, 'tp')} L ${pt(9, 'a')} L ${pt(9, 'e')}`]], 0.002);
+      addFlow('opq', [[`M ${pt(9, 'e')} L ${X(9)},${ROW.e + 16} L ${X(11)},${ROW.f - 16} L ${pt(11, 'f')} L ${pt(11, 'j')} L ${pt(11, 'bn')}`]], 0.002);
+      addFlow('opout', [[`M ${pt(9, 'e')} L ${X(9)},${ROW.e + 16} L ${X(10)},${ROW.e + 16} L ${pt(10, 'e')} L ${pt(10, 'b')} Q ${X(12)},${ROW.b - 22} ${pt(14, 'b')} L ${pt(14, 'e')}`]], 0.0005);
+      FLOWS.opout.minI = 1e-6;
       addFlow('div', [[`M ${pt(17, 'h')} L ${pt(12, 'h')} L ${pt(12, 'g')} L ${pt(9, 'g')} L ${pt(9, 'i')} L ${pt(5, 'i')} L ${pt(5, 'j')} L ${pt(5, 'bn')}`]], 0.01);
       addFlow('load', [[`M ${pt(17, 'h')} L ${pt(17, 'i')} L ${pt(21, 'i')} L ${pt(21, 'j')} L ${pt(21, 'bn')} L ${pt(22, 'bn')}`], [edgePathUp()]]);
       addFlow('ret', [[`M ${pt(22, 'tn')} L ${pt(1, 'tn')}`, NEG], [`M ${pt(1, 'tn')} C ${X(1) - 30},${ROW.tn} ${mod.blk.x + 30},${mod.blk.y} ${mod.blk.x},${mod.blk.y}`, NEG]]);
@@ -212,6 +217,6 @@
     setScopeChans();
     buildBoard();
     buildScope();
-    ANIM.show = t => ({ in: at(S.iin, t), ref: at(S.ir1, t), ce: at(S.ie, t), div: at(S.vo, t) / (R2 + R3), load: at(S.il, t), ret: at(S.iin, t) });
+    ANIM.show = t => ({ in: at(S.iin, t), ref: at(S.ir1, t), ce: at(S.ie, t), opsup: IQ + at(S.ie, t) / (BETA + 1), opq: IQ, opout: at(S.ie, t) / (BETA + 1), div: at(S.vo, t) / (R2 + R3), load: at(S.il, t), ret: at(S.iin, t) });
     refresh();
     startAnim();
