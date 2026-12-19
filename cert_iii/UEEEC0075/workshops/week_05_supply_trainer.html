@@ -1,0 +1,680 @@
+<!--
+  UEEEC0075 — Workshop, Week 5: the power supply trainer (built 2026-12-19), drawn as the trainer panel from Don's drawing:
+  a centre-tapped transformer (terminals A, centre tap, C), a bridge D1–D4 with terminals G (top), H (bottom), D (left,
+  − output) and I (right, + output), the + rail from N, C1 (link terminals, no letters on the drawing), C2 (link P–R),
+  link S–T in the + line, link Y–Z to the load (RV1 as a rheostat + R2) and the + / − output terminals. L is the − rail.
+  As drawn: A–G, C–H, D–L and I–N fitted (the bridge across the whole A–C winding, centre tap unused), C1's link out,
+  P–R, S–T and Y–Z in. Every link can be pulled or fitted (a fault-finding exercise as well), and S–T can carry A1.
+
+  VALUES ARE ASSUMED (the drawing has none): 15 V RMS from A to C, 1.5 Ω of winding resistance, D1–D4 1N4004,
+  C1 100 µF, C2 1000 µF, RV1 1 kΩ, R2 100 Ω.
+  MODEL: as Weeks 4 and 6 — C1 ∥ C2 (whichever are linked) stepped through time (10 µs backward-Euler, 40 cycles); with no
+  capacitor linked the output follows the rectified sine. Meters are 10 MΩ. An open A–G, C–H, D–L or I–N stops the bridge;
+  an open S–T leaves C charged but the output dead; an open Y–Z takes the load off.
+  Meters: V1 (AC) across A–C, V2 (DC) and V3 (AC, the ripple) across the output, A1 (DC mA) in place of the S–T link.
+  Scope CH1 on N (the capacitors' node), ground on the − rail.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <title>Workshop Week 5 — Power Supply Trainer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .wrap { width: 100%; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: .9rem; }
+    .back-link-row { width: 100%; max-width: 1100px; margin: 0 auto .5rem; text-align: right; }
+    .panel { border: 1px solid var(--colour-border); border-radius: 10px; background: var(--colour-panel); padding: .8rem 1rem; }
+    .panel.ckt-panel { background: var(--colour-circuit-bg); --colour-component-fill: var(--colour-circuit-fill); }
+    .panel.ckt-panel { display: flex; flex-direction: column; }
+    .ckt-panel #schSvg { margin: auto; flex: 0 0 auto; }
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-cap-label { fill: var(--colour-capacitor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 15px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 13px; font-weight: 700; }
+    .panel-title { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; color: var(--colour-label); margin-bottom: .5rem; }
+    .intro { font-size: .85rem; line-height: 1.6; color: var(--colour-text); }
+    .intro p { margin: 0 0 .4rem; }
+    .intro p:last-child { margin: 0; }
+    .ctl-row { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; font-size: .8rem; color: var(--colour-label); }
+    .ctl-row + .ctl-row { margin-top: .6rem; }
+    .seg-label { font-weight: 700; margin-right: .4rem; color: var(--colour-text); }
+    .ctl-row input[type=range] { width: 220px; vertical-align: middle; }
+    #bbSvg, #schSvg, #scopeSvg { width: 100%; display: block; font-family: 'Share Tech Mono', monospace; }
+    #bbSvg .link-hit { cursor: pointer; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+    @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
+    .scope-read { font-family: 'Share Tech Mono', monospace; font-size: .85rem; line-height: 1.7; margin-top: .4rem; }
+    .scope-read .ch1 { color: #d4a800; font-weight: 700; }
+    .scope-read .warn { color: var(--colour-label); font-family: 'Atkinson Hyperlegible Next', sans-serif; font-size: .8rem; line-height: 1.5; display: block; margin-top: .3rem; }
+    .working { font-size: .9rem; line-height: 1.75; }
+    .working .step { padding: .35rem 0; border-bottom: 1px dashed var(--colour-border); }
+    .working .step:last-child { border-bottom: none; }
+    .working .n { display: inline-block; min-width: 1.6rem; color: var(--colour-label); font-weight: 700; }
+    .working .res { font-weight: 700; }
+    .working .sim { color: var(--colour-label); font-size: .8rem; white-space: nowrap; }
+    .working .note { color: var(--colour-label); font-size: .82rem; line-height: 1.6; margin-top: .6rem; }
+    .working .fault { color: var(--colour-text); font-size: .88rem; line-height: 1.6; padding: .5rem .7rem; border-left: 4px solid var(--colour-red); background: color-mix(in srgb, var(--colour-red) 8%, transparent); margin-bottom: .4rem; }
+    .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; font-size: .85em; margin: 0 .15rem; }
+    .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .2rem; }
+    .v { color: var(--colour-voltage-label); font-weight: 700; }
+    .i { color: var(--colour-current); font-weight: 700; }
+    .r { color: var(--colour-resistor-labels); font-weight: 700; }
+    .c { color: var(--colour-capacitor-labels); font-weight: 700; }
+    .live-state { font-family: 'Share Tech Mono', monospace; font-size: .85rem; color: var(--colour-text); }
+    #links button.out { text-decoration: line-through; opacity: .75; }
+  </style>
+</head>
+
+<body>
+  <div class="crumb" id="crumb" data-current="Week 5: Power Supply Trainer"></div>
+  <header>
+    <h1>Workshop Week 5</h1>
+    <p>Power Supply Trainer · Links &amp; Terminals · Bridge &amp; Two Filter Capacitors · Variable Load · Pull a Link, Find the Fault</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="back-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <div class="wrap">
+    <div class="panel intro" id="intro"></div>
+
+    <div class="panel">
+      <div class="ctl-row">
+        <div><span class="seg-label">Links</span>
+          <div class="mode-seg" id="links" style="display:inline-flex;flex-wrap:wrap"></div>
+        </div>
+        <div class="mode-seg"><button type="button" id="resetBtn">As drawn</button></div>
+      </div>
+      <div class="ctl-row">
+        <div><span class="seg-label">S–T</span>
+          <div class="mode-seg" id="segST" style="display:inline-flex">
+            <button type="button" data-st="link" class="active">Link</button>
+            <button type="button" data-st="meter">A1 in its place</button>
+            <button type="button" data-st="open">Open</button>
+          </div>
+        </div>
+        <label><span class="seg-label">RV1</span><input type="range" id="rv1" min="0" max="1000" step="50" value="500"> <span class="live-state" id="rv1Val"></span></label>
+      </div>
+      <div class="ctl-row">
+        <div class="mode-seg"><button type="button" id="playBtn">Pause</button></div>
+        <span class="live-state">Slow motion: one 50 Hz cycle every 2 s</span>
+        <span>Click a link on the panel to pull it out or plug it back in.</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">On the trainer</div>
+      <svg id="bbSvg" viewBox="0 0 1100 960" role="img" aria-label="A power supply trainer panel: a centre-tapped transformer, a bridge rectifier, two filter capacitors on links, and a variable load, with meters and a scope"></svg>
+    </div>
+
+    <div class="two-col">
+      <div class="panel ckt-panel">
+        <div class="panel-title">Circuit diagram (as linked)</div>
+        <svg id="schSvg" viewBox="0 0 700 340" role="img" aria-label="Circuit diagram of the trainer as it is linked, with the meter readings"></svg>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Oscilloscope (DC coupled, slow motion)</div>
+        <svg id="scopeSvg" viewBox="0 0 600 360" role="img" aria-label="Oscilloscope: CH1 on N, the capacitors' node"></svg>
+        <div class="scope-read" id="scopeRead"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Worked calculations</div>
+      <div class="working" id="working"></div>
+    </div>
+  </div>
+
+  <footer>Electronics // Cert III // UEEEC0075</footer>
+
+  <script>Shapes.use('circuit-components', 'diodes-led');</script>
+  <script>
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { document.getElementById('backLink').style.display = ''; }
+  </script>
+  <script>
+    // ═══════════════════ MODEL ═══════════════════
+    const VRMS = 15, VPK = VRMS * 1.414, F = 50, PER = 1 / F, RW = 1.5, C1V = 100e-6, C2V = 1000e-6, R2 = 100, RMETER = 10e6;
+    const IS = 14.11e-9, NVT = 1.984 * 0.025852, ND = 2;
+    const SLOW = 100;
+    const AS_DRAWN = { AG: true, CH: true, DL: true, IN: true, C1: false, PR: true, YZ: true };
+    const LINKS = { ...AS_DRAWN };
+    let st = 'link', rv1 = 500;
+    const vs = t => VPK * Math.sin(2 * Math.PI * F * t);                  // A with respect to C
+    const WSTEP = 0.002, WN = 15000, IDT = new Float64Array(WN);
+    for (let k = 0; k < WN; k++) {
+      const w = k * WSTEP; let lo = 0, hi = w / RW + 1e-9;
+      for (let it = 0; it < 50; it++) { const m = (lo + hi) / 2; (ND * NVT * Math.log1p(m / IS) + m * RW > w) ? hi = m : lo = m; }
+      IDT[k] = (lo + hi) / 2;
+    }
+    const iDw = w => { if (w <= 0) return 0; const p = w / WSTEP, k = Math.floor(p); return k >= WN - 1 ? IDT[WN - 1] : IDT[k] + (IDT[k + 1] - IDT[k]) * (p - k); };
+
+    const state = () => {
+      const inOK = LINKS.AG && LINKS.CH && LINKS.DL && LINKS.IN;
+      const C = (LINKS.C1 ? C1V : 0) + (LINKS.PR ? C2V : 0);
+      const stOK = st !== 'open', load = stOK && LINKS.YZ;
+      const RL = load ? rv1 + R2 : Infinity;
+      return { inOK, C, stOK, load, RL };
+    };
+    const NS = 2000, CACHE = new Map();
+    function simulate() {
+      const s = state(), key = JSON.stringify([s.inOK, s.C, s.stOK, s.load, s.RL]);
+      if (CACHE.has(key)) return CACHE.get(key);
+      // the N node's load: R_L through S–T and Y–Z, the meters (10 MΩ) when S–T joins them, else nothing but C
+      const G = (s.load ? 1 / s.RL : 0) + (s.stOK ? 2 / RMETER : 0);
+      const vn = new Float64Array(NS), id = new Float64Array(NS);
+      if (s.inOK && s.C > 0) {
+        const dt = 10e-6, steps = Math.round(PER / dt), sub = steps / NS;
+        let x = VPK - 1.5;
+        for (let cyc = 0; cyc < 40; cyc++) for (let k = 1; k <= steps; k++) {
+          const u = Math.abs(vs(k * dt)), prev = x;
+          let lo = 0, hi = Math.max(prev, u) + 0.01;
+          for (let it = 0; it < 30; it++) { const m = (lo + hi) / 2; (s.C * (m - prev) / dt + m * G - iDw(u - m) > 0) ? hi = m : lo = m; }
+          x = (lo + hi) / 2;
+          if (cyc === 39 && k % sub === 0) { vn[k / sub - 1] = x; id[k / sub - 1] = iDw(u - x); }
+        }
+      } else if (s.inOK && G > 0) {                                       // no capacitor: the output follows the rectified sine
+        for (let k = 0; k < NS; k++) {
+          const u = Math.abs(vs((k + 1) / NS * PER)); let lo = 0, hi = u;
+          for (let it = 0; it < 40; it++) { const m = (lo + hi) / 2; (iDw(u - m) - m * G > 0) ? lo = m : hi = m; }
+          vn[k] = (lo + hi) / 2; id[k] = vn[k] * G;
+        }
+      }
+      const out = s.stOK ? vn : new Float64Array(NS);                    // the output terminals, past S–T
+      const r = { vn, id, out, s };
+      const avg = a => a.reduce((p, q) => p + q, 0) / NS;
+      r.vnDC = avg(vn); r.vnMax = Math.max(...vn); r.vnMin = Math.min(...vn);
+      r.outDC = avg(out); r.outMax = Math.max(...out); r.outMin = Math.min(...out);
+      r.outRMS = Math.sqrt(out.reduce((p, q) => p + (q - r.outDC) ** 2, 0) / NS);
+      r.il = s.load ? r.outDC / s.RL : 0;
+      r.idPk = Math.max(...id);
+      // V1: the winding's RMS at A–C, a little lower while the bridge draws its bursts
+      let sq = 0; for (let k = 0; k < NS; k++) { const t = (k + 1) / NS * PER, v = vs(t); sq += (Math.abs(v) - id[k] * RW) ** 2; }
+      r.v1 = Math.sqrt(sq / NS);
+      CACHE.set(key, r);
+      return r;
+    }
+    const at = (arr, t) => {
+      const p = ((t % PER) + PER) % PER / PER * arr.length, k = Math.floor(p), f = p - k;
+      return arr[(k + arr.length - 1) % arr.length] * (1 - f) + arr[k % arr.length] * f;
+    };
+    let SIM = null;
+    const n2 = x => (Math.abs(x) < 0.005 ? 0 : x).toFixed(2);
+    const mA = i => (i * 1000).toFixed(1);
+
+    // ═══════════════════ DRAWING HELPERS ═══════════════════
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const el = (tag, attrs, parent, text) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; };
+    const RED = '#d32f2f', BLK = '#2a2a2a', NEG = '#1e63d6', PRINT = '#3a4652', CORD = '#1b1b1b';
+    const bb = document.getElementById('bbSvg');
+    const live = { flow: {}, links: {}, ds: {} };
+    function lead(d, colour, parent, w = 5) {
+      el('path', { d, stroke: 'rgba(255,255,255,.45)', 'stroke-width': w + 3, fill: 'none', 'stroke-linecap': 'round' }, parent);
+      return el('path', { d, stroke: colour, 'stroke-width': w, fill: 'none', 'stroke-linecap': 'round' }, parent);
+    }
+    const METER_EDGE = { A: '#2e9e4f', V: '#d32f2f' };
+    function meter(x, y, name, mode, kind, jacksAt, parent = bb) {
+      const g = el('g', {}, parent), w = 150, h = 150, top = jacksAt === 'top', edge = METER_EDGE[kind];
+      const off = top ? 40 : 0;
+      el('rect', { x, y, width: w, height: h, rx: 14, fill: '#2b2f36', stroke: edge, 'stroke-width': 5 }, g);
+      el('text', { x: x + w / 2, y: y + 24 + off, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 'bold', fill: edge }, g, name);
+      el('rect', { x: x + 14, y: y + 34 + off, width: w - 28, height: 48, rx: 4, fill: '#c9d8b4' }, g);
+      const t = el('text', { x: x + w - 22, y: y + 70 + off, 'text-anchor': 'end', 'font-size': 30, 'font-weight': 'bold', fill: '#1b1b1b' }, g, '');
+      el('text', { x: x + w / 2, y: top ? y + 143 : y + 102, 'text-anchor': 'middle', 'font-size': 15, fill: '#e8e8e8' }, g, mode);
+      const jy = top ? y + 22 : y + h - 22;
+      const jr = { x: x + 30, y: jy }, jc = { x: x + w - 30, y: jy };
+      [[jr, '#c62828'], [jc, '#111']].forEach(([j, c]) => el('circle', { cx: j.x, cy: j.y, r: 10, fill: c, stroke: '#bbb', 'stroke-width': 2 }, g));
+      el('text', { x: jr.x + 16, y: jr.y + 4, 'font-size': 11, fill: '#ccc' }, g, kind === 'A' ? 'mA' : 'VΩ');
+      el('text', { x: jc.x - 16, y: jc.y + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#ccc' }, g, 'COM');
+      return { lcd: t, red: jr, com: jc, g };
+    }
+
+    // ═══════════════════ THE TRAINER PANEL ═══════════════════
+    // terminal positions (the panel's printed circuit follows Don's drawing)
+    const TM = {
+      A: [340, 280], CT: [340, 420], C: [340, 560], G: [560, 270], H: [560, 590], D: [410, 430], I: [710, 430], N: [750, 270],
+      C1a: [790, 400], C1b: [790, 460], P: [860, 400], R: [860, 460], S: [905, 270], T: [965, 270], Y: [1005, 330], Z: [1005, 400],
+      L: [340, 700], PLUS: [1048, 270], MINUS: [1048, 700]
+    };
+    const NODE = { top: [560, 330], right: [660, 430], bottom: [560, 530], left: [460, 430] };
+    const p = k => TM[k].join(',');
+    const LINK_PATH = {
+      AG: `M ${p('A')} C 400,225 500,225 ${p('G')}`,
+      CH: `M ${p('C')} C 360,650 470,655 ${p('H')}`,
+      DL: `M ${p('D')} C 440,520 300,600 ${p('L')}`,
+      IN: `M ${p('I')} C 740,400 715,280 ${p('N')}`,
+      C1: `M ${p('C1a')} L ${p('C1b')}`,
+      PR: `M ${p('P')} C 875,420 845,440 ${p('R')}`,
+      ST: `M ${p('S')} C 920,240 950,240 ${p('T')}`,
+      YZ: `M ${p('Y')} C 1020,350 990,380 ${p('Z')}`
+    };
+    const LINK_NAME = { AG: 'A–G', CH: 'C–H', DL: 'D–L', IN: 'I–N', C1: 'C1', PR: 'P–R (C2)', YZ: 'Y–Z (load)' };
+
+    function terminal(g, k, label, dx = 14, dy = -12, anchor = 'start') {
+      const [x, y] = TM[k];
+      el('circle', { cx: x, cy: y, r: 11, fill: '#d8b24a', stroke: '#8a6d1f', 'stroke-width': 2 }, g);
+      el('circle', { cx: x, cy: y, r: 4, fill: '#5b4610' }, g);
+      if (label) el('text', { x: x + dx, y: y + dy, 'text-anchor': anchor, 'font-size': 19, 'font-weight': 'bold', fill: PRINT }, g, label);
+    }
+    function buildPanel() {
+      const g = el('g', {}, bb);
+      el('rect', { x: 170, y: 210, width: 905, height: 545, rx: 12, fill: '#e9edf1', stroke: '#a9b3bd', 'stroke-width': 3 }, g);
+      el('text', { x: 186, y: 236, 'font-size': 13, 'font-weight': 'bold', fill: '#7b8591' }, g, 'POWER SUPPLY TRAINER');
+      const ln = (d, w = 3) => el('path', { d, stroke: PRINT, 'stroke-width': w, fill: 'none', 'stroke-linejoin': 'round' }, g);
+      // transformer: primary (left), core, centre-tapped secondary to A / CT / C
+      const coil = (x, y0, n, dir) => { let d = `M ${x},${y0}`; for (let k = 0; k < n; k++) d += ` a 22,${(560 - 280) / n / 2} 0 0 ${dir} 0,${(560 - 280) / n}`; return d; };
+      ln(coil(232, 280, 6, 0)); ln(coil(292, 280, 7, 1));
+      ln('M 254,268 L 254,572', 2.5); ln('M 262,268 L 262,572', 2.5);
+      ln('M 232,280 L 196,280'); ln('M 232,560 L 196,560');
+      ln(`M 292,280 L ${p('A')}`); ln(`M 292,420 L ${p('CT')}`); ln(`M 292,560 L ${p('C')}`);
+      lead('M 196,280 C 140,280 130,600 92,800', '#555', bb, 7); lead('M 196,560 C 150,560 120,640 84,802', '#555', bb, 7);
+      el('text', { x: 20, y: 826, 'font-size': 14, 'font-weight': 'bold', style: 'fill: var(--colour-text)' }, bb, '240 V AC mains');
+      el('text', { x: 262, y: 600, 'text-anchor': 'middle', 'font-size': 13, fill: '#7b8591' }, g, 'T1');
+      // the bridge: D1 left→top, D2 top→right, D3 left→bottom, D4 bottom→right (cathodes toward + at the right)
+      const { top, right, bottom, left } = NODE;
+      ln(`M ${p('G')} L ${top.join(',')}`); ln(`M ${p('H')} L ${bottom.join(',')}`); ln(`M ${p('D')} L ${left.join(',')}`); ln(`M ${p('I')} L ${right.join(',')}`);
+      ln(`M ${left.join(',')} L ${top.join(',')} L ${right.join(',')} L ${bottom.join(',')} Z`);
+      [['D1', left, top], ['D2', top, right], ['D3', left, bottom], ['D4', bottom, right]].forEach(([n, a, c]) => {
+        const mx = (a[0] + c[0]) / 2, my = (a[1] + c[1]) / 2, ang = Math.atan2(c[1] - a[1], c[0] - a[0]) * 180 / Math.PI;
+        el('use', { href: '#diode-right', transform: `translate(${mx},${my}) rotate(${ang})` }, g);
+        const lx = mx + (n === 'D1' || n === 'D3' ? -30 : 30), ly = my + (n === 'D1' || n === 'D2' ? -20 : 30);
+        live.ds[n] = el('text', { x: lx, y: ly, 'text-anchor': n === 'D1' || n === 'D3' ? 'end' : 'start', 'font-size': 18, 'font-weight': 'bold', fill: PRINT }, g, n);
+      });
+      Object.values(NODE).forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 5, fill: PRINT }, g));
+      // + rail: N → C1 tap → C2 tap → S | T → load tap → +;  − rail: L → … → −
+      ln(`M ${p('N')} L ${p('S')}`); ln(`M ${p('T')} L ${p('PLUS')}`); ln(`M ${p('L')} L ${p('MINUS')}`);
+      [[790, 270], [860, 270], [1005, 270], [790, 700], [860, 700], [1005, 700]].forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 5, fill: PRINT }, g));
+      // C1 and C2 (electrolytic, + on top)
+      const ecapP = (x, y, name) => {
+        ln(`M ${x},270 L ${x},${400 - 11}`); ln(`M ${x},${460 + 11} L ${x},${y - 10}`); ln(`M ${x},${y + 10} L ${x},700`);
+        el('rect', { x: x - 22, y: y - 12, width: 44, height: 9, fill: '#fff', stroke: PRINT, 'stroke-width': 2.5 }, g);
+        el('rect', { x: x - 22, y: y + 3, width: 44, height: 9, fill: PRINT }, g);
+        el('text', { x: x - 26, y: y - 14, 'text-anchor': 'end', 'font-size': 16, 'font-weight': 'bold', fill: PRINT }, g, '+');
+        el('text', { x: x + 28, y: y + 8, 'font-size': 17, 'font-weight': 'bold', fill: PRINT }, g, name);
+      };
+      ecapP(790, 590, 'C1'); ecapP(860, 590, 'C2');
+      // load: Y–Z, RV1 (rheostat: wiper to its lower end), R2, to the − rail; dashed box
+      ln('M 1005,270 L 1005,319'); ln('M 1005,411 L 1005,430'); ln('M 1005,500 L 1005,545'); ln('M 1005,615 L 1005,700');
+      el('rect', { x: 993, y: 430, width: 24, height: 70, fill: '#fff', stroke: PRINT, 'stroke-width': 2.5 }, g);
+      el('rect', { x: 993, y: 545, width: 24, height: 70, fill: '#fff', stroke: PRINT, 'stroke-width': 2.5 }, g);
+      ln('M 1005,522 L 1035,522 L 1035,465 L 1022,465'); el('path', { d: 'M 1018,465 l 9,-6 l 0,12 z', fill: PRINT }, g); el('circle', { cx: 1005, cy: 522, r: 5, fill: PRINT }, g);
+      el('text', { x: 985, y: 470, 'text-anchor': 'end', 'font-size': 16, 'font-weight': 'bold', fill: PRINT }, g, 'RV1');
+      el('text', { x: 985, y: 586, 'text-anchor': 'end', 'font-size': 16, 'font-weight': 'bold', fill: PRINT }, g, 'R2');
+      el('rect', { x: 940, y: 418, width: 120, height: 212, rx: 4, fill: 'none', stroke: PRINT, 'stroke-width': 1.2, 'stroke-dasharray': '6 5' }, g);
+      el('text', { x: 1056, y: 412, 'text-anchor': 'end', 'font-size': 15, 'font-weight': 'bold', fill: PRINT }, g, 'Load');
+      live.rvText = el('text', { x: 985, y: 488, 'text-anchor': 'end', 'font-size': 12, fill: '#6b7581' }, g, '');
+      // terminals (the C1 link terminals and the centre tap carry no letters, as on the drawing)
+      terminal(g, 'A', 'A', -16, -12, 'end'); terminal(g, 'CT', ''); terminal(g, 'C', 'C', -16, 30, 'end');
+      terminal(g, 'G', 'G', 16, 6); terminal(g, 'H', 'H', 16, 8); terminal(g, 'D', 'D', -4, 36, 'middle'); terminal(g, 'I', 'I', 0, 38, 'middle');
+      terminal(g, 'N', 'N', -6, 38, 'middle'); terminal(g, 'C1a', ''); terminal(g, 'C1b', ''); terminal(g, 'P', 'P', -16, 6, 'end'); terminal(g, 'R', 'R', -16, 8, 'end');
+      terminal(g, 'S', 'S', -4, 36, 'middle'); terminal(g, 'T', 'T', 4, 36, 'middle'); terminal(g, 'Y', 'Y', -16, 6, 'end'); terminal(g, 'Z', 'Z', -16, 8, 'end');
+      terminal(g, 'L', 'L', -6, -16, 'middle'); terminal(g, 'PLUS', '+', -4, -18, 'middle'); terminal(g, 'MINUS', '−', -4, 36, 'middle');
+      // secondary polarity marks beside A and C
+      const mark = (x, y) => el('text', { x, y, 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 'bold', fill: RED, stroke: '#fff', 'stroke-width': 4, 'paint-order': 'stroke' }, g, '');
+      live.pol = { A: mark(314, 312), C: mark(314, 540) };
+
+      // the links: patch cords, each with a wide invisible hit area to pull it out or plug it in
+      const L = el('g', {}, bb);
+      Object.entries(LINK_PATH).forEach(([k, d]) => {
+        const grp = el('g', {}, L);
+        const cord = el('g', {}, grp);
+        lead(d, CORD, cord, 6);
+        const ends = d.match(/-?\d+(\.\d+)?,-?\d+(\.\d+)?/g); const a = ends[0].split(','), b = ends[ends.length - 1].split(',');
+        [a, b].forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 7, fill: CORD }, cord));
+        const hit = el('path', { d, stroke: 'transparent', 'stroke-width': 26, fill: 'none', class: 'link-hit' }, grp);
+        hit.addEventListener('click', () => k === 'ST' ? setST(st === 'open' ? 'link' : 'open') : toggleLink(k));
+        // when the link is out: a faint dashed outline so the student can see where it goes
+        const ghost = el('path', { d, stroke: '#8a94a0', 'stroke-width': 2, 'stroke-dasharray': '5 6', fill: 'none', 'pointer-events': 'none' }, grp);
+        live.links[k] = { cord, ghost };
+      });
+      return g;
+    }
+
+    function buildInstruments() {
+      // V1 (AC) across the winding, A to C; above the panel, left
+      const V1 = meter(20, 20, 'V1', 'AC V', 'V', 'bottom');
+      lead(`M ${V1.red.x},${V1.red.y} C ${V1.red.x},230 ${TM.A[0] - 40},${TM.A[1]} ${TM.A[0] - 8},${TM.A[1] - 4}`, RED, bb, 4);
+      lead(`M ${V1.com.x},${V1.com.y} C ${V1.com.x},215 385,215 385,320 L 385,520 C 385,548 372,556 ${TM.C[0] + 8},${TM.C[1] - 4}`, BLK, bb, 4);
+      // CH1 mini scope on N; C's charge gauge beside it
+      const S = el('g', {}, bb), mx = 470, my = 22, MW = 150, MH = 140, sx = mx + 10, sy = my + 28, sw = 130, sh = 92;
+      lead(`M ${TM.N[0] - 4},${TM.N[1] - 6} C ${TM.N[0] - 20},200 ${mx + 75},${my + MH + 50} ${mx + 75},${my + MH}`, '#d4a800', S, 4);
+      el('rect', { x: mx, y: my, width: MW, height: MH, rx: 10, fill: '#1d2430', stroke: '#f5d453', 'stroke-width': 3 }, S);
+      el('text', { x: mx + 75, y: my + 19, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 'bold', fill: '#f5d453' }, S, 'CH1 · N');
+      el('rect', { x: sx, y: sy, width: sw, height: sh, fill: '#0c1a14' }, S);
+      for (let k = 1; k < 10; k++) el('line', { x1: sx + k * sw / 10, y1: sy, x2: sx + k * sw / 10, y2: sy + sh, stroke: '#24493a', 'stroke-width': 1 }, S);
+      for (let k = 1; k < 8; k++) el('line', { x1: sx, y1: sy + k * sh / 8, x2: sx + sw, y2: sy + k * sh / 8, stroke: '#24493a', 'stroke-width': 1 }, S);
+      el('text', { x: mx + 75, y: my + MH - 6, 'text-anchor': 'middle', 'font-size': 10, fill: '#c8ccd2' }, S, '5 V/div · 5 ms/div');
+      live.mini = { xOf: t => sx + t / 0.05 * sw, yOf: v => sy + sh - v / 5 * sh / 8, sy, sh };
+      live.mini.ghost = el('polyline', { points: '', fill: 'none', stroke: '#f5d453', 'stroke-width': 1.5, opacity: .25 }, S);
+      live.mini.line = el('polyline', { points: '', fill: 'none', stroke: '#f5d453', 'stroke-width': 2 }, S);
+      live.mini.dot = el('circle', { r: 2.5, fill: '#fff' }, S);
+      live.gauge = makeGauge(bb, 690, 100, 1.4, 15);
+      // A1 in place of the S–T link (shown only then)
+      live.A1g = el('g', {}, bb);
+      const A1 = meter(820, 20, 'A1', 'DC mA', 'A', 'bottom', live.A1g);
+      lead(`M ${A1.red.x},${A1.red.y} C ${A1.red.x},220 ${TM.S[0]},220 ${TM.S[0]},${TM.S[1] - 8}`, RED, live.A1g, 4);
+      lead(`M ${A1.com.x},${A1.com.y} C ${A1.com.x},220 ${TM.T[0]},220 ${TM.T[0]},${TM.T[1] - 8}`, BLK, live.A1g, 4);
+      live.A1 = A1.lcd;
+      // V3 (AC, the ripple) and V2 (DC) across the output terminals, below the panel
+      const V3 = meter(700, 790, 'V3', 'AC V', 'V', 'top');
+      const V2 = meter(880, 790, 'V2', 'DC V', 'V', 'top');
+      const up = x => `C ${x},760 1088,790 1088,700 L 1088,330 C 1088,290 1066,272 ${TM.PLUS[0] + 8},${TM.PLUS[1]}`;
+      lead(`M ${V3.red.x},${V3.red.y} ${up(V3.red.x)}`, RED, bb, 4);
+      lead(`M ${V2.red.x},${V2.red.y} ${up(V2.red.x).replace(/1088/g, '1078')}`, RED, bb, 4);
+      lead(`M ${V3.com.x},${V3.com.y} C ${V3.com.x},770 ${TM.MINUS[0] - 30},${TM.MINUS[1] + 40} ${TM.MINUS[0] - 6},${TM.MINUS[1] + 6}`, BLK, bb, 4);
+      lead(`M ${V2.com.x},${V2.com.y} C ${V2.com.x},770 ${TM.MINUS[0]},${TM.MINUS[1] + 40} ${TM.MINUS[0]},${TM.MINUS[1] + 8}`, BLK, bb, 4);
+      el('text', { x: 690, y: 940, 'text-anchor': 'end', 'font-size': 13, style: 'fill: var(--colour-label)' }, bb, 'V3 on AC reads only the ripple');
+      live.V1 = V1.lcd; live.V2 = V2.lcd; live.V3 = V3.lcd;
+    }
+
+    function buildFlow() {
+      const cur = 'var(--colour-current)';
+      const fg = () => el('g', { fill: 'none', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-dasharray': '2 16', 'pointer-events': 'none', style: `stroke: ${cur}` }, bb);
+      const add = list => { const g = fg(); list.forEach(d => el('path', { d }, g)); return g; };
+      const { top, right, bottom, left } = NODE, q = a => a.join(',');
+      const rv = d => {                                                   // reverse a link path (cubic or straight)
+        const n = d.match(/-?\d+(\.\d+)?,-?\d+(\.\d+)?/g);
+        return d.includes('C') ? `M ${n[3]} C ${n[2]} ${n[1]} ${n[0]}` : `M ${n[1]} L ${n[0]}`;
+      };
+      const toN = `M ${q(right)} L ${p('I')}`, nToRail = `M ${p('N')} L 790,270`;
+      const back = [`M 790,700 L ${p('L')}`, rv(LINK_PATH.DL), `M ${p('D')} L ${q(left)}`];
+      // A positive: A → G → D2 → I → N … − rail → L → D → D3 → H → C
+      live.flow.pos = add([`M 292,280 L ${p('A')}`, LINK_PATH.AG, `M ${p('G')} L ${q(top)} L ${q(right)}`, toN, LINK_PATH.IN, nToRail,
+                           ...back, `M ${q(left)} L ${q(bottom)} L ${p('H')}`, rv(LINK_PATH.CH), `M ${p('C')} L 292,560`]);
+      // C positive: C → H → D4 → I → N … L → D → D1 → G → A
+      live.flow.neg = add([`M 292,560 L ${p('C')}`, LINK_PATH.CH, `M ${p('H')} L ${q(bottom)} L ${q(right)}`, toN, LINK_PATH.IN, nToRail,
+                           ...back, `M ${q(left)} L ${q(top)} L ${p('G')}`, rv(LINK_PATH.AG), `M ${p('A')} L 292,280`]);
+      live.flow.c1 = add([`M 790,270 L 790,389`, LINK_PATH.C1, `M 790,471 L 790,700`]);
+      live.flow.c2 = add([`M 860,270 L 860,389`, LINK_PATH.PR, `M 860,471 L 860,700`, `M 860,700 L 790,700`, `M 860,270 L 790,270`.replace('M 860,270 L 790,270', 'M 790,270 L 860,270')]);
+      live.flow.load = add([`M 790,270 L ${p('S')}`, LINK_PATH.ST, `M ${p('T')} L 1005,270 L 1005,319`, LINK_PATH.YZ, `M 1005,411 L 1005,700 L 790,700`]);
+      live.flow.loadA1 = add([`M 790,270 L ${p('S')}`, `M ${TM.S[0]},${TM.S[1] - 8} C ${TM.S[0]},220 850,220 850,148`, `M 940,148 C 940,220 ${TM.T[0]},220 ${TM.T[0]},${TM.T[1] - 8}`,
+                              `M ${p('T')} L 1005,270 L 1005,319`, LINK_PATH.YZ, `M 1005,411 L 1005,700 L 790,700`]);
+    }
+
+    // ═══════════════════ CIRCUIT DIAGRAM (AS LINKED) ═══════════════════
+    const sch = document.getElementById('schSvg');
+    const ser = 'var(--colour-series)';
+    const wire = (pts, on = true) => el('polyline', { points: pts, fill: 'none', style: `stroke: ${ser}`, 'stroke-width': 2, opacity: on ? 1 : .3 }, sch);
+    const dot = (x, y) => el('circle', { cx: x, cy: y, r: 4.5, style: `fill: ${ser}` }, sch);
+    const txt = (x, y, cls, s, anchor = 'middle', extra = {}) => el('text', { x, y, 'text-anchor': anchor, class: cls, ...extra }, sch, s);
+    const tag = (x, y, html, w = 170) => {
+      const fo = el('foreignObject', { x, y, width: w, height: 30 }, sch);
+      fo.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" style="font-family:'Share Tech Mono',monospace;font-size:15px">${html}</div>`;
+    };
+    // a link in the diagram: two small terminals, joined when fitted (vertical or horizontal)
+    function linkSym(x1, y1, x2, y2, on, name) {
+      wire(`${x1},${y1} ${x2},${y2}`, on);
+      [[x1, y1], [x2, y2]].forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 4, style: `fill: var(--colour-component-fill); stroke: ${ser}`, 'stroke-width': 1.5 }, sch));
+      // vertical links: the name on the right, "open" on the left; horizontal: the name above, "open" below
+      if (!on) el('text', { x: (x1 + x2) / 2 + (x1 === x2 ? -8 : 0), y: (y1 + y2) / 2 + (x1 === x2 ? 4 : 16), 'text-anchor': x1 === x2 ? 'end' : 'middle', 'font-size': 11, style: 'fill: var(--colour-red)', 'font-weight': 'bold' }, sch, 'open');
+      if (name) txt(x1 === x2 ? x1 + 8 : (x1 + x2) / 2, x1 === x2 ? (y1 + y2) / 2 + 4 : y1 - 10, 'ckt-pin', name, x1 === x2 ? 'start' : 'middle');
+    }
+    function ecap(x, y, on) {
+      const g = el('g', { transform: `translate(${x},${y})`, opacity: on ? 1 : .3 }, sch);
+      el('rect', { x: -14, y: -4, width: 28, height: 10, style: 'fill: var(--colour-component-fill)' }, g);
+      el('line', { x1: -14, y1: -4, x2: 14, y2: -4, style: 'stroke: var(--colour-capacitor)', 'stroke-width': 2.5 }, g);
+      el('path', { d: 'M -14,8 Q 0,1 14,8', fill: 'none', style: 'stroke: var(--colour-capacitor)', 'stroke-width': 2.5 }, g);
+      el('text', { x: -18, y: -9, 'text-anchor': 'end', 'font-size': 14, 'font-weight': 'bold', style: 'fill: var(--colour-capacitor)' }, g, '+');
+    }
+    function makeGauge(parent, x, y, k = 1, fs = 14) {
+      const g = el('g', { transform: `translate(${x},${y}) scale(${k})` }, parent);
+      el('use', { href: '#charge-gauge-shape' }, g);
+      const fill = el('rect', { x: -11.5, y: -25.5, width: 23, height: 51, rx: 2, opacity: .75, style: 'fill: var(--colour-capacitor)' }, g);
+      const mono = "'Share Tech Mono', monospace";
+      const state = el('text', { x, y: y - 42 * k, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 'bold', 'font-family': mono }, parent, '');
+      const volts = el('text', { x, y: y + 34 * k + fs, 'text-anchor': 'middle', 'font-size': fs, 'font-family': mono, style: 'fill: var(--colour-capacitor)' }, parent, '');
+      return { fill, state, volts, g };
+    }
+    function drawSchematic() {
+      sch.replaceChildren();
+      const s = state(), r = SIM, Tp = 40, B = 290;
+      // T1 (centre tap unused) → A–G / C–H links → bridge; − output (D) → D–L → bottom line; + output (I) → I–N → top line
+      el('use', { href: '#transformer-ct-shape', transform: 'translate(70,150)' }, sch);
+      txt(70, 98, 'ckt-pin', 'T1'); txt(18, 150, 'ckt-value', '240 V', 'middle', { transform: 'rotate(-90 18 150)' });
+      txt(124, 150, 'ckt-pin', 'CT', 'start');
+      wire('30,114 10,114'); wire('30,186 10,186');
+      txt(116, 106, 'ckt-pin', 'A', 'start'); txt(116, 206, 'ckt-pin', 'C', 'start');
+      linkSym(110, 114, 150, 114, LINKS.AG, ''); wire('150,114 150,70 260,70 260,80', LINKS.AG); txt(206, 62, 'ckt-pin', 'A–G');
+      linkSym(110, 186, 150, 186, LINKS.CH, ''); wire('150,186 150,236 260,236 260,220', LINKS.CH); txt(206, 254, 'ckt-pin', 'C–H');
+      // bridge diamond: top (260,80) right (330,150) bottom (260,220) left (190,150)
+      wire('260,80 330,150 260,220 190,150 260,80');
+      [['D1', 225, 115, -45, 216, 102, 'end'], ['D2', 295, 115, 45, 306, 102, 'start'], ['D3', 225, 185, 45, 216, 208, 'end'], ['D4', 295, 185, -45, 306, 208, 'start']].forEach(([n, x, y, rot, lx, ly, a]) => {
+        el('use', { href: '#diode-right', transform: `translate(${x},${y}) rotate(${rot})` }, sch);
+        txt(lx, ly, 'ckt-diode-label', n, a);
+      });
+      [[260, 80], [330, 150], [260, 220], [190, 150]].forEach(([x, y]) => dot(x, y));
+      linkSym(330, 150, 370, 150, LINKS.IN, 'I–N'); wire(`370,150 370,${Tp} 400,${Tp}`, LINKS.IN);
+      wire(`190,150 170,150 170,${B} 190,${B}`, LINKS.DL); linkSym(190, B, 230, B, LINKS.DL, 'D–L'); wire(`230,${B} 400,${B}`);
+      // top and bottom lines: C1, C2 (each on its link), S–T (or A1), Y–Z, RV1 + R2, output terminals
+      wire(`400,${Tp} 530,${Tp}`); wire(`400,${B} 680,${B}`);
+      [[420, 'C1', LINKS.C1, '100 µF'], [500, 'C2', LINKS.PR, '1000 µF']].forEach(([x, n, on, val]) => {
+        dot(x, Tp); dot(x, B);
+        linkSym(x, Tp + 30, x, Tp + 60, on, n === 'C2' ? 'P–R' : ''); wire(`${x},${Tp} ${x},${Tp + 30}`, on); wire(`${x},${Tp + 60} ${x},158`, on);
+        ecap(x, 165, on); wire(`${x},175 ${x},${B}`, on);
+        txt(x + 18, 200, 'ckt-cap-label', n, 'start', { opacity: on ? 1 : .35 }); txt(x + 18, 218, 'ckt-value', val, 'start', { opacity: on ? 1 : .35 });
+      });
+      if (st === 'meter') {
+        wire(`530,${Tp} 545,${Tp}`); wire(`585,${Tp} 600,${Tp}`);
+        el('circle', { cx: 565, cy: Tp, r: 20, style: 'fill: var(--colour-component-fill); stroke: var(--colour-current)', 'stroke-width': 2 }, sch);
+        txt(565, Tp + 6, 'ckt-value', 'A', 'middle', { 'font-size': 17 }); txt(565, Tp - 26, 'ckt-pin', 'A1');
+      } else { linkSym(530, Tp, 600, Tp, st === 'link', 'S–T'); }
+      wire(`600,${Tp} 680,${Tp}`); dot(640, Tp); dot(640, B);
+      linkSym(640, Tp + 10, 640, 76, LINKS.YZ, 'Y–Z'); wire(`640,${Tp} 640,${Tp + 10}`); wire(`640,76 640,90`, LINKS.YZ);
+      el('g', { transform: 'translate(640,90)', opacity: LINKS.YZ ? 1 : .3 }, sch).appendChild(el('use', { href: '#resistor-vertical' }));
+      el('path', { d: 'M 616,162 L 662,96 l -11,3 m 11,-3 l -1,11', style: `stroke: ${ser}`, 'stroke-width': 2, fill: 'none', opacity: LINKS.YZ ? 1 : .3 }, sch);
+      wire('640,170 640,190', LINKS.YZ);
+      el('g', { transform: 'translate(640,190)', opacity: LINKS.YZ ? 1 : .3 }, sch).appendChild(el('use', { href: '#resistor-vertical' }));
+      wire(`640,270 640,${B}`, LINKS.YZ);
+      txt(616, 124, 'ckt-r-label', 'RV1', 'end'); txt(616, 142, 'ckt-value', rv1 + ' Ω', 'end');
+      txt(616, 228, 'ckt-r-label', 'R2', 'end'); txt(616, 246, 'ckt-value', '100 Ω', 'end');
+      [[680, Tp, '+'], [680, B, '−']].forEach(([x, y, sgn]) => { el('circle', { cx: x, cy: y, r: 5, style: `fill: var(--colour-component-fill); stroke: ${ser}`, 'stroke-width': 2 }, sch); txt(x + 12, y + 6, 'ckt-value', sgn, 'start'); });
+      // readings
+      tag(30, B + 18, `<span class="v">V1</span> = ${n2(r.v1)} V AC`);
+      tag(210, B + 18, `<span class="v">V2</span> = ${n2(r.outDC)} V DC`);
+      tag(390, B + 18, `<span class="v">V3</span> = ${n2(r.outRMS)} V AC`);
+      if (st === 'meter') tag(560, B + 18, `<span class="i">A1</span> = ${mA(r.il)} mA`, 140);
+    }
+
+    // ═══════════════════ OSCILLOSCOPE ═══════════════════
+    const scope = document.getElementById('scopeSvg');
+    const SX = 66, SY = 20, DIV = 40, VDIV = 5, TDIV = 0.005, SWEEP = 10 * TDIV, GND_Y = SY + 8 * DIV;
+    const yOf = v => GND_Y - v / VDIV * DIV, xOf = t => SX + t / TDIV * DIV;
+    const beam = {};
+    const chf = t => at(SIM.vn, t);
+    function buildScope() {
+      el('rect', { x: SX - 8, y: SY - 8, width: 10 * DIV + 16, height: 8 * DIV + 16, rx: 10, fill: '#1d2430' }, scope);
+      el('rect', { x: SX, y: SY, width: 10 * DIV, height: 8 * DIV, fill: '#0c1a14' }, scope);
+      for (let k = 1; k < 10; k++) el('line', { x1: SX + k * DIV, y1: SY, x2: SX + k * DIV, y2: SY + 8 * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
+      for (let k = 1; k < 8; k++) el('line', { x1: SX, y1: SY + k * DIV, x2: SX + 10 * DIV, y2: SY + k * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
+      el('text', { x: SX - 12, y: GND_Y + 5, 'text-anchor': 'end', 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, '0 V ▸');
+      const side = SX + 10 * DIV + 20;
+      el('text', { x: side, y: SY + 22, 'font-size': 16, 'font-weight': 'bold', fill: '#f5d453' }, scope, 'CH1 · N');
+      el('text', { x: side, y: SY + 42, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, VDIV + ' V/div');
+      el('text', { x: side, y: SY + 60, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, 'DC');
+      el('text', { x: side, y: SY + 100, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, '5 ms/div');
+      beam.pts = (f, upTo) => { const a = []; for (let k = 0; k <= 400; k++) { const t = k / 400 * SWEEP; if (t > upTo) break; a.push(`${xOf(t).toFixed(1)},${yOf(f(t)).toFixed(1)}`); } return a.join(' '); };
+      beam.ghost = el('polyline', { points: '', fill: 'none', stroke: '#f5d453', 'stroke-width': 2, opacity: .25 }, scope);
+      beam.line = el('polyline', { points: '', fill: 'none', stroke: '#f5d453', 'stroke-width': 4, 'stroke-linejoin': 'round' }, scope);
+      beam.dot = el('circle', { r: 4, fill: '#fff' }, scope);
+    }
+    function scopeText() {
+      const r = SIM, s = r.s;
+      let h;
+      if (!s.inOK) h = `<span class="ch1">CH1</span> N: 0 V. Nothing reaches the bridge's output, so there is nothing to see.`;
+      else if (s.C === 0) h = `<span class="ch1">CH1</span> N: a pulse every half cycle, up to ${n2(r.vnMax)} V and back to 0 V: no capacitor is linked, so nothing fills the gaps.`;
+      else if (!s.load) h = `<span class="ch1">CH1</span> N: a flat ${n2(r.vnMax)} V. With no load, nothing discharges the capacitor${LINKS.C1 && LINKS.PR ? 's' : ''}, so there is no ripple.`;
+      else h = `<span class="ch1">CH1</span> N: ${n2(r.vnMax)} V at the top, falling to ${n2(r.vnMin)} V before the next half cycle tops it up: ${n2(r.vnMax - r.vnMin)} V p-p ripple (${((r.vnMax - r.vnMin) / VDIV).toFixed(2)} div) at 100 Hz.`;
+      document.getElementById('scopeRead').innerHTML = h + `<span class="warn">The scope's ground clip is on the − rail (L), the bridge's − output. Never clip it to the transformer's terminals: that would short out a diode.</span>`;
+    }
+
+    // ═══════════════════ WORKED CALCULATIONS ═══════════════════
+    const frac = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</span></span>`;
+    const step = (n, html, m) => `<div class="step"><span class="n">${n}</span>${html}${m ? ` <span class="sim">(${m})</span>` : ''}</div>`;
+    const V = s => `<span class="v">${s}</span>`, I = s => `<span class="i">${s}</span>`, Rr = s => `<span class="r">${s}</span>`, Cc = s => `<span class="c">${s}</span>`, res = s => `<span class="res">${s}</span>`;
+    const r2 = x => Math.round(x * 100) / 100;
+    function faultNotes() {
+      const s = state(), out = [];
+      const why = { AG: 'A–G joins the top of the winding (A) to the bridge input G', CH: 'C–H joins the bottom of the winding (C) to the bridge input H',
+                    DL: 'D–L joins the bridge\'s − output (D) to the − rail', IN: 'I–N joins the bridge\'s + output (I) to the + rail' };
+      ['AG', 'CH', 'DL', 'IN'].forEach(k => { if (!LINKS[k]) out.push(`<b>${LINK_NAME[k]} is out.</b> ${why[k]}, so with it missing no current can flow round the circuit: V2 reads 0 V, though V1 still reads ${n2(VRMS)} V AC. A voltmeter across the open link reads the voltage that should be pushing current through it.`); });
+      if (s.inOK && st === 'open') out.push(`<b>S–T is open.</b> The capacitors still charge (CH1 on N shows ${n2(SIM.vnMax)} V), but nothing gets past S to T, so the output terminals read 0 V. Fit the link, or put A1 in its place to measure the load current.`);
+      if (s.inOK && st !== 'open' && !LINKS.YZ) out.push(`<b>Y–Z is out:</b> no load. The output sits at the peak with no ripple, and ${st === 'meter' ? 'A1 reads 0 mA' : 'no current flows'}.`);
+      return out.map(t => `<div class="fault">${t}</div>`).join('');
+    }
+    function drawWorking() {
+      const r = SIM, s = r.s;
+      let h = faultNotes();
+      h += step('1', `${V('V<sub>s(pk)</sub>')} = ${V('V<sub>s(RMS)</sub>')} × 1.414 = 15 V × 1.414 = ${res('21.21 V')}: the whole A–C winding (the centre tap isn't used)`, `V1 = ${n2(r.v1)} V AC`)
+        + step('2', `Bridge, two diodes in the path: ${V('V<sub>out(max)</sub>')} = ${V('V<sub>s(pk)</sub>')} − 1.2 V = 21.21 V − 1.2 V = ${res('20.01 V')}`, s.inOK ? `scope: ${n2(r.vnMax)} V` : '');
+      if (!s.inOK || st === 'open') { document.getElementById('working').innerHTML = h + `<div class="note">Fix the fault above to see the rest of the working.</div>`; return; }
+      const RL = s.RL, rlTxt = `RV1 + R2 = ${rv1} Ω + 100 Ω = ${RL} Ω`;
+      if (s.C === 0) {
+        h += step('3', `No capacitor linked, so the output is pulses: ${V('V<sub>out(av)</sub>')} = ${V('V<sub>out(max)</sub>')} × 0.636 = 20.01 V × 0.636 = ${res('12.73 V')}`, `meter: V2 = ${n2(r.outDC)} V`);
+        if (s.load) h += step('4', `${I('I<sub>out(av)</sub>')} = ${frac(V('V<sub>out(av)</sub>'), Rr('R<sub>L</sub>'))} = ${frac('12.73 V', RL + ' Ω')} = ${res(mA(12.73 / RL) + ' mA')} (R<sub>L</sub> = ${rlTxt})`, st === 'meter' ? `meter: A1 = ${mA(r.il)} mA` : `simulator: ${mA(r.il)} mA`);
+        h += `<div class="note">Plug in C1's link or P–R to add a filter capacitor and watch V2 jump and the pulses fill in. V3 (${n2(r.outRMS)} V) is large: the whole pulse shape is "ripple".</div>`;
+      } else {
+        const both = LINKS.C1 && LINKS.PR, cTxt = both ? '1100 µF' : LINKS.C1 ? '100 µF' : '1000 µF';
+        h += step('3', both ? `C1 and C2 are in parallel: ${Cc('C')} = ${Cc('C1')} + ${Cc('C2')} = 100 µF + 1000 µF = ${res('1100 µF')}` : `One filter capacitor linked: ${Cc(LINKS.C1 ? 'C1' : 'C2')} = ${res(cTxt)}`);
+        if (!s.load) h += step('4', `No load: nothing discharges ${both ? 'them' : 'it'}, so ${V('V<sub>out(DC)</sub>')} ≈ ${V('V<sub>out(max)</sub>')} = ${res('20.01 V')} with no ripple`, `meter: V2 = ${n2(r.outDC)} V`);
+        else {
+          const rpp = r2(r.vnMax - r.vnMin), rpk = r2(rpp / 2), vdc = r2(20.01 - rpp / 2), rrms = r2(0.707 * rpk);
+          h += step('4', `Ripple, read off the scope: ${V('V<sub>ripple(p-p)</sub>')} = ${res(n2(rpp) + ' V')}, so ${V('V<sub>ripple(pk)</sub>')} = ${frac(n2(rpp) + ' V', '2')} = ${res(n2(rpk) + ' V')}`)
+            + step('5', `${V('V<sub>out(DC)</sub>')} = ${V('V<sub>out(max)</sub>')} − ${frac(V('V<sub>ripple(p-p)</sub>'), '2')} = 20.01 V − ${frac(n2(rpp) + ' V', '2')} = ${res(n2(vdc) + ' V')}`, `meter: V2 = ${n2(r.outDC)} V`)
+            + step('6', `${V('V<sub>ripple(RMS)</sub>')} = 0.707 × ${n2(rpk)} V = ${res(n2(rrms) + ' V')}; ripple % = ${frac(n2(rrms) + ' V', n2(vdc) + ' V')} × 100 = ${res((rrms / vdc * 100).toFixed(1) + ' %')}`, `meter: V3 = ${n2(r.outRMS)} V`)
+            + step('7', `${I('I<sub>RL</sub>')} = ${frac(V('V<sub>RL</sub>'), Rr('R<sub>L</sub>'))} = ${frac(n2(vdc) + ' V', RL + ' Ω')} = ${res(mA(vdc / RL) + ' mA')} (R<sub>L</sub> = ${rlTxt})`, st === 'meter' ? `meter: A1 = ${mA(r.il)} mA` : `simulator: ${mA(r.il)} mA`)
+            + `<div class="note">V2 reads ${n2(vdc - r.outDC)} V below the sheet's answer: under load the winding's resistance and the harder-working diodes stop the capacitor quite reaching 20.01 V.
+               ${both ? '' : `Try ${LINKS.C1 ? 'P–R (adding C2, ten times bigger)' : 'C1 as well'} and turn RV1 down to see the ripple change.`}</div>`;
+        }
+      }
+      document.getElementById('working').innerHTML = h;
+    }
+
+    // ═══════════════════ ANIMATION ═══════════════════
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let playing = !still, simT = 0.0049, last = null, off = { src: 0, c1: 0, c2: 0, load: 0 };
+    const speed = i => 70 * Math.sign(i) * Math.sqrt(Math.abs(i) / 0.05);
+    const FULL = 20.1;
+    function show(t) {
+      const r = SIM, s = r.s, v = vs(t), id = at(r.id, t), vn = at(r.vn, t), il = s.load ? vn / s.RL : 0;
+      const ic = id - il, c1f = s.C > 0 && LINKS.C1 ? C1V / s.C : 0, c2f = s.C > 0 && LINKS.PR ? C2V / s.C : 0;
+      const ts = t % SWEEP;
+      beam.line.setAttribute('points', beam.pts(chf, ts)); beam.dot.setAttribute('cx', xOf(ts)); beam.dot.setAttribute('cy', yOf(chf(ts)));
+      const m = live.mini, mp = upTo => { const a = []; for (let k = 0; k <= 200; k++) { const tt = k / 200 * 0.05; if (tt > upTo) break; a.push(`${m.xOf(tt).toFixed(1)},${m.yOf(chf(tt)).toFixed(1)}`); } return a.join(' '); };
+      m.line.setAttribute('points', mp(ts)); m.dot.setAttribute('cx', m.xOf(ts)); m.dot.setAttribute('cy', m.yOf(chf(ts)));
+      const pos = v > 0.05, neg = v < -0.05;
+      live.pol.A.textContent = pos ? '+' : neg ? '−' : ''; live.pol.A.setAttribute('fill', pos ? RED : NEG);
+      live.pol.C.textContent = neg ? '+' : pos ? '−' : ''; live.pol.C.setAttribute('fill', neg ? RED : NEG);
+      const on = id > 1e-4, onP = on && pos, onN = on && neg;
+      live.flow.pos.style.display = onP ? '' : 'none'; live.flow.neg.style.display = onN ? '' : 'none';
+      const cond = { D2: onP, D3: onP, D1: onN, D4: onN };
+      Object.entries(live.ds).forEach(([n, e]) => { e.textContent = n + (cond[n] ? ' on' : ' off'); e.setAttribute('fill', cond[n] ? '#2e7d32' : '#c62828'); });
+      live.flow.c1.style.display = c1f ? '' : 'none'; live.flow.c2.style.display = c2f ? '' : 'none';
+      live.flow.load.style.display = il > 1e-4 && st === 'link' ? '' : 'none'; live.flow.loadA1.style.display = il > 1e-4 && st === 'meter' ? '' : 'none';
+      const g = live.gauge, gh = 51 * Math.max(0, Math.min(1, vn / FULL));
+      g.g.style.display = g.state.style.display = g.volts.style.display = s.C > 0 ? '' : 'none';
+      g.fill.setAttribute('y', (25.5 - gh).toFixed(1)); g.fill.setAttribute('height', gh.toFixed(1));
+      const chg = ic > 1e-5, dis = ic < -1e-5;
+      g.state.textContent = chg ? 'charging' : dis ? 'discharging' : 'holding';
+      g.state.style.fill = chg ? 'var(--colour-current)' : dis ? 'var(--colour-red)' : 'var(--colour-label)';
+      g.volts.textContent = (LINKS.C1 && LINKS.PR ? 'C1 + C2 ' : LINKS.C1 ? 'C1 ' : 'C2 ') + vn.toFixed(1) + ' V';
+      return { id, c1: ic * c1f, c2: ic * c2f, il };
+    }
+    function tick(now) {
+      if (last === null) last = now;
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      if (playing) simT += dt / SLOW;
+      const c = show(simT);
+      if (playing) { off.src -= dt * speed(c.id); off.c1 -= dt * speed(c.c1); off.c2 -= dt * speed(c.c2); off.load -= dt * speed(c.il); }
+      live.flow.pos.setAttribute('stroke-dashoffset', off.src.toFixed(1)); live.flow.neg.setAttribute('stroke-dashoffset', off.src.toFixed(1));
+      live.flow.c1.setAttribute('stroke-dashoffset', off.c1.toFixed(1)); live.flow.c2.setAttribute('stroke-dashoffset', off.c2.toFixed(1));
+      live.flow.load.setAttribute('stroke-dashoffset', off.load.toFixed(1)); live.flow.loadA1.setAttribute('stroke-dashoffset', off.load.toFixed(1));
+      requestAnimationFrame(tick);
+    }
+
+    // ═══════════════════ CONTROLS ═══════════════════
+    const linksDiv = document.getElementById('links');
+    Object.keys(LINK_NAME).forEach(k => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = LINK_NAME[k];
+      b.addEventListener('click', () => toggleLink(k)); linksDiv.appendChild(b);
+    });
+    function toggleLink(k) { LINKS[k] = !LINKS[k]; update(); }
+    function setST(v) { st = v; update(); }
+    document.querySelectorAll('#segST button').forEach(b => b.addEventListener('click', () => setST(b.dataset.st)));
+    const rvIn = document.getElementById('rv1');
+    rvIn.addEventListener('input', () => { rv1 = +rvIn.value; update(); });
+    document.getElementById('resetBtn').addEventListener('click', () => { Object.assign(LINKS, AS_DRAWN); st = 'link'; update(); });
+    const playBtn = document.getElementById('playBtn');
+    playBtn.textContent = playing ? 'Pause' : 'Play';
+    playBtn.addEventListener('click', () => { playing = !playing; playBtn.textContent = playing ? 'Pause' : 'Play'; });
+
+    function update() {
+      SIM = simulate();
+      linksDiv.querySelectorAll('button').forEach(b => { b.classList.toggle('active', LINKS[b.dataset.k]); b.classList.toggle('out', !LINKS[b.dataset.k]); });
+      document.querySelectorAll('#segST button').forEach(b => b.classList.toggle('active', b.dataset.st === st));
+      Object.entries(live.links).forEach(([k, l]) => {
+        const on = k === 'ST' ? st === 'link' : LINKS[k];
+        l.cord.style.display = on ? '' : 'none'; l.ghost.style.display = on || (k === 'ST' && st === 'meter') ? 'none' : '';
+      });
+      live.A1g.style.display = st === 'meter' ? '' : 'none';
+      document.getElementById('rv1Val').textContent = rv1 + ' Ω';
+      live.rvText.textContent = rv1 + ' Ω';
+      live.V1.textContent = n2(SIM.v1); live.V2.textContent = n2(SIM.outDC); live.V3.textContent = n2(SIM.outRMS); live.A1.textContent = mA(SIM.il);
+      beam.ghost.setAttribute('points', beam.pts(chf, SWEEP));
+      const m = live.mini, a = []; for (let k = 0; k <= 200; k++) { const tt = k / 200 * 0.05; a.push(`${m.xOf(tt).toFixed(1)},${m.yOf(chf(tt)).toFixed(1)}`); } m.ghost.setAttribute('points', a.join(' '));
+      drawSchematic(); drawWorking(); scopeText();
+      show(simT);
+    }
+
+    // ═══════════════════ CENTRE THE DIAGRAM ═══════════════════
+    function fitSch(pad = 16) {
+      const ctm = sch.getScreenCTM();
+      if (!ctm || !sch.getBoundingClientRect().width) return;
+      const inv = ctm.inverse(), range = document.createRange();
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      for (const n of sch.children) {
+        let r;
+        if (n.tagName === 'foreignObject') { range.selectNodeContents(n.firstElementChild); r = range.getBoundingClientRect(); }
+        else r = n.getBoundingClientRect();
+        if (!r.width && !r.height) continue;
+        [[r.left, r.top], [r.right, r.bottom]].forEach(([px, py]) => {
+          const pp = new DOMPoint(px, py).matrixTransform(inv);
+          x1 = Math.min(x1, pp.x); y1 = Math.min(y1, pp.y); x2 = Math.max(x2, pp.x); y2 = Math.max(y2, pp.y);
+        });
+      }
+      if (x1 < x2) sch.setAttribute('viewBox', `${(x1 - pad).toFixed(1)} ${(y1 - pad).toFixed(1)} ${(x2 - x1 + 2 * pad).toFixed(1)} ${(y2 - y1 + 2 * pad).toFixed(1)}`);
+    }
+    const drawSchematicOnly = drawSchematic;
+    drawSchematic = (...a) => { drawSchematicOnly(...a); fitSch(); };
+    document.fonts.ready.then(() => fitSch());
+
+    // ═══════════════════ START ═══════════════════
+    document.getElementById('intro').innerHTML =
+      `<p><b>The power supply trainer.</b> Everything is printed on the panel, and the circuit is made by plugging in <b>links</b> between lettered terminals.
+         As drawn: A–G and C–H feed the whole A–C winding into the bridge (the centre tap isn't used), D–L and I–N take the bridge's − and + outputs to the rails,
+         C2 is linked in (P–R) but C1's link is out, S–T is fitted, and Y–Z connects the load (RV1 as a variable resistor, plus R2).</p>
+       <p>Try the links: C1 alone, C2 alone, both, or neither, and watch V2, V3 and the scope. Turn RV1 down to load the supply harder. Swap the S–T link for <b>A1</b> to read the load current.
+         Then pull out one of the other links and see which readings tell you where the fault is.
+         <i>The drawing has no values, so these are assumed: 15 V from A to C, C1 100 µF, C2 1000 µF, RV1 1 kΩ, R2 100 Ω.</i></p>`;
+    SIM = simulate();
+    buildPanel();
+    buildInstruments();
+    buildFlow();
+    buildScope();
+    update();
+    requestAnimationFrame(tick);
+    addEventListener('DOMContentLoaded', () => { if (window.InPlaceZoom) InPlaceZoom.attach(bb, { wrap: true }); });
+  </script>
+</body>
+
+</html>
