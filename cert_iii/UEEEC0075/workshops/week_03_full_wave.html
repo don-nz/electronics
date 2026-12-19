@@ -1,0 +1,644 @@
+<!--
+  UEEEC0075 — Workshop, Week 3: full-wave rectifiers (built 2026-12-19). A switch changes the board between the
+  two circuits of the workshop:
+
+  CENTRE-TAP: T1 240 V : 15-0-15 V. X → D1 and Y → D2 (1N4004s), cathodes joined → ammeter A1 (DC mA, + to the
+  diodes) → R_L 150 Ω → back to the centre tap (CT).
+    Top rail = X, − rail = CT. Orange jumper tp col 4 → D1 (row c, col 4 to 10). Y → col 4 row f → D2 (row h, col 4
+    to 10). Red jumper col 10 row e–f joins the cathodes.
+  BRIDGE: the same transformer rewired for 15 V: X and CT feed the bridge, Y is not used. D1–D4 (1N4004s);
+  + output → A1 → R_L → − output (the earthed 0 V).
+    Top rail = X; jumper tp col 7 → col 7 (upper) = bridge input A. CT → col 7 row j (lead runs under the board) = input B.
+    Row c: D4 (col 4 → 7), D1 (col 7 → 10). Row h: D3 (col 4 → 7), D2 (col 7 → 10). Every diode points right:
+    col 4 is the − output, col 10 the + output. Jumpers col 4 and col 10 row e–f join the two halves;
+    jumper − rail col 4 → col 4 row a puts the − output on the − rail.
+  SHARED: A1 (mA jack col 10 row a, COM col 13 row a) → R_L (row d, col 13 to 19) → black jumper (col 19) → − rail.
+    V1 (AC V) across X–CT: red on the top rail (col 2), COM clipped to T1's CT terminal.
+    V2 (DC V, below the board) across R_L: red col 13 row e, COM col 19 row e.
+    Scope (ground on the − rail): CH1 at TP1 (top rail, X), CH2 at TP2 (col 13 row b, top of R_L), CH3 (orange) at TP3,
+    the other transformer end: Y (col 4 row i) or, in the bridge, CT (col 7 row i). Each is drawn as a mini scope on
+    the board. In the bridge the scope's 0 V is the output's −, so CH1 and CH3 can't show the whole secondary.
+
+  MODEL: ideal 15 V RMS 50 Hz windings (peak 15 × 1.414 = 21.21 V), 1N4004 as a diode equation (SPICE values
+  Is 14.11 nA, n 1.984, Rs 0.034 Ω) solved by bisection at each instant, one diode in the path (centre-tap) or two
+  (bridge); leakage ignored. Meters show what a DMM shows: V1 RMS, V2 and A1 the average of the pulses. Slow motion
+  (one 50 Hz cycle every 2 s); the current-flow dots run through whichever diodes conduct.
+  Worked calculations use the exam equation sheet (×1.414, −0.6 V / −1.2 V, ×0.636) and the lesson's PIV = Vs(pk)
+  (whole secondary, 30 V, for the centre-tap; the 15 V winding for the bridge).
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../../assets/theme-init.js"></script>
+  <script src="../../assets/shapes.js"></script>
+  <script src="../../assets/inplace-zoom.js"></script>
+  <title>Workshop Week 3 — Full-Wave Rectifiers</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../assets/quiz-common.css">
+  <script src="../../assets/breadcrumb.js" defer></script>
+  <style>
+    .wrap { width: 100%; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: .9rem; }
+    .back-link-row { width: 100%; max-width: 1100px; margin: 0 auto .5rem; text-align: right; }
+    .panel { border: 1px solid var(--colour-border); border-radius: 10px; background: var(--colour-panel); padding: .8rem 1rem; }
+    /* circuit diagram: the quiz pages' see-through circuit panel, with component bodies filled to match (quiz-common.css) */
+    .panel.ckt-panel { background: var(--colour-circuit-bg); --colour-component-fill: var(--colour-circuit-fill); }
+    .panel.ckt-panel { display: flex; flex-direction: column; }
+    .ckt-panel #schSvg { margin: auto; flex: 0 0 auto; }               /* centred across and down the panel */
+    /* circuit-diagram labels, as on the quiz pages (tools/section_quizzes/gen.py) */
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 15px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 13px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 15px; font-weight: 700; }
+    .panel-title { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; color: var(--colour-label); margin-bottom: .5rem; }
+    .intro { font-size: .85rem; line-height: 1.6; color: var(--colour-text); }
+    .intro p { margin: 0 0 .4rem; }
+    .intro p:last-child { margin: 0; }
+    .ctl-row { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; font-size: .8rem; color: var(--colour-label); }
+    .seg-label { font-weight: 700; margin-right: .4rem; color: var(--colour-text); }
+    #bbSvg, #schSvg, #scopeSvg { width: 100%; display: block; font-family: 'Share Tech Mono', monospace; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+    @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
+    .scope-read { font-family: 'Share Tech Mono', monospace; font-size: .85rem; line-height: 1.7; margin-top: .4rem; }
+    .scope-read .ch1 { color: #d4a800; font-weight: 700; }
+    .scope-read .ch2 { color: #1aa3c4; font-weight: 700; }
+    .scope-read .ch3 { color: #e8590c; font-weight: 700; }
+    .scope-read .warn { color: var(--colour-label); font-family: 'Atkinson Hyperlegible Next', sans-serif; font-size: .8rem; line-height: 1.5; display: block; margin-top: .3rem; }
+    .working { font-size: .9rem; line-height: 1.75; }
+    .working .step { padding: .35rem 0; border-bottom: 1px dashed var(--colour-border); }
+    .working .step:last-child { border-bottom: none; }
+    .working .n { display: inline-block; min-width: 1.6rem; color: var(--colour-label); font-weight: 700; }
+    .working .res { font-weight: 700; }
+    .working .sim { color: var(--colour-label); font-size: .8rem; white-space: nowrap; }
+    .working .note { color: var(--colour-label); font-size: .82rem; line-height: 1.6; margin-top: .6rem; }
+    .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; font-size: .85em; margin: 0 .15rem; }
+    .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .2rem; }
+    .v { color: var(--colour-voltage-label); font-weight: 700; }
+    .i { color: var(--colour-current); font-weight: 700; }
+    .r { color: var(--colour-resistor-labels); font-weight: 700; }
+    .d { color: var(--colour-diode); font-weight: 700; }
+    .live-state { font-family: 'Share Tech Mono', monospace; font-size: .85rem; color: var(--colour-text); }
+  </style>
+</head>
+
+<body>
+  <div class="crumb" id="crumb" data-current="Week 3: Full-Wave Rectifiers"></div>
+  <header>
+    <h1>Workshop Week 3</h1>
+    <p>Full-Wave Rectifiers · Centre-Tap &amp; Bridge · 1N4004s · 150 Ω Load · Peak, Average &amp; Current · Waveforms</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="back-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
+  </div>
+
+  <div class="wrap">
+    <div class="panel intro" id="intro"></div>
+
+    <div class="panel">
+      <div class="ctl-row">
+        <div><span class="seg-label">Circuit</span>
+          <div class="mode-seg" id="segMode" style="display:inline-flex">
+            <button type="button" data-mode="ct" class="active">Centre-tap</button>
+            <button type="button" data-mode="br">Bridge</button>
+          </div>
+        </div>
+        <div class="mode-seg"><button type="button" id="playBtn">Pause</button></div>
+        <span class="live-state">Slow motion: one 50 Hz cycle every 2 s</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">On the breadboard</div>
+      <svg id="bbSvg" viewBox="0 0 1000 975" role="img" aria-label="A breadboard full-wave rectifier, centre-tap or bridge, with transformer T1, ammeter A1, a 150 ohm load and voltmeters across the secondary and the load"></svg>
+    </div>
+
+    <div class="two-col">
+      <div class="panel ckt-panel">
+        <div class="panel-title">Circuit diagram</div>
+        <svg id="schSvg" viewBox="-10 0 680 340" role="img" aria-label="Circuit diagram with the meter readings"></svg>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Oscilloscope (DC coupled, slow motion)</div>
+        <svg id="scopeSvg" viewBox="0 0 600 360" role="img" aria-label="Oscilloscope: CH1 at X, CH2 the full-wave output"></svg>
+        <div class="scope-read" id="scopeRead"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Worked calculations</div>
+      <div class="working" id="working"></div>
+    </div>
+  </div>
+
+  <footer>Electronics // Cert III // UEEEC0075</footer>
+
+  <script>Shapes.use('circuit-components', 'diodes-led');</script>
+  <script>
+    function goBack(e) { e.preventDefault(); history.back(); }
+    if (history.length > 1) { document.getElementById('backLink').style.display = ''; }
+  </script>
+  <script>
+    // ═══════════════════ MODEL ═══════════════════
+    const VRMS = 15, VPK = VRMS * 1.414, F = 50, RL = 150;
+    const IS = 14.11e-9, N = 1.984, VT = 0.025852, RS = 0.03389;          // 1N4004 SPICE model
+    const SLOW = 100;                                                     // slow motion: one 50 Hz cycle takes 2 s
+    let mode = 'ct';                                                      // 'ct' centre-tap, 'br' bridge
+
+    const vs = t => VPK * Math.sin(2 * Math.PI * F * t);                  // X with respect to CT
+    const vd = i => N * VT * Math.log(i / IS + 1) + RS * i;               // one diode's drop at i amps
+    function pathCurrent(v, nd) {                                         // nd diodes + R_L across v volts
+      if (v <= 0) return 0;
+      let lo = 0, hi = v / RL;
+      for (let k = 0; k < 60; k++) {
+        const i = (lo + hi) / 2;
+        if (i * RL + nd * vd(i) > v) hi = i; else lo = i;
+      }
+      return (lo + hi) / 2;
+    }
+    const outCurrent = (t, m = mode) => pathCurrent(Math.abs(vs(t)), m === 'br' ? 2 : 1);
+    // A transformer end against the scope's 0 V: the centre tap, or in the bridge the output's −. v is that end's voltage
+    // across the winding. In the bridge the end sits one diode drop above the load voltage while it drives current,
+    // and one drop below 0 V (D4 or D3) on the other half.
+    function tapV(v, t, m) {
+      if (m === 'ct') return v;
+      const vl = outCurrent(t, m) * RL;
+      return v >= 0 ? (v + vl) / 2 : -(-v - vl) / 2;
+    }
+    const ch1 = (t, m = mode) => tapV(vs(t), t, m);                      // CH1: X
+    const ch3 = (t, m = mode) => tapV(-vs(t), t, m);                     // CH3: Y (centre-tap), or the CT input (bridge)
+    // one cycle, sampled per circuit: what the meters and the scope readouts show
+    const CYC = {};
+    ['ct', 'br'].forEach(m => {
+      const n = 2000; let sumV = 0, sumI = 0, pkOut = 0;
+      for (let k = 0; k < n; k++) {
+        const i = outCurrent(k / n / F, m);
+        sumI += i; sumV += i * RL; pkOut = Math.max(pkOut, i * RL);
+      }
+      CYC[m] = { vAvg: sumV / n, iAvg: sumI / n, pkOut, pkIn: VPK };
+    });
+    const mA = i => (i * 1000).toFixed(2);
+    const volts = v => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
+
+    // ═══════════════════ DRAWING HELPERS ═══════════════════
+    const NS = 'http://www.w3.org/2000/svg';
+    const el = (tag, attrs, parent, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; };
+    const RED = '#d32f2f', BLK = '#2a2a2a', MUTED = '#8a826f', ACX = '#ef6c00', ACY = '#8e44ad', NEG = '#1e63d6';
+    const CH3_C = '#ffa94d', CH3_LEAD = '#e8590c';                       // scope channel 3: orange
+
+    // ═══════════════════ THE BREADBOARD ═══════════════════
+    const P = 36, COLS = 22;
+    const X = c => 170 + c * P;
+    const ROW = { tp: 260, tn: 296, a: 356, b: 392, c: 428, d: 464, e: 500, f: 572, g: 608, h: 644, i: 680, j: 716 };
+    const CY = 536;
+    const bb = document.getElementById('bbSvg');
+    const live = { ds: { ct: {}, br: {} }, grp: {}, flow: { ct: {}, br: {} } };
+
+    function lead(d, colour, parent, w = 5) {
+      el('path', { d, stroke: 'rgba(255,255,255,.45)', 'stroke-width': w + 3, fill: 'none', 'stroke-linecap': 'round' }, parent);
+      return el('path', { d, stroke: colour, 'stroke-width': w, fill: 'none', 'stroke-linecap': 'round' }, parent);
+    }
+    const tip = (x, y, parent) => el('circle', { cx: x, cy: y, r: 5, fill: '#555' }, parent);
+
+    // a digital multimeter: coloured holster (green ammeter, red voltmeter), LCD, mode, and two jacks (red left, COM right).
+    // The jacks face the board: along the bottom for a meter above it, along the top for a meter below it.
+    const METER_EDGE = { A: '#2e9e4f', V: '#d32f2f' };
+    function meter(x, y, name, mode, jacksAt) {
+      const g = el('g', {}, bb), w = 150, h = 150, top = jacksAt === 'top', edge = METER_EDGE[name[0]];
+      const off = top ? 40 : 0;
+      el('rect', { x, y, width: w, height: h, rx: 14, fill: '#2b2f36', stroke: edge, 'stroke-width': 5 }, g);
+      el('text', { x: x + w / 2, y: y + 24 + off, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 'bold', fill: edge }, g, name);
+      el('rect', { x: x + 14, y: y + 34 + off, width: w - 28, height: 48, rx: 4, fill: '#c9d8b4' }, g);
+      const t = el('text', { x: x + w - 22, y: y + 70 + off, 'text-anchor': 'end', 'font-size': 30, 'font-weight': 'bold', fill: '#1b1b1b' }, g, '');
+      el('text', { x: x + w / 2, y: top ? y + 143 : y + 102, 'text-anchor': 'middle', 'font-size': 15, fill: '#e8e8e8' }, g, mode);
+      const jy = top ? y + 22 : y + h - 22;
+      const jr = { x: x + 30, y: jy }, jc = { x: x + w - 30, y: jy };
+      [[jr, '#c62828'], [jc, '#111']].forEach(([j, c]) => el('circle', { cx: j.x, cy: j.y, r: 10, fill: c, stroke: '#bbb', 'stroke-width': 2 }, g));
+      el('text', { x: jr.x + 16, y: jr.y + 4, 'font-size': 11, fill: '#ccc' }, g, mode.includes('mA') ? 'mA' : 'VΩ');
+      el('text', { x: jc.x - 16, y: jc.y + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#ccc' }, g, 'COM');
+      return { lcd: t, red: jr, com: jc };
+    }
+
+    // the bench transformer: a box with a mains lead, and its 15-0-15 V secondary on three terminals: X, CT and Y
+    function benchTransformer(x, y) {
+      const g = el('g', {}, bb);
+      lead(`M ${x + 40},${y} C ${x + 40},${y - 40} ${x + 10},${y - 40} ${x + 10},${y - 70}`, '#555', g, 7);   // mains lead
+      el('text', { x: x + 10, y: y - 78, 'font-size': 14, 'font-weight': 'bold', style: 'fill: var(--colour-text)' }, g, '240 V AC mains');
+      el('rect', { x, y, width: 150, height: 150, rx: 10, fill: '#5b6472', stroke: '#9aa5b5', 'stroke-width': 3 }, g);
+      [0, 1, 2, 3, 4, 5].forEach(k => el('line', { x1: x + 14, y1: y + 46 + k * 9, x2: x + 66, y2: y + 46 + k * 9, stroke: '#3d4450', 'stroke-width': 4 }, g));   // laminations
+      el('text', { x: x + 12, y: y + 26, 'font-size': 16, 'font-weight': 'bold', fill: '#f1f1f1' }, g, 'T1');
+      el('text', { x: x + 75, y: y + 134, 'text-anchor': 'middle', 'font-size': 13, fill: '#e8e8e8' }, g, '240 V : 15-0-15 V');
+      const tx = x + 128, ty = { X: y + 36, CT: y + 71, Y: y + 106 };
+      ['X', 'CT', 'Y'].forEach(k => {
+        el('circle', { cx: tx, cy: ty[k], r: 11, fill: '#e0c046', stroke: '#bbb', 'stroke-width': 2 }, g);
+        el('text', { x: tx - 18, y: ty[k] + 5, 'text-anchor': 'end', 'font-size': 15, 'font-weight': 'bold', fill: '#f1f1f1' }, g, k);
+      });
+      // polarity marks, left of the terminal letters (the leads leave to the right)
+      const mark = (yy, dx) => el('text', { x: tx - dx, y: yy + 7, 'text-anchor': 'end', 'font-size': 22, 'font-weight': 'bold', fill: RED, stroke: '#fff', 'stroke-width': 4, 'paint-order': 'stroke' }, g, '');
+      live.pol = { X: mark(ty.X, 38), CT: mark(ty.CT, 46), Y: mark(ty.Y, 38) };
+      return { X: { x: tx, y: ty.X }, CT: { x: tx, y: ty.CT }, Y: { x: tx, y: ty.Y } };
+    }
+
+    // a 1N4004 lying along a row from column c1 (anode) to c2 (cathode, band), with a live state label above it
+    function diode(g, c1, c2, y, name, m) {
+      const dx1 = X(c1), dx2 = X(c2), dcx = (dx1 + dx2) / 2, w = Math.min(80, dx2 - dx1 - 30);
+      el('path', { d: `M ${dx1},${y} L ${dx2},${y}`, stroke: '#9e9e9e', 'stroke-width': 3 }, g);
+      el('rect', { x: dcx - w / 2, y: y - 12, width: w, height: 24, rx: 5, fill: '#1c1c1c', stroke: '#000', 'stroke-width': 1 }, g);
+      el('rect', { x: dcx + w / 2 - 14, y: y - 12, width: 8, height: 24, fill: '#cfd3d8' }, g);
+      tip(dx1, y, g); tip(dx2, y, g);
+      live.ds[m][name] = el('text', { x: dcx, y: y - 22, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 'bold', stroke: '#f4f1ea', 'stroke-width': 6, 'paint-order': 'stroke', 'stroke-linejoin': 'round' }, g, '');
+    }
+
+    function buildBoard() {
+      // ── the breadboard ──
+      el('rect', { x: 180, y: 220, width: 810, height: 525, rx: 14, fill: '#f4f1ea', stroke: '#c9c2b2', 'stroke-width': 2 }, bb);
+      el('rect', { x: 188, y: CY - 18, width: 794, height: 36, fill: '#e2ddd0' }, bb);
+      [['tp', RED, -20], ['tn', NEG, 20]].forEach(([r, c, off]) =>
+        el('line', { x1: 192, y1: ROW[r] + off, x2: X(COLS) + 4, y2: ROW[r] + off, stroke: c, 'stroke-width': 3, opacity: .8 }, bb));
+      el('text', { x: X(COLS) + 16, y: ROW.tp + 7, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 'bold', fill: RED }, bb, 'X');
+      live.railTn = el('text', { x: X(COLS) + 16, y: ROW.tn + 6, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 'bold', fill: NEG }, bb, 'CT');
+      [1, 5, 10, 15, 20].forEach(c => el('text', { x: X(c), y: ROW.a - 18, 'text-anchor': 'middle', 'font-size': 13, fill: MUTED }, bb, c));
+      'abcdefghij'.split('').forEach(r => el('text', { x: 196, y: ROW[r] + 5, 'text-anchor': 'middle', 'font-size': 13, fill: MUTED }, bb, r));
+      for (let c = 1; c <= COLS; c++) {
+        'abcdefghij'.split('').forEach(r => el('rect', { x: X(c) - 6, y: ROW[r] - 6, width: 12, height: 12, rx: 2, fill: '#3b3b3b' }, bb));
+        if ((c - 1) % 6 !== 5) ['tp', 'tn'].forEach(r => el('rect', { x: X(c) - 6, y: ROW[r] - 6, width: 12, height: 12, rx: 2, fill: '#3b3b3b' }, bb));
+      }
+      el('text', { x: X(16), y: CY + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', fill: '#6d5f3c' }, bb, 'RL  150 Ω');
+
+      // ── T1, left of the board; X → top rail (col 1) in both circuits ──
+      const T = benchTransformer(10, 300);
+      const W = el('g', {}, bb);
+      lead(`M ${T.X.x},${T.X.y} C ${T.X.x + 40},${T.X.y} ${X(1) - 20},${ROW.tp} ${X(1)},${ROW.tp}`, ACX, W);
+
+      // ── meters: V1 across X–CT (red on the top rail, COM on T1's CT terminal), A1 from col 10 (+ out) to R_L (col 13) ──
+      const V1 = meter(20, 20, 'V1', 'AC V', 'bottom');
+      const A1 = meter(470, 20, 'A1', 'DC mA', 'bottom');
+      const V2 = meter(700, 800, 'V2', 'DC V', 'top');
+      live.A1 = A1.lcd; live.V1 = V1.lcd; live.V2 = V2.lcd;
+      // A1 caption (right of A1): the meter shows the average; the live line shows the current right now (set by show())
+      const cap = { 'font-size': 13, style: 'fill: var(--colour-label)' };
+      el('text', { x: 634, y: 62, ...cap }, bb, 'A1 = average');
+      el('text', { x: 634, y: 79, ...cap }, bb, 'of the pulses');
+      el('text', { x: 634, y: 104, ...cap }, bb, 'right now:');
+      live.iNow = el('text', { x: 634, y: 126, 'font-size': 20, 'font-weight': 'bold', fill: '#2e9e4f' }, bb, '');
+
+      lead(`M ${V1.red.x},${V1.red.y} C ${V1.red.x},215 ${X(2)},215 ${X(2)},${ROW.tp}`, RED, W, 4);
+      lead(`M ${V1.com.x},${V1.com.y} C ${V1.com.x + 40},230 ${T.CT.x + 34},${T.CT.y - 40} ${T.CT.x + 4},${T.CT.y - 4}`, BLK, W, 4);
+      lead(`M ${A1.red.x},${A1.red.y} C ${A1.red.x},250 ${X(10)},250 ${X(10)},${ROW.a}`, RED, W);
+      lead(`M ${A1.com.x},${A1.com.y} C ${A1.com.x},260 ${X(13)},260 ${X(13)},${ROW.a}`, BLK, W);
+      lead(`M ${X(10)},${ROW.e} L ${X(10)},${ROW.f}`, RED, W, 6);                                     // jumper across the gap: the + side, top and bottom
+      lead(`M ${X(19)},${ROW.a} L ${X(19)},${ROW.tn}`, BLK, W, 6);                                    // jumper to the − rail
+      [[X(1), ROW.tp], [X(2), ROW.tp], [X(10), ROW.a], [X(13), ROW.a], [X(10), ROW.e], [X(10), ROW.f], [X(19), ROW.a], [X(19), ROW.tn]].forEach(([x, y]) => tip(x, y, W));
+
+      // ── CENTRE-TAP wiring: CT → − rail, X rail → D1 (row c), Y → D2 (row h) ──
+      const gc = live.grp.ct = el('g', {}, bb);
+      lead(`M ${T.CT.x},${T.CT.y} C ${T.CT.x + 40},${T.CT.y} ${X(1) - 30},${ROW.tn} ${X(1)},${ROW.tn}`, BLK, gc);
+      lead(`M ${T.Y.x},${T.Y.y} C ${T.Y.x + 90},${T.Y.y} ${X(4)},${ROW.f - 90} ${X(4)},${ROW.f}`, ACY, gc);
+      lead(`M ${X(4)},${ROW.tp} L ${X(4)},${ROW.a}`, ACX, gc, 6);                                    // jumper: X rail → D1's anode
+      [[X(1), ROW.tn], [X(4), ROW.f], [X(4), ROW.tp], [X(4), ROW.a]].forEach(([x, y]) => tip(x, y, gc));
+      diode(gc, 4, 10, ROW.c, 'D1', 'ct');
+      diode(gc, 4, 10, ROW.h, 'D2', 'ct');
+      el('text', { x: X(6), y: CY + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', fill: '#6d5f3c' }, gc, 'D1, D2  1N4004');
+
+      // ── BRIDGE wiring: CT → col 7 row j (Y not used), X rail → col 7 upper; − rail → col 4 (the − output) ──
+      const gb = live.grp.br = el('g', {}, bb);
+      const ctPath = live.ctPath = `M ${T.CT.x},${T.CT.y} C ${T.CT.x + 72},${T.CT.y} 175,775 260,775 L ${X(7) - 30},775 C ${X(7)},775 ${X(7)},${ROW.j + 20} ${X(7)},${ROW.j}`;
+      lead(ctPath, ACY, gb);                                                                         // CT runs under the board, clear of the diodes
+      lead(`M ${X(7)},${ROW.tp} L ${X(7)},${ROW.a}`, ACX, gb, 6);                                    // jumper: X rail → bridge input A
+      lead(`M ${X(4)},${ROW.tn} L ${X(4)},${ROW.a}`, BLK, gb, 6);                                    // jumper: − output → − rail
+      lead(`M ${X(4)},${ROW.e} L ${X(4)},${ROW.f}`, BLK, gb, 6);                                     // jumper across the gap: the − side
+      [[X(7), ROW.j], [X(7), ROW.tp], [X(7), ROW.a], [X(4), ROW.tn], [X(4), ROW.a], [X(4), ROW.e], [X(4), ROW.f]].forEach(([x, y]) => tip(x, y, gb));
+      diode(gb, 4, 7, ROW.c, 'D4', 'br'); diode(gb, 7, 10, ROW.c, 'D1', 'br');
+      diode(gb, 4, 7, ROW.h, 'D3', 'br'); diode(gb, 7, 10, ROW.h, 'D2', 'br');
+      el('text', { x: X(6), y: CY + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#e2ddd0', 'stroke-width': 6, 'paint-order': 'stroke' }, gb, 'D1–D4  1N4004');
+      el('text', { x: T.Y.x - 34, y: T.Y.y + 5, 'text-anchor': 'end', 'font-size': 12, 'font-style': 'italic', fill: '#e8e8e8' }, gb, 'not used');
+
+      // ── R_L (row d, col 13 → 19): 150 Ω = brown, green, brown, gold ──
+      const r = el('g', {}, bb), rcx = (X(13) + X(19)) / 2;
+      el('path', { d: `M ${X(13)},${ROW.d} L ${X(19)},${ROW.d}`, stroke: '#9e9e9e', 'stroke-width': 3 }, r);
+      el('rect', { x: rcx - 46, y: ROW.d - 13, width: 92, height: 26, rx: 11, fill: '#e3c99a', stroke: '#a8874f', 'stroke-width': 1.5 }, r);
+      [[-30, '#7b4a2a'], [-16, '#2e8b3e'], [-2, '#7b4a2a'], [26, '#c9a227']].forEach(([dx, c]) =>
+        el('rect', { x: rcx + dx, y: ROW.d - 13, width: 8, height: 26, fill: c }, r));
+      tip(X(13), ROW.d, r); tip(X(19), ROW.d, r);
+
+      // ── V2 leads (below): red col 13 row e, COM col 19 row e ──
+      const L = el('g', {}, bb);
+      lead(`M ${V2.red.x},${V2.red.y} C ${V2.red.x},640 ${X(13)},640 ${X(13)},${ROW.e}`, RED, L, 4);
+      lead(`M ${V2.com.x},${V2.com.y} C ${V2.com.x},640 ${X(19)},640 ${X(19)},${ROW.e}`, BLK, L, 4);
+      [[X(13), ROW.e], [X(19), ROW.e]].forEach(([x, y]) => tip(x, y, L));
+
+      // ── mini scopes on the probes, same settings as the big scope: CH1 on the top rail (TP1 = X), CH2 at the top of
+      //    R_L (TP2), and below the board CH3 (TP3) on the other transformer end: Y (centre-tap, col 4) or CT (bridge, col 7) ──
+      const S = el('g', {}, bb);
+      live.minis = [];
+      const MW = 150, MH = 140;                                           // mini scope size
+      function miniScope(mx, my, c, name, f) {
+        const sx = mx + 10, sy = my + 28, sw = 130, sh = 92, cx = mx + MW / 2;
+        el('rect', { x: mx, y: my, width: MW, height: MH, rx: 10, fill: '#1d2430', stroke: c, 'stroke-width': 3 }, S);
+        el('text', { x: cx, y: my + 19, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 'bold', fill: c }, S, name);
+        el('rect', { x: sx, y: sy, width: sw, height: sh, fill: '#0c1a14' }, S);
+        for (let k = 1; k < 10; k++) el('line', { x1: sx + k * sw / 10, y1: sy, x2: sx + k * sw / 10, y2: sy + sh, stroke: '#24493a', 'stroke-width': 1 }, S);
+        for (let k = 1; k < 8; k++) el('line', { x1: sx, y1: sy + k * sh / 8, x2: sx + sw, y2: sy + k * sh / 8, stroke: k === 4 ? '#3c6f58' : '#24493a', 'stroke-width': 1 }, S);
+        el('text', { x: cx, y: my + MH - 6, 'text-anchor': 'middle', 'font-size': 10, fill: '#c8ccd2' }, S, '10 V/div · 5 ms/div');
+        // 10 V/div with 0 V on the centre line, 5 ms/div (50 ms across), as on the big scope
+        const m = { f, xOf: t => sx + t / 0.05 * sw, yOf: v => sy + sh / 2 - v / 10 * sh / 8 };
+        m.pts = upTo => { const a = []; for (let k = 0; k <= 200; k++) { const t = k / 200 * 0.05; if (t > upTo) break; a.push(`${m.xOf(t).toFixed(1)},${m.yOf(f(t)).toFixed(1)}`); } return a.join(' '); };
+        m.ghost = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': 1.5, opacity: .25 }, S);
+        m.line = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-linejoin': 'round' }, S);
+        m.dot = el('circle', { r: 2.5, fill: '#fff' }, S);
+        live.minis.push(m);
+      }
+      [[X(7), ROW.tp, 290, '#f5d453', '#d4a800', 'CH1 · TP1', t => ch1(t), 0],
+       [X(13), ROW.b, 800, '#7fdcf2', '#1aa3c4', 'CH2 · TP2', t => outCurrent(t) * RL, 70]].forEach(([px, py, mx, c, lc, name, f, kick]) => {
+        const my = 22, cx = mx + MW / 2;
+        lead(`M ${px},${py} C ${px + kick},${py - 60} ${cx},${my + MH + 40} ${cx},${my + MH}`, lc, S, 4);
+        tip(px, py, S);
+        miniScope(mx, my, c, name, f);
+      });
+      // CH3's probe lead belongs to each circuit's wiring (Y at col 4 row i, or CT at col 7 row i)
+      const m3 = { x: 470, y: 800 }, c3x = m3.x + MW / 2;
+      [[gc, 4], [gb, 7]].forEach(([g, col]) => {
+        const px = X(col), py = ROW.i;
+        lead(`M ${px},${py} C ${px + 60},${py + 20} ${c3x},${m3.y - 60} ${c3x},${m3.y}`, CH3_LEAD, g, 4);
+        tip(px, py, g);
+      });
+      miniScope(m3.x, m3.y, CH3_C, 'CH3 · TP3', t => ch3(t));
+
+      // ── conventional current: dashes moved by tick(), drawn along the direction of flow.
+      //    Each circuit has a path for each half cycle (pos: X positive, neg: X negative) and the shared load path ──
+      const cur = 'var(--colour-current)';
+      const flowGroup = () => el('g', { fill: 'none', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-dasharray': '2 16', 'pointer-events': 'none' }, bb);
+      const add = (list) => { const g = flowGroup(); list.forEach(([d, c]) => el('path', { d, style: `stroke: ${c}` }, g)); return g; };
+      const xIn = `M ${T.X.x},${T.X.y} C ${T.X.x + 40},${T.X.y} ${X(1) - 20},${ROW.tp} ${X(1)},${ROW.tp}`;
+      const xOut = `M ${X(1)},${ROW.tp} C ${X(1) - 20},${ROW.tp} ${T.X.x + 40},${T.X.y} ${T.X.x},${T.X.y}`;
+      const load = [`M ${X(10)},${ROW.c} L ${X(10)},${ROW.a} C ${X(10)},250 ${A1.red.x},250 ${A1.red.x},${A1.red.y}`, cur],
+            load2 = [`M ${A1.com.x},${A1.com.y} C ${A1.com.x},260 ${X(13)},260 ${X(13)},${ROW.a} L ${X(13)},${ROW.d} L ${X(19)},${ROW.d} L ${X(19)},${ROW.tn}`, cur];
+      // centre-tap: X+ → D1; Y+ → D2; then A1 → R_L → − rail → CT
+      live.flow.ct.pos = add([[xIn, cur], [`M ${X(1)},${ROW.tp} L ${X(4)},${ROW.tp}`, RED], [`M ${X(4)},${ROW.tp} L ${X(4)},${ROW.c} L ${X(10)},${ROW.c}`, cur]]);
+      live.flow.ct.neg = add([[`M ${T.Y.x},${T.Y.y} C ${T.Y.x + 90},${T.Y.y} ${X(4)},${ROW.f - 90} ${X(4)},${ROW.f}`, cur],
+                              [`M ${X(4)},${ROW.f} L ${X(4)},${ROW.h} L ${X(10)},${ROW.h} L ${X(10)},${ROW.c}`, cur]]);
+      live.flow.ct.load = add([load, load2, [`M ${X(19)},${ROW.tn} L ${X(1)},${ROW.tn}`, NEG],
+                               [`M ${X(1)},${ROW.tn} C ${X(1) - 30},${ROW.tn} ${T.CT.x + 40},${T.CT.y} ${T.CT.x},${T.CT.y}`, cur]]);
+      // bridge: X+ → D1 → load → D3 → CT; CT+ → D2 → load → D4 → X
+      const ctIn = live.ctPath;
+      const ctOut = `M ${X(7)},${ROW.j} C ${X(7)},${ROW.j + 20} ${X(7)},775 ${X(7) - 30},775 L 260,775 C 175,775 ${T.CT.x + 72},${T.CT.y} ${T.CT.x},${T.CT.y}`;
+      live.flow.br.pos = add([[xIn, cur], [`M ${X(1)},${ROW.tp} L ${X(7)},${ROW.tp}`, RED], [`M ${X(7)},${ROW.tp} L ${X(7)},${ROW.c} L ${X(10)},${ROW.c}`, cur],
+                              [`M ${X(4)},${ROW.tn} L ${X(4)},${ROW.h} L ${X(7)},${ROW.h} L ${X(7)},${ROW.j}`, cur], [ctOut, cur]]);
+      live.flow.br.neg = add([[ctIn, cur], [`M ${X(7)},${ROW.j} L ${X(7)},${ROW.h} L ${X(10)},${ROW.h} L ${X(10)},${ROW.c}`, cur],
+                              [`M ${X(4)},${ROW.tn} L ${X(4)},${ROW.c} L ${X(7)},${ROW.c} L ${X(7)},${ROW.tp}`, cur], [`M ${X(7)},${ROW.tp} L ${X(1)},${ROW.tp}`, RED], [xOut, cur]]);
+      live.flow.br.load = add([load, load2, [`M ${X(19)},${ROW.tn} L ${X(4)},${ROW.tn}`, NEG]]);
+    }
+
+    // ═══════════════════ CIRCUIT DIAGRAMS ═══════════════════
+    const sch = document.getElementById('schSvg');
+    const ser = 'var(--colour-series)';
+    const wire = pts => el('polyline', { points: pts, fill: 'none', style: `stroke: ${ser}`, 'stroke-width': 2 }, sch);
+    const dot = (x, y) => el('circle', { cx: x, cy: y, r: 4.5, style: `fill: ${ser}` }, sch);
+    const txt = (x, y, cls, s, anchor = 'middle', extra = {}) => el('text', { x, y, 'text-anchor': anchor, class: cls, ...extra }, sch, s);
+    const tag = (x, y, html, anchor = 'center') => {
+      const fo = el('foreignObject', { x: anchor === 'center' ? x - 80 : x, y, width: 160, height: 30 }, sch);
+      fo.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" style="text-align:${anchor === 'center' ? 'center' : 'left'};font-family:'Share Tech Mono',monospace;font-size:16px">${html}</div>`;
+    };
+    function ammeter(x, y) {
+      el('circle', { cx: x, cy: y, r: 17, style: 'fill: var(--colour-component-fill); stroke: var(--colour-current)', 'stroke-width': 2 }, sch);
+      el('text', { x, y: y + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', style: 'fill: var(--colour-current)' }, sch, 'A');
+      txt(x, y - 30, 'ckt-pin', 'A1'); txt(x - 26, y - 10, 'ckt-pin', '+'); txt(x + 26, y - 10, 'ckt-pin', '−');
+    }
+    function drawSchematic() {
+      sch.replaceChildren();
+      const c = CYC[mode];
+      if (mode === 'ct') {
+        // T1 centred on (90,165): X (130,129), CT (130,165), Y (130,201)
+        wire('130,129 130,50 520,50 520,165 130,165');                   // X → D1 → junction → A1 → R_L → back to CT
+        wire('130,201 130,280 360,280 360,50');                          // Y → D2 → up to the junction (crosses the CT wire, no join)
+        wire('50,129 20,129'); wire('50,201 20,201');                     // mains
+        el('use', { href: '#transformer-ct-shape', transform: 'translate(90,165)' }, sch);
+        dot(360, 50);
+        txt(90, 115, 'ckt-pin', 'T1');
+        txt(14, 170, 'ckt-value', '240 V', 'middle', { transform: 'rotate(-90 14 170)' });
+        txt(140, 150, 'ckt-value', '15 V', 'start'); txt(140, 192, 'ckt-value', '15 V', 'start');
+        el('use', { href: '#diode-right', transform: 'translate(250,50)' }, sch);
+        txt(250, 24, 'ckt-diode-label', 'D1'); txt(250, 86, 'ckt-value', '1N4004');
+        el('use', { href: '#diode-right', transform: 'translate(250,280)' }, sch);
+        txt(250, 316, 'ckt-diode-label', 'D2'); txt(250, 262, 'ckt-value', '1N4004');
+        ammeter(440, 50);
+        el('g', { transform: 'translate(520,78)' }, sch).appendChild(el('use', { href: '#resistor-vertical' }));
+        txt(500, 128, 'ckt-r-label', 'RL', 'end'); txt(542, 128, 'ckt-value', '150 Ω', 'start');
+        tag(436, 70, `<span class="i">A1</span> = ${mA(c.iAvg)} mA`);
+        tag(145, 96, `<span class="v">V1</span> = ${volts(VRMS)} V AC`, 'left');
+        tag(440, 176, `<span class="v">V2</span> = ${volts(c.vAvg)} V DC`);
+      } else {
+        // T1 (one 15 V winding used) centred on (90,130): ends (130,94) and (130,166). Bridge nodes: top (360,60) input,
+        // bottom (360,200) input, right (430,130) + output, left (290,130) − output (earthed)
+        wire('130,94 130,36 360,36 360,60');                             // T1 top → bridge top
+        wire('130,166 130,250 360,250 360,200');                         // T1 bottom → bridge bottom
+        wire('360,60 430,130 360,200 290,130 360,60');                   // the bridge (diodes on top)
+        wire('430,130 590,130 590,290 270,290 270,130 290,130');          // + out → A1 → R_L → − out
+        wire('50,94 20,94'); wire('50,166 20,166');                       // mains
+        el('use', { href: '#transformer-shape', transform: 'translate(90,130)' }, sch);
+        el('use', { href: '#ground-shape', transform: 'translate(270,290)' }, sch);
+        [[360, 60], [360, 200], [430, 130], [290, 130], [270, 290]].forEach(([x, y]) => dot(x, y));
+        txt(90, 80, 'ckt-pin', 'T1');
+        txt(14, 130, 'ckt-value', '240 V', 'middle', { transform: 'rotate(-90 14 130)' });
+        txt(140, 136, 'ckt-value', '15 V', 'start');
+        [['D4', 325, 95, -45, 302, 86, 'end'], ['D1', 395, 95, 45, 418, 86, 'start'],
+         ['D3', 325, 165, 45, 302, 186, 'end'], ['D2', 395, 165, -45, 418, 186, 'start']].forEach(([n, x, y, rot, lx, ly, a]) => {
+          el('use', { href: '#diode-right', transform: `translate(${x},${y}) rotate(${rot})` }, sch);
+          txt(lx, ly, 'ckt-diode-label', n, a);
+        });
+        txt(360, 330, 'ckt-value', 'D1–D4 1N4004');
+        ammeter(500, 130);
+        el('g', { transform: 'translate(590,170)' }, sch).appendChild(el('use', { href: '#resistor-vertical' }));
+        txt(570, 215, 'ckt-r-label', 'RL', 'end'); txt(612, 215, 'ckt-value', '150 Ω', 'start');
+        tag(500, 150, `<span class="i">A1</span> = ${mA(c.iAvg)} mA`);
+        tag(140, 4, `<span class="v">V1</span> = ${volts(VRMS)} V AC`, 'left');
+        tag(460, 258, `<span class="v">V2</span> = ${volts(c.vAvg)} V DC`);
+      }
+    }
+
+    // ═══════════════════ OSCILLOSCOPE ═══════════════════
+    // 10 × 8 divisions of 40 px; both channels 10 V/div, DC coupled, 0 V on the centre line; 5 ms/div (50 ms across)
+    const scope = document.getElementById('scopeSvg');
+    const SX = 66, SY = 20, DIV = 40, GND_Y = SY + 4 * DIV, VDIV = 10, TDIV = 0.005, SWEEP = 10 * TDIV;
+    const yOf = v => GND_Y - v / VDIV * DIV, xOf = t => SX + t / TDIV * DIV;
+    const beam = {};
+    function buildScope() {
+      el('rect', { x: SX - 8, y: SY - 8, width: 10 * DIV + 16, height: 8 * DIV + 16, rx: 10, fill: '#1d2430' }, scope);
+      el('rect', { x: SX, y: SY, width: 10 * DIV, height: 8 * DIV, fill: '#0c1a14' }, scope);
+      for (let k = 1; k < 10; k++) el('line', { x1: SX + k * DIV, y1: SY, x2: SX + k * DIV, y2: SY + 8 * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
+      for (let k = 1; k < 8; k++) el('line', { x1: SX, y1: SY + k * DIV, x2: SX + 10 * DIV, y2: SY + k * DIV, stroke: k === 4 ? '#3c6f58' : '#24493a', 'stroke-width': 1 }, scope);
+      el('text', { x: SX - 12, y: GND_Y + 5, 'text-anchor': 'end', 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, '0 V ▸');
+      const side = SX + 10 * DIV + 20;
+      [['CH1', '#f5d453', 'TP1'], ['CH2', '#7fdcf2', 'TP2'], ['CH3', CH3_C, 'TP3']].forEach(([n, c, tp], k) => {
+        el('text', { x: side, y: SY + 22 + k * 70, 'font-size': 16, 'font-weight': 'bold', fill: c }, scope, n + ' · ' + tp);
+        el('text', { x: side, y: SY + 42 + k * 70, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, VDIV + ' V/div');
+        el('text', { x: side, y: SY + 60 + k * 70, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, 'DC');
+      });
+      el('text', { x: side, y: SY + 240, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, '5 ms/div');
+      // full traces (faint, the screen's persistence) and the bright traces drawn up to the beam
+      beam.pts = (f, upTo) => { const a = []; for (let k = 0; k <= 400; k++) { const t = k / 400 * SWEEP; if (t > upTo) break; a.push(`${xOf(t).toFixed(1)},${yOf(f(t)).toFixed(1)}`); } return a.join(' '); };
+      beam.f = [t => ch1(t), t => outCurrent(t) * RL, t => ch3(t)];
+      // drawn CH1 (widest), CH3, then CH2 on top, so a trace lying over another still shows
+      [[0, '#f5d453', 5], [2, CH3_C, 4], [1, '#7fdcf2', 2.5]].forEach(([k, c, w]) => {
+        beam['ghost' + k] = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': 2, opacity: .25 }, scope);
+        beam['line' + k] = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': w, 'stroke-linejoin': 'round' }, scope);
+        beam['dot' + k] = el('circle', { r: 4, fill: '#fff' }, scope);
+      });
+    }
+    function scopeText() {
+      const c = CYC[mode];
+      const tail = `Output period: 2 div × 5 ms = 10 ms, so f = ${2 * F} Hz: two output pulses per mains cycle`;
+      document.getElementById('scopeRead').innerHTML = mode === 'ct'
+        ? `<span class="ch1">CH1</span> TP1 (X): peak ${volts(c.pkIn)} V (${(c.pkIn / VDIV).toFixed(1)} div), ${volts(2 * c.pkIn)} V p-p<br>` +
+          `<span class="ch2">CH2</span> TP2 (load): peak ${volts(c.pkOut)} V, a pulse on every half cycle (D1, then D2)<br>` +
+          `<span class="ch3">CH3</span> TP3 (Y): peak ${volts(c.pkIn)} V, always the opposite of X: D2 conducts on its positive peaks<br>` + tail
+        : `<span class="ch1">CH1</span> TP1 (X): up to ${volts((VPK + c.pkOut) / 2)} V, then about −${volts((VPK - c.pkOut) / 2)} V while D4 conducts<br>` +
+          `<span class="ch2">CH2</span> TP2 (load): peak ${volts(c.pkOut)} V, a pulse on every half cycle (D1 + D3, then D2 + D4)<br>` +
+          `<span class="ch3">CH3</span> TP3 (CT): the mirror of CH1: up to ${volts((VPK + c.pkOut) / 2)} V while D2 + D4 conduct, then about −${volts((VPK - c.pkOut) / 2)} V (D3)<br>` + tail +
+          `<span class="warn">In the bridge, the scope's 0 V is the output's −, not the transformer, so neither CH1 nor CH3 shows the whole secondary: use V1 for that.
+           Never clip the scope's ground lead onto a transformer terminal here: it would short out D3 or D4.</span>`;
+    }
+
+    // ═══════════════════ WORKED CALCULATIONS ═══════════════════
+    const frac = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</span></span>`;
+    const step = (n, html, meter) => `<div class="step"><span class="n">${n}</span>${html}${meter ? ` <span class="sim">(${meter})</span>` : ''}</div>`;
+    const V = s => `<span class="v">${s}</span>`, I = s => `<span class="i">${s}</span>`, res = s => `<span class="res">${s}</span>`;
+    function drawWorking() {
+      const c = CYC[mode], vpk = 21.21;
+      const ct = mode === 'ct';
+      // centre-tap: − 0.6; × 0.636; ÷ 150; × 0.636; PIV over 30 V.  bridge: − 1.2; × 0.636; ÷ 150; × 0.636; PIV over 15 V
+      const vmax = ct ? 20.61 : 20.01, vav = ct ? 13.11 : 12.73, imax = ct ? 137.4 : 133.4, iav = ct ? 87.39 : 84.84;
+      const drop = ct ? '0.6' : '1.2';
+      document.getElementById('working').innerHTML =
+          step('1', `${ct ? 'Each half of the secondary' : 'The 15 V winding'}: ${V('V<sub>s(pk)</sub>')} = ${V('V<sub>s(RMS)</sub>')} × 1.414 = 15 V × 1.414 = ${res(vpk + ' V')}`, `V1 = ${volts(VRMS)} V AC${ct ? `; scope CH1 peak: ${volts(c.pkIn)} V` : ''}`)
+        + step('2', `${ct ? 'Only one diode conducts at a time' : 'Two diodes conduct at a time (D1 + D3, or D2 + D4)'}: ${V('V<sub>out(max)</sub>')} = ${V('V<sub>s(pk)</sub>')} − ${drop} V = ${vpk} V − ${drop} V = ${res(vmax + ' V')}`, `scope CH2 peak: ${volts(c.pkOut)} V`)
+        + step('3', `${V('V<sub>out(av)</sub>')} = ${V('V<sub>out(max)</sub>')} × 0.636 = ${vmax} V × 0.636 = ${res(vav + ' V')}`, `meter: V2 = ${volts(c.vAvg)} V DC`)
+        + step('4', `${I('I<sub>out(max)</sub>')} = ${frac(V('V<sub>out(max)</sub>'), '<span class="r">R<sub>L</sub></span>')} = ${frac(vmax + ' V', '150 Ω')} = ${res(imax + ' mA')}`)
+        + step('5', `${I('I<sub>out(av)</sub>')} = ${I('I<sub>out(max)</sub>')} × 0.636 = ${imax} mA × 0.636 = ${res(iav + ' mA')}`, `meter: A1 = ${mA(c.iAvg)} mA`)
+        + `<div class="note">A1 can't follow 100 pulses a second, so it shows their <b>average</b>. The real current rises to about ${imax} mA (step 4) and falls to 0 at the end of every half cycle,
+           but ${ct ? 'D2 picks up where D1 leaves off' : 'D2 and D4 pick up where D1 and D3 leave off'}, so there is no long gap as in the half-wave circuit: the average is twice as big (× 0.636 instead of × 0.318).
+           The caption beside A1 on the board shows the current right now.</div>`
+        + step('6', `Output frequency: one pulse every 10 ms (2 div at 5 ms/div), f = ${frac('1 s', '10 ms')} = ${res('100 Hz')}, twice the mains`)
+        + (ct
+          ? step('7', `PIV = ${V('V<sub>s(pk)</sub>')} of the <b>whole</b> secondary: while D1 blocks, X is at −${vpk} V and D2 (conducting) connects D1's cathode to Y at +${vpk} V, so both halves are across D1. 30 V × 1.414 = ${res('42.42 V')}, twice the half-wave circuit's. A 1N4004 is rated 400 V ✓`)
+          : step('7', `PIV = ${V('V<sub>s(pk)</sub>')} = ${res(vpk + ' V')}: while D1 and D3 conduct, D2 and D4 each have the 15 V winding across them. Half the centre-tap circuit's PIV, and the transformer only needs one 15 V winding for the same output. A 1N4004 is rated 400 V ✓`))
+        + `<div class="note">Why the readings differ a little: the meters average the pulses, and a real 1N4004 drops nearer 0.8 V at the ${Math.round(imax)} mA peak rather than 0.6 V${ct ? '' : ' (and there are two in the path)'}, so the output peak and average come out slightly lower. Readings within a few percent of the calculation are what you should expect.</div>`;
+    }
+
+    // ═══════════════════ INTRO ═══════════════════
+    function drawIntro() {
+      document.getElementById('intro').innerHTML = mode === 'ct'
+        ? `<p><b>Centre-tap.</b> Transformer <b>T1</b> has a <b>centre-tapped</b> secondary: <b>15 V AC</b> from X to the centre tap (CT), and another 15 V from CT to Y,
+           always opposite in polarity. When X is positive, <b>D1</b> conducts; when Y is positive, <b>D2</b> does. Either way the current goes the
+           same way through the <b>150 Ω</b> load, so it gets a pulse on <b>every</b> half cycle.</p>
+           <p>Ammeter <b>A1</b> (DC mA) is in series with the load, <b>V1</b> (AC V) measures X to CT and <b>V2</b> (DC V) the load. The scope shows X (CH1), the load (CH2) and Y (CH3).
+           The circuit runs in slow motion: watch the current switch between D1 and D2. Use the switch to rewire it as a <b>bridge</b>. Worked calculations are at the bottom of the page.</p>`
+        : `<p><b>Bridge.</b> The same transformer, rewired: only X and CT are used, a single <b>15 V</b> winding (Y is not connected). Four diodes steer the current:
+           when X is positive, it flows through <b>D1</b>, the load and <b>D3</b>; when X is negative, through <b>D2</b>, the load and <b>D4</b>.
+           The load gets a pulse on every half cycle from a winding half the size, at the cost of a second diode drop.</p>
+           <p>The meters, CH1 and CH2 are where they were; CH3 now looks at the CT input. The output's − is now the − rail, the 0 V (earthed) side of the circuit. Use the switch to go back to the <b>centre-tap</b> circuit.</p>`;
+    }
+
+    // ═══════════════════ ANIMATION ═══════════════════
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let playing = !still, simT = 0.0049, last = null, dashOff = 0;
+    function show(t) {
+      const v = vs(t), i = outCurrent(t);
+      // scope: the beam's place in the 50 ms sweep
+      const ts = t % SWEEP;
+      [0, 1, 2].forEach(k => {
+        beam['line' + k].setAttribute('points', beam.pts(beam.f[k], ts));
+        beam['dot' + k].setAttribute('cx', xOf(ts)); beam['dot' + k].setAttribute('cy', yOf(beam.f[k](ts)));
+      });
+      live.minis.forEach(m => { m.line.setAttribute('points', m.pts(ts)); m.dot.setAttribute('cx', m.xOf(ts)); m.dot.setAttribute('cy', m.yOf(m.f(ts))); });
+      // terminal polarity, which diodes conduct, and the current
+      const pos = v > 0.05, neg = v < -0.05, ct = mode === 'ct';
+      const other = ct ? 'Y' : 'CT';
+      Object.values(live.pol).forEach(p => p.textContent = '');
+      const setPol = (k, plus) => { live.pol[k].textContent = plus ? '+' : '−'; live.pol[k].setAttribute('fill', plus ? RED : NEG); };
+      if (pos || neg) { setPol('X', pos); setPol(other, neg); }
+      const on = i > 1e-4, onP = on && pos, onN = on && neg;
+      const fl = live.flow[mode];
+      fl.pos.style.display = onP ? '' : 'none'; fl.neg.style.display = onN ? '' : 'none'; fl.load.style.display = on ? '' : 'none';
+      const conducting = ct ? { D1: onP, D2: onN } : { D1: onP, D3: onP, D2: onN, D4: onN };
+      Object.entries(live.ds[mode]).forEach(([n, t]) => {
+        const c = conducting[n];
+        t.textContent = ct ? n + (c ? ' conducting' : ' blocking') : n + (c ? ' on' : ' off');
+        t.setAttribute('fill', c ? '#2e7d32' : '#c62828');
+      });
+      live.iNow.textContent = (i * 1000).toFixed(0) + ' mA';
+      return i;
+    }
+    function tick(now) {
+      if (last === null) last = now;
+      const dt = (now - last) / 1000; last = now;
+      if (playing) simT += dt / SLOW;
+      const i = show(simT);
+      dashOff -= dt * 90 * i / 0.137;                                       // dashes move with the current (fast at the 137 mA peak)
+      ['ct', 'br'].forEach(m => Object.values(live.flow[m]).forEach(g => g.setAttribute('stroke-dashoffset', dashOff.toFixed(1))));
+      requestAnimationFrame(tick);
+    }
+
+    // ═══════════════════ CIRCUIT SWITCH ═══════════════════
+    function setMode(m) {
+      mode = m;
+      document.querySelectorAll('#segMode button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+      ['ct', 'br'].forEach(k => {
+        live.grp[k].style.display = k === m ? '' : 'none';
+        Object.values(live.flow[k]).forEach(g => g.style.display = 'none');
+      });
+      live.railTn.textContent = m === 'ct' ? 'CT' : '−';
+      live.railTn.setAttribute('font-size', m === 'ct' ? 13 : 20);
+      const c = CYC[m];
+      live.A1.textContent = mA(c.iAvg);
+      live.V1.textContent = volts(VRMS);
+      live.V2.textContent = volts(c.vAvg);
+      [0, 1, 2].forEach(k => beam['ghost' + k].setAttribute('points', beam.pts(beam.f[k], SWEEP)));
+      live.minis.forEach(mm => mm.ghost.setAttribute('points', mm.pts(1)));
+      drawSchematic(); drawWorking(); drawIntro(); scopeText();
+      show(simT);
+    }
+    document.querySelectorAll('#segMode button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+    const playBtn = document.getElementById('playBtn');
+    playBtn.textContent = playing ? 'Pause' : 'Play';
+    playBtn.addEventListener('click', () => { playing = !playing; playBtn.textContent = playing ? 'Pause' : 'Play'; });
+
+    // ═══════════════════ CENTRE THE DIAGRAM ═══════════════════
+    // Fit the circuit diagram's viewBox to what is actually drawn (reading labels measured by their text, not their
+    // 160-wide boxes), so the drawing sits centred in its panel. Re-run after every redraw and once the web font loads.
+    function fitSch(pad = 16) {
+      const ctm = sch.getScreenCTM();
+      if (!ctm || !sch.getBoundingClientRect().width) return;
+      const inv = ctm.inverse(), range = document.createRange();
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      for (const n of sch.children) {
+        let r;
+        if (n.tagName === 'foreignObject') { range.selectNodeContents(n.firstElementChild); r = range.getBoundingClientRect(); }
+        else r = n.getBoundingClientRect();
+        if (!r.width && !r.height) continue;
+        [[r.left, r.top], [r.right, r.bottom]].forEach(([px, py]) => {
+          const p = new DOMPoint(px, py).matrixTransform(inv);
+          x1 = Math.min(x1, p.x); y1 = Math.min(y1, p.y); x2 = Math.max(x2, p.x); y2 = Math.max(y2, p.y);
+        });
+      }
+      if (x1 < x2) sch.setAttribute('viewBox', `${(x1 - pad).toFixed(1)} ${(y1 - pad).toFixed(1)} ${(x2 - x1 + 2 * pad).toFixed(1)} ${(y2 - y1 + 2 * pad).toFixed(1)}`);
+    }
+    const drawSchematicOnly = drawSchematic;
+    drawSchematic = (...a) => { drawSchematicOnly(...a); fitSch(); };
+    document.fonts.ready.then(() => fitSch());
+
+    // ═══════════════════ START ═══════════════════
+    buildBoard();
+    buildScope();
+    setMode(mode);
+    requestAnimationFrame(tick);
+    addEventListener('DOMContentLoaded', () => { if (window.InPlaceZoom) InPlaceZoom.attach(bb, { wrap: true }); });
+  </script>
+</body>
+
+</html>

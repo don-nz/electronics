@@ -34,6 +34,16 @@
     .wrap { width: 100%; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: .9rem; }
     .back-link-row { width: 100%; max-width: 1100px; margin: 0 auto .5rem; text-align: right; }
     .panel { border: 1px solid var(--colour-border); border-radius: 10px; background: var(--colour-panel); padding: .8rem 1rem; }
+    /* circuit diagram: the quiz pages' see-through circuit panel, with component bodies filled to match (quiz-common.css) */
+    .panel.ckt-panel { background: var(--colour-circuit-bg); --colour-component-fill: var(--colour-circuit-fill); }
+    .panel.ckt-panel { display: flex; flex-direction: column; }
+    .ckt-panel #schSvg { margin: auto; flex: 0 0 auto; }               /* centred across and down the panel */
+    /* circuit-diagram labels, as on the quiz pages (tools/section_quizzes/gen.py) */
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 15px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 13px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 15px; font-weight: 700; }
     .panel-title { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; color: var(--colour-label); margin-bottom: .5rem; }
     .intro { font-size: .85rem; line-height: 1.6; color: var(--colour-text); }
     .ctl-row { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; font-size: .8rem; color: var(--colour-label); }
@@ -115,7 +125,7 @@
       <svg id="bbSvg" viewBox="0 0 1000 975" role="img" aria-label="A breadboard with R1 and D1 in series, a 10 V supply, an ammeter in series and voltmeters across R1 and D1"></svg>
     </div>
 
-    <div class="panel">
+    <div class="panel ckt-panel">
       <div class="panel-title">Circuit diagram</div>
       <svg id="schSvg" viewBox="-30 0 550 270" style="max-width: 640px; margin: 0 auto;" role="img" aria-label="Circuit diagram with the meter readings"></svg>
     </div>
@@ -392,6 +402,30 @@
     const supply = document.getElementById('supply');
     supply.addEventListener('input', () => { E = +supply.value; update(); });
     document.getElementById('supplyReset').addEventListener('click', () => { supply.value = 10; E = 10; update(); });
+
+    // ═══════════════════ CENTRE THE DIAGRAM ═══════════════════
+    // Fit the circuit diagram's viewBox to what is actually drawn (reading labels measured by their text, not their
+    // 160-wide boxes), so the drawing sits centred in its panel. Re-run after every redraw and once the web font loads.
+    function fitSch(pad = 16) {
+      const ctm = sch.getScreenCTM();
+      if (!ctm || !sch.getBoundingClientRect().width) return;
+      const inv = ctm.inverse(), range = document.createRange();
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      for (const n of sch.children) {
+        let r;
+        if (n.tagName === 'foreignObject') { range.selectNodeContents(n.firstElementChild); r = range.getBoundingClientRect(); }
+        else r = n.getBoundingClientRect();
+        if (!r.width && !r.height) continue;
+        [[r.left, r.top], [r.right, r.bottom]].forEach(([px, py]) => {
+          const p = new DOMPoint(px, py).matrixTransform(inv);
+          x1 = Math.min(x1, p.x); y1 = Math.min(y1, p.y); x2 = Math.max(x2, p.x); y2 = Math.max(y2, p.y);
+        });
+      }
+      if (x1 < x2) sch.setAttribute('viewBox', `${(x1 - pad).toFixed(1)} ${(y1 - pad).toFixed(1)} ${(x2 - x1 + 2 * pad).toFixed(1)} ${(y2 - y1 + 2 * pad).toFixed(1)}`);
+    }
+    const drawSchematicOnly = drawSchematic;
+    drawSchematic = (...a) => { drawSchematicOnly(...a); fitSch(); };
+    document.fonts.ready.then(() => fitSch());
 
     buildBoard();
     update();
