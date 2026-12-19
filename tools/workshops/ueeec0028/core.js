@@ -89,6 +89,8 @@
     };
     // a short jumper that hops over a row between two holes in the same row (drawn as a little arch)
     const hop = (c1, c2, r, colour, g) => { lead(`M ${pt(c1, r)} Q ${(X(c1) + X(c2)) / 2},${ROW[r] - 22} ${pt(c2, r)}`, colour, g, 5); tip(X(c1), ROW[r], g); tip(X(c2), ROW[r], g); };
+    // a part's name and value in the gap between its body and the next row of holes (dy 25 = below, −15 = above)
+    const partLabel = (g, x, row, s, dy = 25, anchor = 'middle') => el('text', { x, y: ROW[row] + dy, 'text-anchor': anchor, 'font-size': 11, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#f4f1ea', 'stroke-width': 3, 'paint-order': 'stroke' }, g, s);
     const boardText = (x, s, g = bb) => el('text', { x, y: CY + 6, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#e2ddd0', 'stroke-width': 6, 'paint-order': 'stroke' }, g, s);
 
     function drawBreadboard(g, topLabel = 'unregulated', botLabel = 'output') {

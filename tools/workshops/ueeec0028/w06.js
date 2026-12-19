@@ -131,9 +131,9 @@
       jumper(21, 'j', 21, 'bp', RED, W);
       edgeLink(W);
       const lab = (s, x, y, an = 'middle') => el('text', { x, y, 'text-anchor': an, 'font-size': 11, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#f4f1ea', 'stroke-width': 3, 'paint-order': 'stroke' }, W, s);
-      lab('R1 1k', X(4), ROW.g + 26); lab('D1 3V9', X(4.5), ROW.h + 26); lab('RV1 20k', X(5), ROW.e + 24);
-      lab('R2 1k', X(12.5), ROW.j + 26); lab('R3 100', X(15), ROW.c + 26); lab('R4 10k', X(19.5), ROW.d + 26); lab('Q2', X(12.3), ROW.h - 40, 'end');
-      lab('D2', X(16.5), ROW.b - 16);
+      lab('R1 1k', X(4), ROW.g + 25); lab('D1 3V9', X(4.5), ROW.h + 25); lab('RV1 20k', X(5), ROW.e + 24);
+      lab('R2 1k', X(12.5), ROW.j + 25); lab('R3 100', X(15), ROW.c + 25); lab('R4 10k', X(19.5), ROW.d + 25); lab('Q2', X(12.3), ROW.h - 40, 'end');
+      lab('D2', X(16.5), ROW.b - 15); partLabel(W, X(17) - 30, 'e', 'Q1', CY - ROW.e + 5, 'end');
 
       // meters: M2 on the control voltage (pin 5), M1 on the output rail
       const m2 = meter(330, 880, 'M2', 'DC V', 'V', 'top'); M.M2 = m2.lcd;
@@ -164,7 +164,7 @@
     function drawRL() {
       M.rl.replaceChildren();
       resistor(M.rl, 16, 21, 'i', bands(RL_BANDS[rl]));
-      el('text', { x: X(18.5), y: ROW.i + 26, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#f4f1ea', 'stroke-width': 3, 'paint-order': 'stroke' }, M.rl, 'RL ' + ohms(rl));
+      el('text', { x: X(18.5), y: ROW.i + 25, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#f4f1ea', 'stroke-width': 3, 'paint-order': 'stroke' }, M.rl, 'RL ' + ohms(rl));
     }
     function setPot() {                                                   // the trimpot's slot follows the wiper
       const a = (-135 + 270 * wiper / 100) * Math.PI / 180, p = M.pot;

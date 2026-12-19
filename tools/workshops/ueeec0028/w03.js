@@ -84,7 +84,7 @@
       to220(W, [13, 14, 15], 'e', 'TIP31C', ['B', 'C', 'E'], 'down');
       jumper(16, 'e', 16, 'f', RED, W); jumper(16, 'j', 16, 'bp', RED, W);
       resistor(W, 16, 19, 'b', bands('2 7 2 gold'));                      // R6 2k7
-      M.pot = trimpot(W, [19, 20, 21], 'e', 'RV1 1k');
+      M.pot = trimpot(W, [19, 20, 21], 'e', '');
       resistor(W, 21, 17, 'c', bands('2 7 2 gold'));                      // R7 2k7
       jumper(17, 'a', 17, 'tn', BLK, W);
       lead(`M ${pt(20, 'a')} C ${X(19)},${ROW.a - 40} ${X(11)},${ROW.a - 40} ${pt(10, 'a')}`, BLU, W, 5); tip(X(20), ROW.a, W); tip(X(10), ROW.a, W);
@@ -97,8 +97,10 @@
       edgeLink(W);
       cementResistor(W, 17, 21, 'h', '5W 100ΩJ');
       jumper(21, 'j', 21, 'bn', BLK, W);
-      [['R8', 3.5, 'b', -18], ['R1', 5, 'c', 24], ['R2', 10, 'b', -18], ['R6', 17.5, 'b', -18], ['R7', 19, 'c', 24], ['R4', 3.5, 'g', 26], ['R5', 7, 'h', 26], ['ZD', 8, 'g', -16]].forEach(([s, c, r, dy]) =>
-        el('text', { x: X(c), y: ROW[r] + dy, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#f4f1ea', 'stroke-width': 3, 'paint-order': 'stroke' }, W, s));
+      [['R8 4k7', 3.5, 'b', -15], ['R1 470', 5, 'c'], ['R2 470', 10, 'b', -15], ['R6 2k7', 17.5, 'b', -15], ['R7 2k7', 18.3, 'c'], ['R4 1k', 3.5, 'g'], ['R5 470', 7, 'h'], ['ZD 5V6', 8, 'g', -15], ['RL2 100 Ω', 19, 'h', 29]]
+        .forEach(([s, c, r, dy]) => partLabel(W, X(c), r, s, dy));
+      partLabel(W, X(19) - 26, 'e', 'RV1 1k', -22, 'end');
+      partLabel(W, X(13) - 30, 'e', 'Q1', CY - ROW.e + 5, 'end'); partLabel(W, X(11) + 14, 'c', 'Q2', 25, 'start');
 
       // meters and the decade box (as Week 1)
       const L = el('g', {}, bb);

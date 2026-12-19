@@ -245,6 +245,8 @@
     };
     // a short jumper that hops over a row between two holes in the same row (drawn as a little arch)
     const hop = (c1, c2, r, colour, g) => { lead(`M ${pt(c1, r)} Q ${(X(c1) + X(c2)) / 2},${ROW[r] - 22} ${pt(c2, r)}`, colour, g, 5); tip(X(c1), ROW[r], g); tip(X(c2), ROW[r], g); };
+    // a part's name and value in the gap between its body and the next row of holes (dy 25 = below, −15 = above)
+    const partLabel = (g, x, row, s, dy = 25, anchor = 'middle') => el('text', { x, y: ROW[row] + dy, 'text-anchor': anchor, 'font-size': 11, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#f4f1ea', 'stroke-width': 3, 'paint-order': 'stroke' }, g, s);
     const boardText = (x, s, g = bb) => el('text', { x, y: CY + 6, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#e2ddd0', 'stroke-width': 6, 'paint-order': 'stroke' }, g, s);
 
     function drawBreadboard(g, topLabel = 'unregulated', botLabel = 'output') {
@@ -769,17 +771,15 @@
     const M = {};
     function buildBoard() {
       drawBreadboard(bb);
-      boardText(X(6), 'R1 560 Ω · D1 15 V');
-      boardText(X(19), WK === 1 ? 'R2 10 kΩ' : '');
       const W = el('g', {}, bb);
       const mod = psModule(15, 190, '1000 µF');
       M.redPath = `M ${mod.red.x},${mod.red.y} C ${mod.red.x + 30},${mod.red.y} ${X(1) - 30},${ROW.tp} ${pt(1, 'tp')}`;
       M.blkPath = `M ${mod.blk.x},${mod.blk.y} C ${mod.blk.x + 30},${mod.blk.y} ${X(1) - 30},${ROW.tn} ${pt(1, 'tn')}`;
       lead(M.redPath, RED, W, 6); lead(M.blkPath, BLK, W, 6); tip(X(1), ROW.tp, W); tip(X(1), ROW.tn, W);
       jumper(9, 'a', 9, 'tp', RED, W);
-      resistor(W, 9, 13, 'c', bands('5 6 1 gold'));                      // 560 Ω: green blue brown gold
+      resistor(W, 9, 13, 'd', bands('5 6 1 gold'));                      // 560 Ω: green blue brown gold
       jumper(10, 'a', 10, 'tn', BLK, W);
-      glassDiode(W, 10, 13, 'd', 13, '#d98c3a', '#8a5520', '15V');        // D1: cathode band towards the base
+      glassDiode(W, 10, 13, 'c', 13, '#d98c3a', '#8a5520', '15V');        // D1: cathode band towards the base
       jumper(14, 'a', 14, 'tp', RED, W);                                  // Q1 collector → unregulated +
       hop(15, 16, 'b', RED, W);                                           // Q1 emitter → output strip
       to220(W, [13, 14, 15], 'e', 'TIP31C', ['B', 'C', 'E'], 'down');
@@ -790,7 +790,10 @@
       if (WK === 1) cementResistor(W, 17, 21, 'h', '5W 100ΩJ');
       else resistor(W, 17, 21, 'h', bands('1 0 2 gold'));                 // R_L 1 kΩ: brown black red gold
       jumper(21, 'j', 21, 'bn', BLK, W);
-      if (WK === 2) el('text', { x: (X(17) + X(21)) / 2, y: ROW.h + 34, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 'bold', fill: '#6d5f3c' }, W, 'RL 1 kΩ');
+      partLabel(W, X(11), 'd', 'R1 560 Ω'); partLabel(W, X(11.5), 'c', 'D1 15 V', -15);
+      partLabel(W, X(13) - 30, 'e', 'Q1', CY - ROW.e + 5, 'end');
+      if (WK === 1) { partLabel(W, X(17.5), 'd', 'R2 10 kΩ'); partLabel(W, X(19), 'h', 'RL2 100 Ω', 29); }
+      else partLabel(W, X(19), 'h', 'RL 1 kΩ');
 
       // ── meters (and the decade box) below the board ──
       const L = el('g', {}, bb);
@@ -819,25 +822,23 @@
         lead(p, BLK, L, 4); tip(X(17), ROW.j, L);
         toLoad = [[p]];
         // M1: a roving voltmeter, COM on 0 V, red probe moved to TP1 / TP2 / TP3
-        const m1 = meter(760, 880, 'M1', 'DC V', 'V', 'top'); M.M1 = m1.lcd;
-        lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},850 ${X(20)},850 ${pt(20, 'bn')}`, BLK, L, 4); tip(X(20), ROW.bn, L);
+        const m1 = meter(515, 22, 'M1', 'DC V', 'V', 'bottom'); M.M1 = m1.lcd;     // above the board, between the scopes
+        lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},${m1.com.y + 60} ${X(11)},${ROW.tn - 70} ${pt(11, 'tn')}`, BLK, L, 4); tip(X(11), ROW.tn, L);
         M.probe = el('g', {}, bb); M.m1red = m1.red;
         M.tpXY = { 1: [X(7), ROW.tp], 2: [X(13), ROW.a], 3: [X(16), ROW.c] };
-        [1, 2, 3].forEach(n => { const [x, y] = M.tpXY[n];
-          el('text', { x: x + (n === 1 ? 0 : n === 2 ? -10 : 12), y: y - (n === 1 ? 14 : 10), 'text-anchor': n === 1 ? 'middle' : n === 2 ? 'end' : 'start', 'font-size': 13, 'font-weight': 'bold', fill: '#b23a3a', stroke: '#f4f1ea', 'stroke-width': 4, 'paint-order': 'stroke' }, bb, 'TP' + n); });
       }
 
       // ── scope probes: CH1 on the unregulated rail (C1), CH2 on the output ──
       const SG = el('g', {}, bb);
       miniScope(SG, 230, 22, 0, X(8), ROW.tp, 0);
-      miniScope(SG, 640, 22, 1, X(16), ROW.a, 60);
+      miniScope(SG, WK === 2 ? 820 : 640, 22, 1, X(16), ROW.a, 60);
 
       // ── conventional current ──
       const sw = [`M ${pt(14, 'tp')} L ${pt(14, 'a')} L ${pt(14, 'e')} L ${X(14.5)},${ROW.e + 40} L ${pt(15, 'e')} L ${pt(15, 'b')}`];
       addFlow('in', [[M.redPath, RED], [`M ${pt(1, 'tp')} L ${pt(14, 'tp')}`, RED]]);
-      addFlow('r1', [[`M ${pt(9, 'tp')} L ${pt(9, 'a')} L ${pt(9, 'c')} L ${pt(13, 'c')}`]], 0.01);
-      addFlow('zener', [[`M ${pt(13, 'c')} L ${pt(13, 'd')} L ${pt(10, 'd')} L ${pt(10, 'a')} L ${pt(10, 'tn')}`]], 0.01);
-      addFlow('base', [[`M ${pt(13, 'c')} L ${pt(13, 'e')}`]], 0.01);
+      addFlow('r1', [[`M ${pt(9, 'tp')} L ${pt(9, 'a')} L ${pt(9, 'd')} L ${pt(13, 'd')}`]], 0.01);
+      addFlow('zener', [[`M ${pt(13, 'd')} L ${pt(13, 'c')} L ${pt(10, 'c')} L ${pt(10, 'a')} L ${pt(10, 'tn')}`]], 0.01);
+      addFlow('base', [[`M ${pt(13, 'd')} L ${pt(13, 'e')}`]], 0.01);
       addFlow('ce', [sw, [`M ${pt(15, 'b')} Q ${(X(15) + X(16)) / 2},${ROW.b - 22} ${pt(16, 'b')} L ${pt(16, 'e')} L ${pt(16, 'f')} L ${pt(16, 'j')} L ${pt(16, 'bp')}`]]);
       addFlow('load', [[`M ${pt(16, 'bp')} L ${pt(2, 'bp')}`, RED], [`M ${pt(2, 'bp')} C ${X(2)},850 ${m2.red.x},850 ${m2.red.x},${m2.red.y}`], ...toLoad,
         [`M ${pt(17, 'j')} L ${pt(17, 'h')} L ${pt(21, 'h')} L ${pt(21, 'j')} L ${pt(21, 'bn')}`], [`M ${pt(21, 'bn')} L ${pt(22, 'bn')}`, NEG], [edgePathUp()]]);
@@ -848,7 +849,7 @@
       if (WK !== 2) return;
       M.probe.replaceChildren();
       const [x, y] = M.tpXY[tp], r = M.m1red;
-      lead(`M ${r.x},${r.y} C ${r.x},820 ${x + 40},${y + 120} ${x},${y}`, RED, M.probe, 4); tip(x, y, M.probe);
+      lead(`M ${r.x},${r.y} C ${r.x},${r.y + 70} ${x},${y - 90} ${x},${y}`, RED, M.probe, 4); tip(x, y, M.probe);
     }
 
     // ═══════════════════ CIRCUIT DIAGRAM ═══════════════════

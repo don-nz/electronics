@@ -74,21 +74,20 @@
       M.rl = el('g', {}, bb);
       jumper(21, 'j', 21, 'bn', BLK, W);
       edgeLink(W);
-      boardText(X(3.5), 'R1 · D1 6V2');
-      boardText(X(19.6), 'RL');
-      [['R2 3k3', 14.5, 'h'], ['R3 2k2', 7, 'i']].forEach(([s, c, r]) => el('text', { x: X(c), y: ROW[r] + 30, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 'bold', fill: '#6d5f3c' }, W, s));
+      partLabel(W, X(4), 'c', 'R1 1 kΩ', -15); partLabel(W, X(4.5), 'd', 'D1 6V2');
+      partLabel(W, X(14.5), 'h', 'R2 3k3'); partLabel(W, X(7), 'i', 'R3 2k2');
+      partLabel(W, X(14) - 30, 'e', 'Q1', CY - ROW.e + 5, 'end');
 
       // M1: a roving voltmeter, COM on 0 V
       const L = el('g', {}, bb);
-      const m1 = meter(760, 880, 'M1', 'DC V', 'V', 'top'); M.M1 = m1.lcd; M.m1red = m1.red;
-      lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},850 ${X(20)},850 ${pt(20, 'bn')}`, BLK, L, 4); tip(X(20), ROW.bn, L);
+      const m1 = meter(515, 22, 'M1', 'DC V', 'V', 'bottom'); M.M1 = m1.lcd; M.m1red = m1.red;     // above the board, between the scopes
+      lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},${m1.com.y + 60} ${X(11)},${ROW.tn - 70} ${pt(11, 'tn')}`, BLK, L, 4); tip(X(11), ROW.tn, L);
       M.probe = el('g', {}, bb);
       M.tpXY = { 1: [X(7), ROW.tp], 2: [X(6), ROW.a], 3: [X(9), ROW.h], 4: [X(14), ROW.a], 5: [X(17), ROW.a] };
-      Object.entries(M.tpXY).forEach(([n, [x, y]]) => el('text', { x: x + (n === '1' ? 0 : -10), y: y - (n === '1' ? 14 : 10), 'text-anchor': n === '1' ? 'middle' : 'end', 'font-size': 13, 'font-weight': 'bold', fill: '#b23a3a', stroke: '#f4f1ea', 'stroke-width': 4, 'paint-order': 'stroke' }, bb, 'TP' + n));
 
       const SG = el('g', {}, bb);
       miniScope(SG, 230, 22, 0, X(8), ROW.tp, 0);
-      miniScope(SG, 640, 22, 1, X(17), ROW.c, 60);
+      miniScope(SG, 820, 22, 1, X(17), ROW.c, 60);
 
       addFlow('in', [[M.redPath, RED], [`M ${pt(1, 'tp')} L ${pt(15, 'tp')}`, RED]]);
       addFlow('ref', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'c')} L ${pt(6, 'c')} L ${pt(6, 'd')} L ${pt(3, 'd')} L ${pt(3, 'a')} L ${pt(3, 'tn')}`]], 0.01);
@@ -99,13 +98,13 @@
     }
     function drawRL() {
       M.rl.replaceChildren();
-      if (isFinite(key)) resistor(M.rl, 17, 21, 'i', bands(RL_BANDS[key]));
+      if (isFinite(key)) { resistor(M.rl, 17, 21, 'i', bands(RL_BANDS[key])); partLabel(M.rl, X(19), 'i', 'RL ' + ohms(key)); }
       else el('text', { x: X(19), y: ROW.i + 5, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 'bold', fill: '#b23a3a' }, M.rl, 'RL removed');
     }
     function placeProbe() {
       M.probe.replaceChildren();
       const [x, y] = M.tpXY[tp], r = M.m1red;
-      lead(`M ${r.x},${r.y} C ${r.x},820 ${x + 40},${y + 140} ${x},${y}`, RED, M.probe, 4); tip(x, y, M.probe);
+      lead(`M ${r.x},${r.y} C ${r.x},${r.y + 70} ${x},${y - 90} ${x},${y}`, RED, M.probe, 4); tip(x, y, M.probe);
     }
 
     // ═══════════════════ CIRCUIT DIAGRAM ═══════════════════
