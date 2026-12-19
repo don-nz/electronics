@@ -125,7 +125,7 @@
       inductor(W, 18, 21, 'c', 'L1 8.2 mH');
       resistor(W, 18, 21, 'd', bands('1 0 3 gold'));                      // R4 10k
       jumper(21, 'e', 21, 'f', RED, W);
-      ecapTop(W, 21, 20, 'h', 'C1', 18); jumper(20, 'j', 20, 'bn', BLK, W);
+      ecapTop(W, 21, 20, 'i', 'C1', 18); jumper(20, 'j', 20, 'bn', BLK, W);
       M.rl = el('g', {}, bb);
       jumper(16, 'j', 16, 'bn', BLK, W);
       jumper(21, 'j', 21, 'bp', RED, W);
@@ -139,10 +139,11 @@
       const m2 = meter(330, 880, 'M2', 'DC V', 'V', 'top'); M.M2 = m2.lcd;
       lead(`M ${m2.red.x},${m2.red.y} C ${m2.red.x},780 ${X(11) - 70},${ROW.a + 220} ${X(11) - 30},${ROW.a + 60} S ${X(11)},${ROW.a + 10} ${pt(11, 'a')}`, RED, L, 4); tip(X(11), ROW.a, L);
       lead(`M ${m2.com.x},${m2.com.y} C ${m2.com.x},850 ${X(10)},850 ${pt(10, 'bn')}`, BLK, L, 4); tip(X(10), ROW.bn, L);
-      const m1 = meter(810, 880, 'M1', 'DC V', 'V', 'top'); M.M1 = m1.lcd;
+      const m1 = meter(640, 880, 'M1', 'DC V', 'V', 'top'); M.M1 = m1.lcd;
       lead(`M ${m1.red.x},${m1.red.y} C ${m1.red.x},850 ${X(19)},850 ${pt(19, 'bp')}`, RED, L, 4); tip(X(19), ROW.bp, L);
       lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},850 ${X(20)},850 ${pt(20, 'bn')}`, BLK, L, 4); tip(X(20), ROW.bn, L);
       el('text', { x: 85, y: 1046, 'text-anchor': 'middle', 'font-size': 12, style: 'fill: var(--colour-label)' }, bb, 'M3: supply current');
+      M.gBb = makeGauge(bb, 905, 950, 1.5, 15);                              // C1 charge gauge, right of M1
       el('text', { x: 405, y: 1046, 'text-anchor': 'middle', 'font-size': 12, style: 'fill: var(--colour-label)' }, bb, 'M2: control voltage, pin 5');
 
       const SG = el('g', {}, bb);
@@ -157,14 +158,14 @@
       addFlow('on', [[`M ${pt(19, 'e')} L ${X(18.5)},${ROW.e + 40} L ${pt(18, 'e')} L ${pt(18, 'c')}`]], 0.005);
       addFlow('diode', [[`M ${pt(15, 'tn')} L ${pt(15, 'a')} L ${pt(15, 'b')} L ${pt(18, 'b')} L ${pt(18, 'c')}`]], 0.005);
       addFlow('coil', [[`M ${pt(18, 'c')} L ${pt(21, 'c')} L ${pt(21, 'e')} L ${pt(21, 'f')} L ${pt(21, 'h')}`]], 0.005);
-      addFlow('cap', [[`M ${pt(21, 'h')} L ${pt(20, 'h')} L ${pt(20, 'j')} L ${pt(20, 'bn')}`]], 0.002);
-      addFlow('load', [[`M ${pt(21, 'h')} L ${pt(21, 'i')} L ${pt(16, 'i')} L ${pt(16, 'j')} L ${pt(16, 'bn')}`], [`M ${pt(16, 'bn')} L ${pt(22, 'bn')}`, NEG], [edgePathUp()]], 0.005);
+      addFlow('cap', [[`M ${pt(21, 'h')} L ${pt(21, 'i')} L ${pt(20, 'i')} L ${pt(20, 'j')} L ${pt(20, 'bn')}`]], 0.002);
+      addFlow('load', [[`M ${pt(21, 'h')} L ${pt(16, 'h')} L ${pt(16, 'j')} L ${pt(16, 'bn')}`], [`M ${pt(16, 'bn')} L ${pt(22, 'bn')}`, NEG], [edgePathUp()]], 0.005);
       addFlow('ret', [[`M ${pt(22, 'tn')} L ${pt(1, 'tn')}`, NEG], [`M ${pt(1, 'tn')} C ${X(1) - 30},${ROW.tn} ${ps.blk.x + 30},${ps.blk.y} ${ps.blk.x},${ps.blk.y}`, NEG]], 0.02);
     }
     function drawRL() {
       M.rl.replaceChildren();
-      resistor(M.rl, 16, 21, 'i', bands(RL_BANDS[rl]));
-      el('text', { x: X(18.5), y: ROW.i + 25, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#f4f1ea', 'stroke-width': 3, 'paint-order': 'stroke' }, M.rl, 'RL ' + ohms(rl));
+      resistor(M.rl, 16, 21, 'h', bands(RL_BANDS[rl]));
+      el('text', { x: X(18.5), y: ROW.h + 25, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#f4f1ea', 'stroke-width': 3, 'paint-order': 'stroke' }, M.rl, 'RL ' + ohms(rl));
     }
     function setPot() {                                                   // the trimpot's slot follows the wiper
       const a = (-135 + 270 * wiper / 100) * Math.PI / 180, p = M.pot;
@@ -215,6 +216,7 @@
       txt(XS + 18, 272, 'ckt-diode-label', 'D2', 'start'); txt(XS + 18, 290, 'ckt-value', '1N5819', 'start');
       dot(XO, T); wire(`${XO},${T} ${XO},226`); ecap(XO, 230); wire(`${XO},238 ${XO},${B}`); dot(XO, B);
       txt(XO + 18, 250, 'ckt-cap-label', 'C1', 'start'); txt(XO + 18, 268, 'ckt-value', '100 µF', 'start');
+      M.gSch = makeGauge(sch, 715, 215, 1, 13);                            // C1 charge gauge, between D2 and C1
       dot(xm1, T); wire(`${xm1},${T} ${xm1},180`); meterSym(xm1, 200, 'V', 'M1', xm1 - 4, 248, 'end'); wire(`${xm1},220 ${xm1},${B}`); dot(xm1, B);
       wire(`${xr},${T} ${xr},150`); vres(xr, 150); wire(`${xr},230 ${xr},${B}`);
       txt(xr + 22, 186, 'ckt-r-label', 'RL', 'start'); txt(xr + 22, 204, 'ckt-value', ohms(rl), 'start');
@@ -308,7 +310,8 @@
     buildBoard();
     buildScope();
     ANIM.show = t => {
-      const s = S, on = rat(s.rec.on, t) > 0.5, iq1 = rat(s.rec.iq1, t);
+      const s = S, on = rat(s.rec.on, t) > 0.5, iq1 = rat(s.rec.iq1, t), vo = rat(s.rec.vo, t), ic = rat(s.rec.ic, t);
+      [M.gSch, M.gBb].forEach(g => g && g.set(vo / VSUP, ic > 0, (g === M.gBb ? 'C1 ' : '') + vo.toFixed(2) + ' V'));
       return { in: s.ir1 + (on ? iq1 + IB1 : 0), r1: s.ir1, pdrive: on ? s.ib2 : 0, drive: on ? IB1 : 0, on: on ? iq1 : 0, diode: rat(s.rec.id2, t),
         coil: rat(s.rec.iL, t), cap: rat(s.rec.ic, t), load: s.ilDC, ret: s.ir1 + (on ? iq1 + IB1 : 0) };
     };

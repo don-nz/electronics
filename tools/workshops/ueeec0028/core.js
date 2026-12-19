@@ -243,6 +243,23 @@
       return { knob, cx, cy: y - 14 - w / 2, r: w * .26 };
     }
 
+    // a capacitor charge gauge (the shared charge-gauge-shape): set(level 0…1, charging?, volts text) moves the fill,
+    // the charging / discharging word above it and the voltage below it
+    function makeGauge(parent, x, y, k = 1, fs = 14) {
+      const g = el('g', { transform: `translate(${x},${y}) scale(${k})` }, parent);
+      el('use', { href: '#charge-gauge-shape' }, g);
+      const fill = el('rect', { x: -11.5, y: -25.5, width: 23, height: 51, rx: 2, opacity: .75, style: 'fill: var(--colour-capacitor)' }, g);
+      const state = el('text', { x, y: y - 42 * k, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 'bold' }, parent, '');
+      const volts = el('text', { x, y: y + 34 * k + fs, 'text-anchor': 'middle', 'font-size': fs, style: 'fill: var(--colour-capacitor)' }, parent, '');
+      return { set(level, chg, vtext) {
+        const gh = 51 * Math.max(0, Math.min(1, level));
+        fill.setAttribute('y', (25.5 - gh).toFixed(1)); fill.setAttribute('height', gh.toFixed(1));
+        state.textContent = chg ? 'charging' : 'discharging';
+        state.style.fill = chg ? 'var(--colour-current)' : 'var(--colour-red)';
+        volts.textContent = vtext;
+      } };
+    }
+
     // a digital multimeter: coloured holster (green ammeter, red voltmeter), LCD, mode, and two jacks (red left, COM right)
     const METER_EDGE = { A: '#2e9e4f', V: '#d32f2f' };
     function meter(x, y, name, mode, kind, jacksAt = 'top', parent = bb) {

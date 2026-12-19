@@ -83,7 +83,7 @@
       const m1 = meter(515, 22, 'M1', 'DC V', 'V', 'bottom'); M.M1 = m1.lcd; M.m1red = m1.red;     // above the board, between the scopes
       lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},${m1.com.y + 60} ${X(11)},${ROW.tn - 70} ${pt(11, 'tn')}`, BLK, L, 4); tip(X(11), ROW.tn, L);
       M.probe = el('g', {}, bb);
-      M.tpXY = { 1: [X(7), ROW.tp], 2: [X(6), ROW.a], 3: [X(9), ROW.h], 4: [X(14), ROW.a], 5: [X(17), ROW.a] };
+      M.tpXY = { 1: [X(7), ROW.tp], 2: [X(6), ROW.a], 3: [X(12), ROW.f], 4: [X(14), ROW.a], 5: [X(17), ROW.a] };
 
       const SG = el('g', {}, bb);
       miniScope(SG, 230, 22, 0, X(8), ROW.tp, 0);
