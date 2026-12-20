@@ -613,5 +613,4 @@
         playBtn.addEventListener('click', () => { ANIM.playing = !ANIM.playing; playBtn.textContent = ANIM.playing ? 'Pause' : 'Play'; });
       }
       requestAnimationFrame(animTick);
-      addEventListener('DOMContentLoaded', () => { if (window.InPlaceZoom) InPlaceZoom.attach(bb, { wrap: true }); });
     }
