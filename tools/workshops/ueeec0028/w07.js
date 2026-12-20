@@ -93,9 +93,9 @@
       const mod = psModule(15, 190, buck ? '1000 µF' : '100 µF');
       // module RED → M3 → + rail
       const L = el('g', {}, bb);
-      const m3 = meter(10, 880, 'M3', 'DC mA', 'A', 'top'); M.M3 = m3.lcd;
-      const redToM3 = `M ${mod.red.x},${mod.red.y} C ${mod.red.x + 26},${mod.red.y + 60} 172,500 172,700 C 172,800 ${m3.red.x},820 ${m3.red.x},${m3.red.y}`;
-      const m3ToRail = `M ${m3.com.x},${m3.com.y} C ${m3.com.x},820 186,780 186,600 L 186,330 C 186,290 ${X(1) - 20},${ROW.tp} ${pt(1, 'tp')}`;
+      const m3 = meter(190, 22, 'M3', 'DC mA', 'A', 'bottom'); M.M3 = m3.lcd;    // top, right of the module (its leads clear the module's label)
+      const redToM3 = `M ${mod.red.x},${mod.red.y} C ${mod.red.x},${mod.red.y - 50} ${m3.red.x},${m3.red.y + 50} ${m3.red.x},${m3.red.y}`;
+      const m3ToRail = `M ${m3.com.x},${m3.com.y} C ${m3.com.x},${m3.com.y + 70} ${X(1) + 10},${ROW.tp - 60} ${pt(1, 'tp')}`;
       lead(redToM3, RED, L, 5); lead(m3ToRail, RED, L, 5); tip(X(1), ROW.tp, L);
       M.blkPath = `M ${mod.blk.x},${mod.blk.y} C ${mod.blk.x + 30},${mod.blk.y} ${X(1) - 30},${ROW.tn} ${pt(1, 'tn')}`;
       lead(M.blkPath, BLK, W, 6); tip(X(1), ROW.tn, W);
@@ -139,15 +139,14 @@
       M.dLoose = el('g', {}, bb);
       lead(`M ${D.t2.x},${D.t2.y} C ${D.t2.x},860 ${D.t2.x + 10},862 ${D.t2.x + 30},866`, BLK, M.dLoose, 4);
       el('text', { x: D.t2.x + 36, y: 870, 'font-size': 12, style: 'fill: var(--colour-label)' }, M.dLoose, 'unplugged');
-      const m1 = meter(810, 880, 'M1', 'DC V', 'V', 'top'); M.M1 = m1.lcd;
-      lead(`M ${m1.red.x},${m1.red.y} C ${m1.red.x},850 ${X(19)},850 ${pt(19, 'bp')}`, RED, L, 4); tip(X(19), ROW.bp, L);
-      lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},850 ${X(20)},850 ${pt(20, 'bn')}`, BLK, L, 4); tip(X(20), ROW.bn, L);
-      el('text', { x: 85, y: 1046, 'text-anchor': 'middle', 'font-size': 12, style: 'fill: var(--colour-label)' }, bb, 'M3: input current');
-      M.gBb = makeGauge(bb, 700, 950, 1.5, 15);                              // C3 charge gauge, between the decade box and M1
+      const m1 = meter(730, 22, 'M1', 'DC V', 'V', 'bottom'); M.M1 = m1.lcd;     // top right: red on the output strip (14b)
+      lead(`M ${m1.red.x},${m1.red.y} C ${m1.red.x},${m1.red.y + 110} ${X(14)},${ROW.b - 140} ${pt(14, 'b')}`, RED, L, 4); tip(X(14), ROW.b, L);
+      lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},${m1.com.y + 50} ${X(16)},${ROW.tn - 60} ${pt(16, 'tn')}`, BLK, L, 4); tip(X(16), ROW.tn, L);
+      M.gBb = makeGauge(bb, 940, 95, 1.5, 15);                               // C3 charge gauge, right of M1
 
       const SG = el('g', {}, bb);
-      miniScope(SG, 300, 22, 0, X(buck ? 8 : 7), ROW.j, 0);
-      miniScope(SG, 640, 22, 1, X(14), ROW.a, 40);
+      miniScope(SG, 365, 22, 0, X(buck ? 8 : 7), ROW.j, 0);
+      miniScope(SG, 545, 22, 1, X(14), ROW.a, -30);
 
       // ── conventional current ──
       const rail = [[m3ToRail, RED], [`M ${pt(1, 'tp')} L ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'c')} L ${pt(4, 'c')}`]];
