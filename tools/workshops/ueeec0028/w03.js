@@ -180,7 +180,6 @@
       txt(390, MID - 22, 'ckt-r-label', 'R1'); txt(510, MID - 22, 'ckt-r-label', 'R2');
       const c2 = Y(250);
       dot(450, MID); wire(`450,${MID} 450,${c2 - 4}`); ecap(450, c2); wire(`450,${c2 + 8} 450,${B}`); dot(450, B); txt(470, c2 + 12, 'ckt-cap-label', 'C2', 'start');
-      M.gC2Sch = makeGauge(sch, 407, c2 - 6, 0.8, 12);                     // C2 charge gauge, between R4 and C2
       npnFlat(QX, T); txt(QX, -2, 'ckt-bjt-label', 'Q1'); wire(`${QX},${T + 31} ${QX},${MID}`); dot(QX, MID);
       // Q2: collector up to Q1's base, base right (to RV1's wiper), emitter down to ZD
       const q = Y(210), N = Y(290), zd = Y(325);
@@ -192,7 +191,6 @@
       dot(350, MID); wire(`350,${MID} 350,${r4 - 40}`); vres(350, r4 - 40); wire(`350,${r4 + 40} 350,${N}`); dot(350, N);
       txt(368, r4 + 1, 'ckt-r-label', 'R4', 'start');
       wire(`350,${N} 350,${c3 - 4}`); ecap(350, c3); wire(`350,${c3 + 8} 350,${B}`); dot(350, B); txt(332, c3 + 12, 'ckt-cap-label', 'C3', 'end');
-      M.gC3Sch = makeGauge(sch, 405, c3 + 6, 0.8, 12);                     // C3 charge gauge, right of C3
       wire(`350,${N} 470,${N}`); hres(510, N); wire(`550,${N} ${QX},${N}`); txt(510, N - 22, 'ckt-r-label', 'R5');
       // R6 / RV1 / R7 sample divider, wiper to Q2's base
       const r6 = Y(110), rv = Y(205), r7 = Y(300);
