@@ -363,11 +363,12 @@
     }
     // a TO-92 (flat face towards the viewer) standing in row `row`, legs at three adjacent columns
     function to92(g, cols, row, name, pins) {
-      const y = ROW[row], cx = X(cols[1]), w = X(cols[2]) - X(cols[0]) + 20;
-      cols.forEach(c => { el('path', { d: `M ${X(c)},${y} L ${cx + (X(c) - cx) * .5},${y - 26}`, stroke: '#b0b0b0', 'stroke-width': 3 }, g); tip(X(c), y, g); });
-      el('path', { d: `M ${cx - w / 2},${y - 24} L ${cx + w / 2},${y - 24} L ${cx + w / 2},${y - 50} A ${w / 2} ${w / 2 * .55} 0 0 0 ${cx - w / 2},${y - 50} Z`, fill: '#1c1c1c', stroke: '#000' }, g);
-      el('text', { x: cx, y: y - 40, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 'bold', fill: '#e8e8e8' }, g, name);
-      pins.forEach((p, k) => el('text', { x: X(cols[k]), y: y - 27, 'text-anchor': 'middle', 'font-size': 9, fill: '#c8ccd2' }, g, p));
+      // compact: legs 18 high, leaning in to a body about two-thirds of the leg span (E/B/C over the leg tops)
+      const y = ROW[row], cx = X(cols[1]), lean = .55, L = 18, w = (X(cols[2]) - X(cols[0])) * lean + 18, top = x => cx + (x - cx) * lean;
+      cols.forEach(c => { el('path', { d: `M ${X(c)},${y} L ${top(X(c))},${y - L}`, stroke: '#b0b0b0', 'stroke-width': 3 }, g); tip(X(c), y, g); });
+      el('path', { d: `M ${cx - w / 2},${y - L + 2} L ${cx + w / 2},${y - L + 2} L ${cx + w / 2},${y - L - 16} A ${w / 2} ${w / 2 * .55} 0 0 0 ${cx - w / 2},${y - L - 16} Z`, fill: '#1c1c1c', stroke: '#000' }, g);
+      el('text', { x: cx, y: y - L - 13, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 'bold', fill: '#e8e8e8' }, g, name);
+      pins.forEach((p, k) => el('text', { x: top(X(cols[k])), y: y - L - 1, 'text-anchor': 'middle', 'font-size': 8, fill: '#c8ccd2' }, g, p));
     }
     // a DIP-8 across the centre channel, pin 1 at column c0 (row f); pins 8…5 along row e. names[1..8] label the pins
     function dip8(g, c0, name, names = {}) {
@@ -391,12 +392,19 @@
     // a blue cermet trimpot: three legs in a row (ends cols[0] and cols[2], wiper cols[1]), body above the row
     function trimpot(g, cols, row, label) {
       const y = ROW[row], cx = X(cols[1]), w = 44;
-      cols.forEach(c => { el('path', { d: `M ${X(c)},${y} L ${X(c)},${y - 14}`, stroke: '#b0b0b0', 'stroke-width': 3 }, g); tip(X(c), y, g); });
+      cols.forEach(c => { el('path', { d: `M ${X(c)},${y} L ${cx + (X(c) - cx) * .5},${y - 14}`, stroke: '#b0b0b0', 'stroke-width': 3 }, g); tip(X(c), y, g); });   // outer legs lean in to the body
       el('rect', { x: cx - w / 2, y: y - 14 - w, width: w, height: w, rx: 4, fill: '#2f62b8', stroke: '#173a78', 'stroke-width': 1.5 }, g);
       el('circle', { cx, cy: y - 14 - w / 2, r: w * .3, fill: '#e8e8e8', stroke: '#9aa', 'stroke-width': 1 }, g);
       const knob = el('line', { x1: cx, y1: y - 14 - w / 2, x2: cx, y2: y - 14 - w / 2 - w * .26, stroke: '#333', 'stroke-width': 3, 'stroke-linecap': 'round' }, g);
       el('text', { x: cx, y: y - 18 - w - 6, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 'bold', fill: '#173a78' }, g, label);
       return { knob, cx, cy: y - 14 - w / 2, r: w * .26 };
+    }
+
+    // a flow path through a trimpot's track: up one outer leg, round the body above the knob, down the other leg.
+    // from / to are the outer leg columns, cx the middle one; returns path segments ("L …") to splice into a flow
+    function potTrack(from, to, cx, row) {
+      const y = ROW[row], s = Math.sign(X(to) - X(from)), m = X(cx);
+      return `L ${m - s * 18},${y - 14} L ${m - s * 17},${y - 52} L ${m + s * 17},${y - 52} L ${m + s * 18},${y - 14} L ${pt(to, row)}`;
     }
 
     // a capacitor charge gauge (the shared charge-gauge-shape): set(level 0…1, charging?, volts text) moves the fill,
@@ -906,12 +914,12 @@
       addFlow('in', [[redToM3, RED], [m3ToRail, RED], [`M ${pt(1, 'tp')} L ${pt(19, 'tp')}`, RED]], 0.02);
       addFlow('r1', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'e')} L ${pt(2, 'f')} L ${pt(2, 'g')} L ${pt(6, 'g')}`]], 0.005);
       addFlow('zener', [[`M ${pt(6, 'g')} L ${pt(6, 'h')} L ${pt(3, 'h')} L ${pt(3, 'j')} L ${pt(3, 'bn')}`]], 0.005);
-      addFlow('pot', [[`M ${pt(6, 'g')} L ${pt(6, 'f')} L ${pt(6, 'e')} L ${pt(6, 'd')} L ${pt(4, 'd')} L ${pt(4, 'a')} L ${pt(4, 'tn')}`]], 0.001);
+      addFlow('pot', [[`M ${pt(6, 'g')} L ${pt(6, 'f')} L ${pt(6, 'e')} L ${pt(6, 'd')} ${potTrack(6, 4, 5, 'd')} L ${pt(4, 'a')} L ${pt(4, 'tn')}`]], 0.001);
       // the PWM block: V_DD into pin 2; its own supply current out of pin 7 (common) to 0 V; Q2's base drive out of pin 4
       addFlow('vdd', [[`M ${pt(6, 'g')} L ${pt(6, 'i')} Q ${X(7.5)},${ROW.i - 22} ${pt(9, 'i')} L ${pt(9, 'f')}`]], 0.001);
       addFlow('pq', [[`M ${pt(9, 'f')} L ${pt(9, 'e')} L ${pt(9, 'a')} L ${pt(9, 'tn')}`]], 0.001);
       addFlow('pdrive', [[`M ${pt(9, 'f')} L ${X(9)},${ROW.f - 16} L ${X(11)},${ROW.f - 16} L ${pt(11, 'f')} L ${pt(11, 'j')} L ${pt(14, 'j')} L ${pt(14, 'h')}`]], 0.003);
-      addFlow('drive', [[`M ${pt(19, 'tp')} L ${pt(19, 'a')} L ${pt(19, 'e')} L ${X(18)},${ROW.e + 40} L ${pt(17, 'e')} L ${pt(17, 'c')} L ${pt(13, 'c')} L ${pt(13, 'e')} L ${pt(13, 'f')} L ${pt(13, 'h')} L ${X(14)},${ROW.h - 34} L ${pt(15, 'h')} L ${pt(15, 'j')} L ${pt(15, 'bn')}`]], 0.03);
+      addFlow('drive', [[`M ${pt(19, 'tp')} L ${pt(19, 'a')} L ${pt(19, 'e')} L ${X(18)},${ROW.e + 40} L ${pt(17, 'e')} L ${pt(17, 'c')} L ${pt(13, 'c')} L ${pt(13, 'e')} L ${pt(13, 'f')} L ${pt(13, 'h')} L ${X(14) - 20},${ROW.h - 18} L ${X(14) + 20},${ROW.h - 18} L ${pt(15, 'h')} L ${pt(15, 'j')} L ${pt(15, 'bn')}`]], 0.03);
       addFlow('on', [[`M ${pt(19, 'e')} L ${X(18.5)},${ROW.e + 40} L ${pt(18, 'e')} L ${pt(18, 'c')}`]], 0.005);
       addFlow('diode', [[`M ${pt(15, 'tn')} L ${pt(15, 'a')} L ${pt(15, 'b')} L ${pt(18, 'b')} L ${pt(18, 'c')}`]], 0.005);
       addFlow('coil', [[`M ${pt(18, 'c')} L ${pt(21, 'c')} L ${pt(21, 'e')} L ${pt(21, 'f')} L ${pt(21, 'h')}`]], 0.005);

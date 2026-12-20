@@ -58,7 +58,7 @@
     // Upper half: R8 row b 2 → 5 (2 → + rail, 5 → 0 V); R1 row c 2 → 7 (fed from col 2); C2 + col 7, − col 8 (row e, 8 → 0 V);
     // R2 row b 7 → 13; Q2 BC548 legs row d E 9, B 10, C 11 (flat face away), C → Q1 base (11e → 13d).
     // Q1 TIP31C across the channel, legs row e B 13, C 14 (→ + rail), E 15 → output strip col 16 (both halves, output rail).
-    // Divider: R6 row b 16 → 19, RV1 legs row e (top 19, wiper 20, bottom 21), R7 row c 21 → 17 (17 → 0 V); wiper → Q2 base
+    // Divider: R6 row c 16 → 19, RV1 legs row e (top 19, wiper 20, bottom 21), R7 row b 21 → 17 (17 → 0 V); wiper → Q2 base
     // by a flying lead (20a → 10a). Lower half: + brought down col 2; R4 row g 2 → 5; C3 + 5, − 4 (row i, 4 → 0 V);
     // R5 row h 5 → 9; ZD row i cathode 9, anode 7 (7 → 0 V); Q2's emitter comes down col 9. Load as Week 1.
     const M = {};
@@ -82,9 +82,9 @@
       jumper(15, 'b', 16, 'a', RED, W);
       to220(W, [13, 14, 15], 'e', 'TIP31C', ['B', 'C', 'E'], 'down');
       jumper(16, 'e', 16, 'f', RED, W); jumper(16, 'j', 16, 'bp', RED, W);
-      resistor(W, 16, 19, 'b', bands('2 7 2 gold'));                      // R6 2k7
+      resistor(W, 16, 19, 'c', bands('2 7 2 gold'));                      // R6 2k7
       M.pot = trimpot(W, [19, 20, 21], 'e', '');
-      resistor(W, 21, 17, 'c', bands('2 7 2 gold'));                      // R7 2k7
+      resistor(W, 21, 17, 'b', bands('2 7 2 gold'));                      // R7 2k7 (above R6: the divider current never doubles back over a part)
       jumper(17, 'a', 17, 'tn', BLK, W);
       lead(`M ${pt(20, 'a')} C ${X(19)},${ROW.a - 40} ${X(11)},${ROW.a - 40} ${pt(10, 'a')}`, BLU, W, 5); tip(X(20), ROW.a, W); tip(X(10), ROW.a, W);
       // lower half: the zener feed
@@ -96,9 +96,9 @@
       edgeLink(W);
       cementResistor(W, 17, 21, 'h', '5W 100ΩJ');
       jumper(21, 'j', 21, 'bn', BLK, W);
-      [['R8 4k7', 3.5, 'b', -15], ['R1 470', 4.5, 'c'], ['R2 470', 10, 'b', -15], ['R6 2k7', 17.5, 'b', -15], ['R7 2k7', 18.3, 'c'], ['R4 1k', 3.5, 'g'], ['R5 470', 7, 'h', -15], ['ZD 5V6', 8, 'i'], ['RL2 100 Ω', 19, 'h', 29]]
+      [['R8 4k7', 3.5, 'b', -15], ['R1 470', 4.5, 'c'], ['R2 470', 10, 'b', -15], ['R7 2k7', 19, 'b', -15], ['R6 2k7', 17.5, 'c'], ['R4 1k', 3.5, 'g'], ['R5 470', 7, 'h', -15], ['ZD 5V6', 8, 'i'], ['RL2 100 Ω', 19, 'h', 29]]
         .forEach(([s, c, r, dy]) => partLabel(W, X(c), r, s, dy));
-      partLabel(W, X(19) - 26, 'e', 'RV1 1k', -22, 'end');
+      partLabel(W, X(20), 'e', 'RV1 1k', CY - ROW.e + 5, 'middle');         // in the channel, under the trimpot (like Q1)
       partLabel(W, X(13) - 30, 'e', 'Q1', CY - ROW.e + 5, 'end'); partLabel(W, X(11) + 14, 'c', 'Q2', 25, 'start');
 
       // meters and the decade box (as Week 1)
@@ -121,7 +121,7 @@
 
       const SG = el('g', {}, bb);
       miniScope(SG, 230, 22, 0, X(4), ROW.tp, 0);
-      miniScope(SG, 640, 22, 1, X(16), ROW.c, 60);
+      miniScope(SG, 640, 22, 1, X(16), ROW.b, 60);
 
       addFlow('in', [[M.redPath, RED], [`M ${pt(1, 'tp')} L ${pt(14, 'tp')}`, RED]]);
       addFlow('ce', [[`M ${pt(14, 'tp')} L ${pt(14, 'a')} L ${pt(14, 'e')} L ${X(14.5)},${ROW.e + 40} L ${pt(15, 'e')} L ${pt(15, 'b')} L ${pt(16, 'a')} L ${pt(16, 'e')} L ${pt(16, 'f')} L ${pt(16, 'j')} L ${pt(16, 'bp')}`]]);
@@ -131,7 +131,7 @@
       addFlow('c2', [[`M ${pt(7, 'c')} L ${pt(7, 'e')} L ${pt(8, 'e')} L ${pt(8, 'a')} L ${pt(8, 'tn')}`]], 0.01);
       FLOWS.c2.minI = 1e-5;                                                  // ripple current: small, so keep it showing as it reverses
       addFlow('b1', [[`M ${pt(13, 'd')} L ${pt(13, 'e')}`]], 0.005);           // what's left after Q2 is Q1's base current
-      addFlow('q2', [[`M ${pt(13, 'd')} L ${pt(11, 'e')} L ${pt(11, 'd')} L ${X(10)},${ROW.d - 30} L ${pt(9, 'd')} L ${pt(9, 'e')} L ${pt(9, 'f')} L ${pt(9, 'i')}`]], 0.005);
+      addFlow('q2', [[`M ${pt(13, 'd')} L ${pt(11, 'e')} L ${pt(11, 'd')} L ${X(10) + 20},${ROW.d - 18} L ${X(10) - 20},${ROW.d - 18} L ${pt(9, 'd')} L ${pt(9, 'e')} L ${pt(9, 'f')} L ${pt(9, 'i')}`]], 0.005);
       addFlow('r8', [[`M ${pt(2, 'b')} L ${pt(5, 'b')} L ${pt(5, 'a')} L ${pt(5, 'tn')}`]], 0.01);   // R8 bleeder
       // R4 → col 5, then R5 to the zener (col 9); C3 (5 → 4 → 0 V) takes the ripple; ZD carries R5's current plus Q2's emitter current
       addFlow('zfeed', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'e')} L ${pt(2, 'f')} L ${pt(2, 'g')} L ${pt(5, 'g')} L ${pt(5, 'h')}`]], 0.01);
@@ -139,7 +139,7 @@
       addFlow('c3', [[`M ${pt(5, 'h')} L ${pt(5, 'i')} L ${pt(4, 'i')} L ${pt(4, 'j')} L ${pt(4, 'bn')}`]], 0.01);
       FLOWS.c3.minI = 1e-5;
       addFlow('zd', [[`M ${pt(9, 'i')} L ${pt(7, 'i')} L ${pt(7, 'j')} L ${pt(7, 'bn')}`]], 0.01);
-      addFlow('div', [[`M ${pt(16, 'a')} L ${pt(16, 'b')} L ${pt(19, 'b')} L ${pt(19, 'e')} L ${pt(21, 'e')} L ${pt(21, 'c')} L ${pt(17, 'c')} L ${pt(17, 'a')} L ${pt(17, 'tn')}`]], 0.01);
+      addFlow('div', [[`M ${pt(16, 'a')} L ${pt(16, 'c')} L ${pt(19, 'c')} L ${pt(19, 'e')} ${potTrack(19, 21, 20, 'e')} L ${pt(21, 'b')} L ${pt(17, 'b')} L ${pt(17, 'a')} L ${pt(17, 'tn')}`]], 0.01);
       addFlow('load', [[`M ${pt(16, 'bp')} L ${pt(2, 'bp')}`, RED], [`M ${pt(2, 'bp')} C ${X(2)},850 ${m2.red.x},850 ${m2.red.x},${m2.red.y}`],
         [`M ${m2.com.x},${m2.com.y} C ${m2.com.x},862 ${D.t1.x},862 ${D.t1.x},${D.t1.y}`], [`M ${D.t2.x},${D.t2.y} C ${D.t2.x},800 ${X(17)},790 ${pt(17, 'j')} L ${pt(17, 'h')} L ${pt(21, 'h')} L ${pt(21, 'j')} L ${pt(21, 'bn')}`],
         [`M ${pt(21, 'bn')} L ${pt(22, 'bn')}`, NEG], [edgePathUp()]]);

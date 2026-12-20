@@ -152,12 +152,12 @@
       addFlow('in', [[redToM3, RED], [m3ToRail, RED], [`M ${pt(1, 'tp')} L ${pt(19, 'tp')}`, RED]], 0.02);
       addFlow('r1', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'e')} L ${pt(2, 'f')} L ${pt(2, 'g')} L ${pt(6, 'g')}`]], 0.005);
       addFlow('zener', [[`M ${pt(6, 'g')} L ${pt(6, 'h')} L ${pt(3, 'h')} L ${pt(3, 'j')} L ${pt(3, 'bn')}`]], 0.005);
-      addFlow('pot', [[`M ${pt(6, 'g')} L ${pt(6, 'f')} L ${pt(6, 'e')} L ${pt(6, 'd')} L ${pt(4, 'd')} L ${pt(4, 'a')} L ${pt(4, 'tn')}`]], 0.001);
+      addFlow('pot', [[`M ${pt(6, 'g')} L ${pt(6, 'f')} L ${pt(6, 'e')} L ${pt(6, 'd')} ${potTrack(6, 4, 5, 'd')} L ${pt(4, 'a')} L ${pt(4, 'tn')}`]], 0.001);
       // the PWM block: V_DD into pin 2; its own supply current out of pin 7 (common) to 0 V; Q2's base drive out of pin 4
       addFlow('vdd', [[`M ${pt(6, 'g')} L ${pt(6, 'i')} Q ${X(7.5)},${ROW.i - 22} ${pt(9, 'i')} L ${pt(9, 'f')}`]], 0.001);
       addFlow('pq', [[`M ${pt(9, 'f')} L ${pt(9, 'e')} L ${pt(9, 'a')} L ${pt(9, 'tn')}`]], 0.001);
       addFlow('pdrive', [[`M ${pt(9, 'f')} L ${X(9)},${ROW.f - 16} L ${X(11)},${ROW.f - 16} L ${pt(11, 'f')} L ${pt(11, 'j')} L ${pt(14, 'j')} L ${pt(14, 'h')}`]], 0.003);
-      addFlow('drive', [[`M ${pt(19, 'tp')} L ${pt(19, 'a')} L ${pt(19, 'e')} L ${X(18)},${ROW.e + 40} L ${pt(17, 'e')} L ${pt(17, 'c')} L ${pt(13, 'c')} L ${pt(13, 'e')} L ${pt(13, 'f')} L ${pt(13, 'h')} L ${X(14)},${ROW.h - 34} L ${pt(15, 'h')} L ${pt(15, 'j')} L ${pt(15, 'bn')}`]], 0.03);
+      addFlow('drive', [[`M ${pt(19, 'tp')} L ${pt(19, 'a')} L ${pt(19, 'e')} L ${X(18)},${ROW.e + 40} L ${pt(17, 'e')} L ${pt(17, 'c')} L ${pt(13, 'c')} L ${pt(13, 'e')} L ${pt(13, 'f')} L ${pt(13, 'h')} L ${X(14) - 20},${ROW.h - 18} L ${X(14) + 20},${ROW.h - 18} L ${pt(15, 'h')} L ${pt(15, 'j')} L ${pt(15, 'bn')}`]], 0.03);
       addFlow('on', [[`M ${pt(19, 'e')} L ${X(18.5)},${ROW.e + 40} L ${pt(18, 'e')} L ${pt(18, 'c')}`]], 0.005);
       addFlow('diode', [[`M ${pt(15, 'tn')} L ${pt(15, 'a')} L ${pt(15, 'b')} L ${pt(18, 'b')} L ${pt(18, 'c')}`]], 0.005);
       addFlow('coil', [[`M ${pt(18, 'c')} L ${pt(21, 'c')} L ${pt(21, 'e')} L ${pt(21, 'f')} L ${pt(21, 'h')}`]], 0.005);

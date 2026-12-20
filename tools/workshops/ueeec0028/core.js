@@ -207,11 +207,12 @@
     }
     // a TO-92 (flat face towards the viewer) standing in row `row`, legs at three adjacent columns
     function to92(g, cols, row, name, pins) {
-      const y = ROW[row], cx = X(cols[1]), w = X(cols[2]) - X(cols[0]) + 20;
-      cols.forEach(c => { el('path', { d: `M ${X(c)},${y} L ${cx + (X(c) - cx) * .5},${y - 26}`, stroke: '#b0b0b0', 'stroke-width': 3 }, g); tip(X(c), y, g); });
-      el('path', { d: `M ${cx - w / 2},${y - 24} L ${cx + w / 2},${y - 24} L ${cx + w / 2},${y - 50} A ${w / 2} ${w / 2 * .55} 0 0 0 ${cx - w / 2},${y - 50} Z`, fill: '#1c1c1c', stroke: '#000' }, g);
-      el('text', { x: cx, y: y - 40, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 'bold', fill: '#e8e8e8' }, g, name);
-      pins.forEach((p, k) => el('text', { x: X(cols[k]), y: y - 27, 'text-anchor': 'middle', 'font-size': 9, fill: '#c8ccd2' }, g, p));
+      // compact: legs 18 high, leaning in to a body about two-thirds of the leg span (E/B/C over the leg tops)
+      const y = ROW[row], cx = X(cols[1]), lean = .55, L = 18, w = (X(cols[2]) - X(cols[0])) * lean + 18, top = x => cx + (x - cx) * lean;
+      cols.forEach(c => { el('path', { d: `M ${X(c)},${y} L ${top(X(c))},${y - L}`, stroke: '#b0b0b0', 'stroke-width': 3 }, g); tip(X(c), y, g); });
+      el('path', { d: `M ${cx - w / 2},${y - L + 2} L ${cx + w / 2},${y - L + 2} L ${cx + w / 2},${y - L - 16} A ${w / 2} ${w / 2 * .55} 0 0 0 ${cx - w / 2},${y - L - 16} Z`, fill: '#1c1c1c', stroke: '#000' }, g);
+      el('text', { x: cx, y: y - L - 13, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 'bold', fill: '#e8e8e8' }, g, name);
+      pins.forEach((p, k) => el('text', { x: top(X(cols[k])), y: y - L - 1, 'text-anchor': 'middle', 'font-size': 8, fill: '#c8ccd2' }, g, p));
     }
     // a DIP-8 across the centre channel, pin 1 at column c0 (row f); pins 8…5 along row e. names[1..8] label the pins
     function dip8(g, c0, name, names = {}) {
@@ -235,12 +236,19 @@
     // a blue cermet trimpot: three legs in a row (ends cols[0] and cols[2], wiper cols[1]), body above the row
     function trimpot(g, cols, row, label) {
       const y = ROW[row], cx = X(cols[1]), w = 44;
-      cols.forEach(c => { el('path', { d: `M ${X(c)},${y} L ${X(c)},${y - 14}`, stroke: '#b0b0b0', 'stroke-width': 3 }, g); tip(X(c), y, g); });
+      cols.forEach(c => { el('path', { d: `M ${X(c)},${y} L ${cx + (X(c) - cx) * .5},${y - 14}`, stroke: '#b0b0b0', 'stroke-width': 3 }, g); tip(X(c), y, g); });   // outer legs lean in to the body
       el('rect', { x: cx - w / 2, y: y - 14 - w, width: w, height: w, rx: 4, fill: '#2f62b8', stroke: '#173a78', 'stroke-width': 1.5 }, g);
       el('circle', { cx, cy: y - 14 - w / 2, r: w * .3, fill: '#e8e8e8', stroke: '#9aa', 'stroke-width': 1 }, g);
       const knob = el('line', { x1: cx, y1: y - 14 - w / 2, x2: cx, y2: y - 14 - w / 2 - w * .26, stroke: '#333', 'stroke-width': 3, 'stroke-linecap': 'round' }, g);
       el('text', { x: cx, y: y - 18 - w - 6, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 'bold', fill: '#173a78' }, g, label);
       return { knob, cx, cy: y - 14 - w / 2, r: w * .26 };
+    }
+
+    // a flow path through a trimpot's track: up one outer leg, round the body above the knob, down the other leg.
+    // from / to are the outer leg columns, cx the middle one; returns path segments ("L …") to splice into a flow
+    function potTrack(from, to, cx, row) {
+      const y = ROW[row], s = Math.sign(X(to) - X(from)), m = X(cx);
+      return `L ${m - s * 18},${y - 14} L ${m - s * 17},${y - 52} L ${m + s * 17},${y - 52} L ${m + s * 18},${y - 14} L ${pt(to, row)}`;
     }
 
     // a capacitor charge gauge (the shared charge-gauge-shape): set(level 0…1, charging?, volts text) moves the fill,
