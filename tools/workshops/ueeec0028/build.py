@@ -98,7 +98,7 @@ WEEKS = [
   D = V_ctrl ÷ V_DD; it draws 0.5 mA and pin 4 swings to V_DD − 0.1 V. Q1 saturates at 0.1 V + 1 Ω; storage time ignored.
   Added: M1 (Vout), M2 (pin 5), M3 (supply current), loads 10 kΩ / 470 Ω / 220 Ω. Model: one switching cycle stepped
   400 times; the steady state found by Newton's method on the cycle map (so no slow LC settling to wait for).'''),
-    dict(WEEK='7', NAME='MC34063 Buck &amp; Boost', file='week_07_mc34063_converters.html', SRC='w07.js',
+    dict(WEEK='7', NAME='MC34063 Buck &amp; Boost', file='week_07_mc34063_converters.html', SRC='w07.js', LAYOUT='wide',
          SUBTITLE='MC34063 · Buck (Figure 1) &amp; Boost (Figure 2), Switch Between Them · Switch, Ripple &amp; L1 Current on the Scope · Duty, Efficiency &amp; Load Regulation',
          CONTROLS=seg_row('Circuit', 'segMode') + '''
       <div class="ctl-row">
@@ -122,15 +122,40 @@ WEEKS = [
   every 0.1 µs for 30 ms; the module's C1 under the converter's (constant-power) load sets V in.'''),
 ]
 
+BOARD = '''    <div class="panel">
+      <div class="panel-title">On the breadboard</div>
+      <svg id="bbSvg" viewBox="{{BBVIEW}}" role="img" aria-label="{{ARIA}}"></svg>
+    </div>
+'''
+def circuit(extra=''):
+    return f'''      <div class="panel ckt-panel{extra}">
+        <div class="panel-title">Circuit diagram</div>
+        <svg id="schSvg" viewBox="0 0 700 320" role="img" aria-label="Circuit diagram with the meter readings"></svg>
+      </div>
+'''
+def scope(nx=10):
+    w = 600 if nx == 10 else 66 + 40 * nx + 175
+    return f'''      <div class="panel">
+        <div class="panel-title">Oscilloscope (slow motion)</div>
+        <svg id="scopeSvg" viewBox="0 0 {w} 360" data-nx="{nx}" role="img" aria-label="{{{{SCOPEARIA}}}}"></svg>
+        <div class="scope-read" id="scopeRead"></div>
+      </div>
+'''
+# the middle of the page: board, then the diagram and scope side by side; or (wide) the diagram, the board, then a
+# full-width scope with 20 divisions across
+MIDDLE = {'normal': BOARD + '    <div class="two-col">\n' + circuit() + scope() + '    </div>\n',
+          'wide': circuit(' wide-ckt') + BOARD + scope(20)}
+
 def main():
     tpl = (HERE / 'core.html').read_text()
     core = (HERE / 'core.js').read_text()
     OUT.mkdir(exist_ok=True)
     for w in WEEKS:
         script = (HERE / w['SRC']).read_text()
-        page = tpl.replace('{{CORE}}', core.rstrip()).replace('{{SCRIPT}}', script.rstrip())
+        page = tpl.replace('{{MIDDLE}}', MIDDLE[w.get('LAYOUT', 'normal')].rstrip('\n'))
+        page = page.replace('{{CORE}}', core.rstrip()).replace('{{SCRIPT}}', script.rstrip())
         for k, v in w.items():
-            if k != 'file':
+            if k not in ('file', 'LAYOUT'):
                 page = page.replace('{{' + k + '}}', v)
         assert not re.search(r'\{\{[A-Z]+\}\}', page), 'unfilled placeholder in ' + w['file']
         (OUT / w['file']).write_text(page)

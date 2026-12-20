@@ -143,38 +143,48 @@
     // ═══════════════════ CIRCUIT DIAGRAM ═══════════════════
     function drawSchematic() {
       sch.replaceChildren();
-      const T = 40, MID = 150, B = 370, QX = 590, XD = 690, xm1 = 770, xm2 = 850, xr = 920;
+      const T = 40, B = 600, k = (B - T) / 330, Y = y => T + (y - T) * k;   // laid out on a 40…370 grid, stretched to fill the panel
+      const MID = Y(150), QX = 590, XD = 690, xm1 = 770, xm2 = 850, xr = 920;
       const XC = schModule(T, B, 'C1', '1000 µF');
       wire(`${XC},${T} ${QX - 34},${T}`); wire(`${XC},${B} ${xr},${B}`);
       // R8 bleeder
-      dot(280, T); wire(`280,${T} 280,170`); vres(280, 170); wire(`280,250 280,${B}`); dot(280, B);
-      txt(262, 206, 'ckt-r-label', 'R8', 'end');
+      const r8 = Y(210);
+      dot(280, T); wire(`280,${T} 280,${r8 - 40}`); vres(280, r8 - 40); wire(`280,${r8 + 40} 280,${B}`); dot(280, B);
+      txt(298, r8 + 5, 'ckt-r-label', 'R8', 'start');
       // the mid line: R1, node (C2), R2 to Q1's base
       dot(320, T); wire(`320,${T} 320,${MID} 350,${MID}`); hres(390, MID); wire(`430,${MID} 470,${MID}`); hres(510, MID); wire(`550,${MID} ${QX},${MID}`);
       txt(390, MID - 22, 'ckt-r-label', 'R1'); txt(510, MID - 22, 'ckt-r-label', 'R2');
-      dot(450, MID); wire(`450,${MID} 450,246`); ecap(450, 250); wire(`450,258 450,${B}`); dot(450, B); txt(470, 262, 'ckt-cap-label', 'C2', 'start');
+      const c2 = Y(250);
+      dot(450, MID); wire(`450,${MID} 450,${c2 - 4}`); ecap(450, c2); wire(`450,${c2 + 8} 450,${B}`); dot(450, B); txt(470, c2 + 12, 'ckt-cap-label', 'C2', 'start');
       npnFlat(QX, T); txt(QX, -2, 'ckt-bjt-label', 'Q1'); wire(`${QX},${T + 31} ${QX},${MID}`); dot(QX, MID);
       // Q2: collector up to Q1's base, base right (to RV1's wiper), emitter down to ZD
-      shape('bjt-npn-shape', QX + 14, 210, 'scale(-1,1)'); wire(`${QX},${MID} ${QX},176`); txt(QX - 30, 214, 'ckt-bjt-label', 'Q2', 'end');
-      wire(`${QX},244 ${QX},290`); dot(QX, 290); wire(`${QX},290 ${QX},300`); shape('zener-up', QX, 325); wire(`${QX},350 ${QX},${B}`); dot(QX, B);
-      txt(QX - 20, 335, 'ckt-diode-label', 'ZD', 'end');
+      const q = Y(210), N = Y(290), zd = Y(325);
+      shape('bjt-npn-shape', QX + 14, q, 'scale(-1,1)'); wire(`${QX},${MID} ${QX},${q - 34}`); txt(QX - 30, q + 4, 'ckt-bjt-label', 'Q2', 'end');
+      wire(`${QX},${q + 34} ${QX},${N}`); dot(QX, N); wire(`${QX},${N} ${QX},${zd - 25}`); shape('zener-up', QX, zd); wire(`${QX},${zd + 25} ${QX},${B}`); dot(QX, B);
+      txt(QX - 20, zd + 10, 'ckt-diode-label', 'ZD', 'end');
       // R4 / C3 / R5: a smoothed feed for the zener
-      dot(350, MID); wire(`350,${MID} 350,175`); vres(350, 175); wire(`350,255 350,290`); dot(350, 290);
-      txt(332, 216, 'ckt-r-label', 'R4', 'end');
-      wire(`350,290 350,306`); ecap(350, 310); wire(`350,318 350,${B}`); dot(350, B); txt(332, 322, 'ckt-cap-label', 'C3', 'end');
-      wire(`350,290 470,290`); hres(510, 290); wire(`550,290 ${QX},290`); txt(510, 268, 'ckt-r-label', 'R5');
+      const r4 = Y(215), c3 = Y(320);
+      dot(350, MID); wire(`350,${MID} 350,${r4 - 40}`); vres(350, r4 - 40); wire(`350,${r4 + 40} 350,${N}`); dot(350, N);
+      txt(368, r4 + 1, 'ckt-r-label', 'R4', 'start');
+      wire(`350,${N} 350,${c3 - 4}`); ecap(350, c3); wire(`350,${c3 + 8} 350,${B}`); dot(350, B); txt(332, c3 + 12, 'ckt-cap-label', 'C3', 'end');
+      wire(`350,${N} 470,${N}`); hres(510, N); wire(`550,${N} ${QX},${N}`); txt(510, N - 22, 'ckt-r-label', 'R5');
       // R6 / RV1 / R7 sample divider, wiper to Q2's base
+      const r6 = Y(110), rv = Y(205), r7 = Y(300);
       wire(`${QX + 34},${T} ${xr},${T}`); dot(XD, T);
-      wire(`${XD},${T} ${XD},70`); vres(XD, 70); wire(`${XD},150 ${XD},165`); vres(XD, 165); wire(`${XD},245 ${XD},260`); vres(XD, 260); wire(`${XD},340 ${XD},${B}`); dot(XD, B);
-      txt(XD + 22, 115, 'ckt-r-label', 'R6', 'start'); txt(XD + 22, 210, 'ckt-r-label', 'RV1', 'start'); txt(XD + 22, 305, 'ckt-r-label', 'R7', 'start');
-      const wy = 245 - 80 * wiper / 100;
-      wire(`${QX + 31},210 ${QX + 50},210 ${QX + 50},${wy} ${XD - 18},${wy}`);
+      wire(`${XD},${T} ${XD},${r6 - 40}`); vres(XD, r6 - 40); wire(`${XD},${r6 + 40} ${XD},${rv - 40}`); vres(XD, rv - 40);
+      wire(`${XD},${rv + 40} ${XD},${r7 - 40}`); vres(XD, r7 - 40); wire(`${XD},${r7 + 40} ${XD},${B}`); dot(XD, B);
+      txt(XD + 22, r6 + 5, 'ckt-r-label', 'R6', 'start'); txt(XD + 22, rv + 5, 'ckt-r-label', 'RV1', 'start'); txt(XD + 22, r7 + 5, 'ckt-r-label', 'R7', 'start');
+      const wy = rv + 40 - 80 * wiper / 100;
+      wire(`${QX + 31},${q} ${QX + 50},${q} ${QX + 50},${wy} ${XD - 18},${wy}`);
       el('path', { d: `M ${XD - 16},${wy} l -10,-5 l 0,10 z`, style: `fill: ${ser}` }, sch);
       // meters and load
-      wire(`${xm1},${T} ${xm1},125`); wire(`${xm1},165 ${xm1},${B}`); dot(xm1, T); dot(xm1, B);
-      meterSym(xm1, 145, 'V', 'M1', xm1 + 26, 150);
+      const ym = Y(145);
+      wire(`${xm1},${T} ${xm1},${ym - 20}`); wire(`${xm1},${ym + 20} ${xm1},${B}`); dot(xm1, T); dot(xm1, B);
+      meterSym(xm1, ym, 'V', 'M1', xm1 + 26, ym + 5);
       meterSym(xm2, T, 'A', 'M2', xm2, T - 28, 'middle');
       schLoad(xr, T, B, rl1);
+      // scope probes: CH1 on C1, CH2 on the output
+      chLabel(XC - 8, T - 6, 0, 'end'); chLabel(XD + 8, T - 12, 1, 'start');
       tag(60, B + 34, `<span class="v">C1</span> = ${n2(S.vcDC)} V`, 'left', 170);
       tag(250, B + 34, `<span class="v">M1</span> = ${n2(S.voDC)} V`, 'left', 170);
       tag(440, B + 34, `<span class="i">M2</span> = ${mA(S.ilDC)} mA`, 'left', 180);

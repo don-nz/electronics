@@ -178,54 +178,59 @@
     // ═══════════════════ CIRCUIT DIAGRAM ═══════════════════
     function drawSchematic() {
       sch.replaceChildren();
-      const T = 40, B = 400, QX = 514, XS = 620, XO = 770, xm1 = 840, xr = 910;
+      const T = 40, B = 760, k = (B - T) / 360, Y = y => T + (y - T) * k;   // laid out on a 40…400 grid, stretched to fill the panel
+      const QX = 514, XS = 620, XO = 770, xm1 = 840, xr = 910, vd = Y(200), pr = Y(280);   // V_DD line; the PWM row (pins 5 and 4, R2, Q2's base)
       // supply, M3, the +10 V line
       term(0, T); txt(0, T - 16, 'ckt-block', '+10 V DC', 'start'); term(0, B); txt(0, B + 24, 'ckt-block', '0 V', 'start');
       wire(`0,${T} 40,${T}`); meterSym(60, T, 'A', 'M3', 60, T + 40, 'middle'); wire(`80,${T} ${QX - 34},${T}`);
       wire(`0,${B} ${xr},${B}`);
       // R1, D1 → V_DD
-      dot(120, T); wire(`120,${T} 120,70`); vres(120, 70); wire(`120,150 120,285`); shape('zener-up', 120, 310); wire(`120,335 120,${B}`); dot(120, B); dot(120, 200);
-      txt(102, 106, 'ckt-r-label', 'R1', 'end'); txt(102, 124, 'ckt-value', '1 kΩ', 'end');
-      txt(102, 306, 'ckt-diode-label', 'D1', 'end'); txt(102, 324, 'ckt-value', '3.9 V', 'end');
+      const r1 = Y(110), d1 = Y(330);
+      dot(120, T); wire(`120,${T} 120,${r1 - 40}`); vres(120, r1 - 40); wire(`120,${r1 + 40} 120,${d1 - 25}`); shape('zener-up', 120, d1); wire(`120,${d1 + 25} 120,${B}`); dot(120, B); dot(120, vd);
+      txt(102, r1 - 4, 'ckt-r-label', 'R1', 'end'); txt(102, r1 + 14, 'ckt-value', '1 kΩ', 'end');
+      txt(102, d1 - 4, 'ckt-diode-label', 'D1', 'end'); txt(102, d1 + 14, 'ckt-value', '3.9 V', 'end');
       // RV1 with its wiper to pin 5, and M2 on the wiper
-      wire(`120,200 300,200 300,240`); dot(180, 200);
-      wire(`180,200 180,240`); vres(180, 240); wire(`180,320 180,${B}`); dot(180, B);
-      txt(162, 270, 'ckt-r-label', 'RV1', 'end'); txt(162, 288, 'ckt-value', '20 kΩ', 'end');
-      el('polygon', { points: '194,280 206,273 206,287', style: `fill: ${ser}` }, sch); wire(`206,280 250,280`);
-      dot(222, 280); wire(`222,280 222,330`); meterSym(222, 350, 'V', 'M2', 248, 384, 'start'); wire(`222,370 222,${B}`); dot(222, B);
+      wire(`120,${vd} 300,${vd} 300,${pr - 40}`); dot(180, vd);
+      wire(`180,${vd} 180,${pr - 40}`); vres(180, pr - 40); wire(`180,${pr + 40} 180,${B}`); dot(180, B);
+      txt(162, pr - 10, 'ckt-r-label', 'RV1', 'end'); txt(162, pr + 8, 'ckt-value', '20 kΩ', 'end');
+      el('polygon', { points: `194,${pr} 206,${pr - 7} 206,${pr + 7}`, style: `fill: ${ser}` }, sch); wire(`206,${pr} 250,${pr}`);
+      const m2 = Y(370);
+      dot(222, pr); wire(`222,${pr} 222,${m2 - 20}`); meterSym(222, m2, 'V', 'M2', 248, m2 + 34, 'start'); wire(`222,${m2 + 20} 222,${B}`); dot(222, B);
       // the PWM block
-      el('rect', { x: 250, y: 240, width: 110, height: 100, rx: 3, style: 'fill: var(--colour-component-fill); stroke: var(--colour-text)', 'stroke-width': 2 }, sch);
-      txt(305, 296, 'ckt-value', 'PWM');
-      txt(300, 256, 'ckt-pin', '2'); txt(258, 284, 'ckt-pin', '5', 'start'); txt(352, 284, 'ckt-pin', '4', 'end'); txt(300, 334, 'ckt-pin', '7');
-      txt(308, 230, 'ckt-pin', '+VDD', 'start'); txt(308, 356, 'ckt-pin', 'Common', 'start');
-      wire(`300,340 300,${B}`); dot(300, B);
+      el('rect', { x: 250, y: pr - 40, width: 110, height: 100, rx: 3, style: 'fill: var(--colour-component-fill); stroke: var(--colour-text)', 'stroke-width': 2 }, sch);
+      txt(305, pr + 16, 'ckt-value', 'PWM');
+      txt(300, pr - 24, 'ckt-pin', '2'); txt(258, pr + 4, 'ckt-pin', '5', 'start'); txt(352, pr + 4, 'ckt-pin', '4', 'end'); txt(300, pr + 54, 'ckt-pin', '7');
+      txt(308, pr - 50, 'ckt-pin', '+VDD', 'start'); txt(308, pr + 76, 'ckt-pin', 'Common', 'start');
+      wire(`300,${pr + 60} 300,${B}`); dot(300, B);
       // R2 → Q2 (BC548); Q2 pulls Q1's base down through R3
-      wire(`360,280 380,280`); hres(420, 280); wire(`460,280 ${QX - 17},280`);
-      txt(420, 262, 'ckt-r-label', 'R2'); txt(420, 306, 'ckt-value', '1 kΩ');
-      shape('bjt-npn-shape', QX, 280);
-      txt(QX + 34, 300, 'ckt-bjt-label', 'Q2', 'start'); txt(QX + 34, 318, 'ckt-value', 'BC548', 'start');
-      wire(`${QX + 14},314 ${QX + 14},${B}`); dot(QX + 14, B);
-      wire(`${QX + 14},246 ${QX + 14},200`); vres(QX + 14, 120); wire(`${QX + 14},120 ${QX + 14},100 ${QX},100 ${QX},${T + 31}`);
-      txt(QX - 4, 156, 'ckt-r-label', 'R3', 'end'); txt(QX - 4, 174, 'ckt-value', '100 Ω', 'end');
+      wire(`360,${pr} 380,${pr}`); hres(420, pr); wire(`460,${pr} ${QX - 17},${pr}`);
+      txt(420, pr - 18, 'ckt-r-label', 'R2'); txt(420, pr + 26, 'ckt-value', '1 kΩ');
+      shape('bjt-npn-shape', QX, pr);
+      txt(QX + 34, pr + 20, 'ckt-bjt-label', 'Q2', 'start'); txt(QX + 34, pr + 38, 'ckt-value', 'BC548', 'start');
+      wire(`${QX + 14},${pr + 34} ${QX + 14},${B}`); dot(QX + 14, B);
+      const r3 = Y(170), jog = Y(100);
+      wire(`${QX + 14},${pr - 34} ${QX + 14},${r3 + 40}`); vres(QX + 14, r3 - 40); wire(`${QX + 14},${r3 - 40} ${QX + 14},${jog} ${QX},${jog} ${QX},${T + 31}`);
+      txt(QX - 4, r3 - 4, 'ckt-r-label', 'R3', 'end'); txt(QX - 4, r3 + 14, 'ckt-value', '100 Ω', 'end');
       shape('bjt-pnp-shape', QX, T + 14, 'rotate(-90)');                   // emitter left (+10 V), collector right
       txt(QX, -2, 'ckt-bjt-label', 'Q1 TIP32C');
       // switch node: L1 to Vout with R4 across it, D2 to 0 V
+      const y4 = Y(110), d2 = Y(290), c1 = Y(250), ym1 = Y(210), yrl = Y(200);
       wire(`${QX + 34},${T} ${XS},${T}`); dot(XS, T);
       wire(`${XS},${T} 630,${T}`); shape('inductor-shape', 680, T); wire(`730,${T} ${xr},${T}`);
       txt(680, T - 18, 'ckt-l-label', 'L1 8.2 mH');
-      wire(`${XS},${T} ${XS},110 640,110`); hres(680, 110); wire(`720,110 ${XO},110`); dot(XS, 110); dot(XO, 110);
-      txt(680, 140, 'ckt-r-label', 'R4 10 kΩ');
-      wire(`${XS},110 ${XS},250`); shape('diode-up', XS, 275); wire(`${XS},300 ${XS},${B}`); dot(XS, B);
-      txt(XS + 18, 272, 'ckt-diode-label', 'D2', 'start'); txt(XS + 18, 290, 'ckt-value', '1N5819', 'start');
-      dot(XO, T); wire(`${XO},${T} ${XO},226`); ecap(XO, 230); wire(`${XO},238 ${XO},${B}`); dot(XO, B);
-      txt(XO + 18, 250, 'ckt-cap-label', 'C1', 'start'); txt(XO + 18, 268, 'ckt-value', '100 µF', 'start');
-      M.gSch = makeGauge(sch, 715, 215, 1, 13);                            // C1 charge gauge, between D2 and C1
-      dot(xm1, T); wire(`${xm1},${T} ${xm1},180`); meterSym(xm1, 200, 'V', 'M1', xm1 - 4, 248, 'end'); wire(`${xm1},220 ${xm1},${B}`); dot(xm1, B);
-      wire(`${xr},${T} ${xr},150`); vres(xr, 150); wire(`${xr},230 ${xr},${B}`);
-      txt(xr + 22, 186, 'ckt-r-label', 'RL', 'start'); txt(xr + 22, 204, 'ckt-value', ohms(rl), 'start');
+      wire(`${XS},${T} ${XS},${y4} 640,${y4}`); hres(680, y4); wire(`720,${y4} ${XO},${y4}`); dot(XS, y4); dot(XO, y4);
+      txt(680, y4 + 30, 'ckt-r-label', 'R4 10 kΩ');
+      wire(`${XS},${y4} ${XS},${d2 - 25}`); shape('diode-up', XS, d2); wire(`${XS},${d2 + 25} ${XS},${B}`); dot(XS, B);
+      txt(XS + 18, d2 - 3, 'ckt-diode-label', 'D2', 'start'); txt(XS + 18, d2 + 15, 'ckt-value', '1N5819', 'start');
+      dot(XO, T); wire(`${XO},${T} ${XO},${c1 - 4}`); ecap(XO, c1); wire(`${XO},${c1 + 8} ${XO},${B}`); dot(XO, B);
+      txt(XO + 18, c1 + 20, 'ckt-cap-label', 'C1', 'start'); txt(XO + 18, c1 + 38, 'ckt-value', '100 µF', 'start');
+      M.gSch = makeGauge(sch, 705, Y(205), 1, 13);                         // C1 charge gauge, between D2 and C1
+      dot(xm1, T); wire(`${xm1},${T} ${xm1},${ym1 - 20}`); meterSym(xm1, ym1, 'V', 'M1', xm1 - 4, ym1 + 48, 'end'); wire(`${xm1},${ym1 + 20} ${xm1},${B}`); dot(xm1, B);
+      wire(`${xr},${T} ${xr},${yrl - 40}`); vres(xr, yrl - 40); wire(`${xr},${yrl + 40} ${xr},${B}`);
+      txt(xr + 22, yrl - 4, 'ckt-r-label', 'RL', 'start'); txt(xr + 22, yrl + 14, 'ckt-value', ohms(rl), 'start');
       txt(xm1 + 10, T - 14, 'ckt-block', 'Vout', 'start');
-      // test points: CH1 on pin 4, CH2 on Q1's collector
-      [['CH1', 372, 280, 0, -12], ['CH2', XS, T, 0, -14]].forEach(([s, x, y, dx, dy]) => txt(x + dx, y + dy, 'ckt-tp', s));
+      // scope probes: CH1 on pin 4, CH2 on Q1's collector, CH3 (current probe) on L1
+      chLabel(366, pr - 12, 0, 'start'); chLabel(XS, T - 14, 1); chLabel(680, T + 24, 2);
       tag(0, B + 40, `<span class="v">M2</span> = ${n2(S.vctrl)} V`, 'left', 170);
       tag(180, B + 40, `Duty = ${(S.D * 100).toFixed(0)} %`, 'left', 160);
       tag(350, B + 40, `<span class="v">M1</span> = ${n2(S.voDC)} V`, 'left', 170);

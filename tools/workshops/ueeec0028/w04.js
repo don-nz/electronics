@@ -114,32 +114,38 @@
     // ═══════════════════ CIRCUIT DIAGRAM ═══════════════════
     function drawSchematic() {
       sch.replaceChildren();
-      const T = 40, B = 330, QX = 490, xd = 580, xr = 660;
+      const T = 40, B = 480, k = (B - T) / 290, Y = y => T + (y - T) * k;   // laid out on a 40…330 grid, stretched to fill the panel
+      const QX = 490, xd = 580, xr = 660, oc = Y(200), np = oc - 20;      // op-amp centre; its + input (and D1's node)
       const XC = schModule(T, B, 'C1', '1000 µF');
       wire(`${XC},${T} ${QX - 34},${T}`); wire(`${XC},${B} ${xr},${B}`);
-      dot(290, T); wire(`290,${T} 290,70`); vres(290, 70); wire(`290,150 290,210`); shape('zener-up', 290, 235); wire(`290,260 290,${B}`); dot(290, B); dot(290, 180);
-      txt(308, 106, 'ckt-r-label', 'R1', 'start'); txt(308, 124, 'ckt-value', '1 kΩ', 'start');
-      txt(308, 236, 'ckt-diode-label', 'D1', 'start'); txt(308, 254, 'ckt-value', '6.2 V', 'start');
-      // the op amp, pointing right: + (top) at y 180, − (bottom) at y 220, output at (450, 200)
-      el('polygon', { points: '360,150 360,250 450,200', style: 'fill: var(--colour-component-fill); stroke: var(--colour-text)', 'stroke-width': 2 }, sch);
-      txt(370, 186, 'ckt-value', '+', 'start'); txt(370, 226, 'ckt-value', '−', 'start'); txt(392, 205, 'ckt-pin', '741', 'start');
-      wire(`290,180 360,180`);
-      dot(390, T); wire(`390,${T} 390,167`); wire(`390,233 390,${B}`); dot(390, B);
-      txt(396, 124, 'ckt-pin', 'Vcc', 'start'); txt(396, 262, 'ckt-pin', 'Com', 'start');
-      wire(`450,200 ${QX},200 ${QX},${T + 31}`);
+      const r1 = Y(110), zd = Y(240);
+      dot(290, T); wire(`290,${T} 290,${r1 - 40}`); vres(290, r1 - 40); wire(`290,${r1 + 40} 290,${zd - 25}`); shape('zener-up', 290, zd); wire(`290,${zd + 25} 290,${B}`); dot(290, B); dot(290, np);
+      txt(308, r1 - 4, 'ckt-r-label', 'R1', 'start'); txt(308, r1 + 14, 'ckt-value', '1 kΩ', 'start');
+      txt(308, zd + 1, 'ckt-diode-label', 'D1', 'start'); txt(308, zd + 19, 'ckt-value', '6.2 V', 'start');
+      // the op amp, pointing right: + (top) at np, − (bottom) at oc + 20, output at (450, oc)
+      el('polygon', { points: `360,${oc - 50} 360,${oc + 50} 450,${oc}`, style: 'fill: var(--colour-component-fill); stroke: var(--colour-text)', 'stroke-width': 2 }, sch);
+      txt(370, oc - 14, 'ckt-value', '+', 'start'); txt(370, oc + 26, 'ckt-value', '−', 'start'); txt(392, oc + 5, 'ckt-pin', '741', 'start');
+      wire(`290,${np} 360,${np}`);
+      dot(390, T); wire(`390,${T} 390,${oc - 33}`); wire(`390,${oc + 33} 390,${B}`); dot(390, B);
+      txt(396, oc - 76, 'ckt-pin', 'Vcc', 'start'); txt(396, oc + 62, 'ckt-pin', 'Com', 'start');
+      wire(`450,${oc} ${QX},${oc} ${QX},${T + 31}`);
       npnFlat(QX, T); txt(QX, -2, 'ckt-bjt-label', 'Q1');
       wire(`${QX + 34},${T} ${xr},${T}`);
       // R2 / R3 sample divider; its middle goes back to −
-      dot(xd, T); wire(`${xd},${T} ${xd},80`); vres(xd, 80); wire(`${xd},160 ${xd},190`); vres(xd, 190); wire(`${xd},270 ${xd},${B}`); dot(xd, B); dot(xd, 175);
-      txt(xd + 22, 116, 'ckt-r-label', 'R2', 'start'); txt(xd + 22, 134, 'ckt-value', '3.3 kΩ', 'start');
-      txt(xd + 22, 226, 'ckt-r-label', 'R3', 'start'); txt(xd + 22, 244, 'ckt-value', '2.2 kΩ', 'start');
-      wire(`360,220 345,220 345,300 545,300 545,175 ${xd},175`);
-      wire(`${xr},${T} ${xr},150`); vres(xr, 150); wire(`${xr},230 ${xr},${B}`);
-      txt(xr + 22, 186, 'ckt-r-label', 'RL', 'start'); txt(xr + 22, 204, 'ckt-value', isFinite(key) ? ohms(key) : 'removed', 'start');
-      [[1, 260, T, -4, -12, 'start'], [2, 290, 180, -10, -10, 'end'], [3, 545, 260, -8, 4, 'end'], [4, QX, 200, 10, 18, 'start'], [5, 625, T, 0, -12, 'middle']].forEach(([n, x, y, dx, dy, an]) => {
+      const r2 = Y(120), r3 = Y(230), fb = Y(175), lo = Y(300);
+      dot(xd, T); wire(`${xd},${T} ${xd},${r2 - 40}`); vres(xd, r2 - 40); wire(`${xd},${r2 + 40} ${xd},${r3 - 40}`); vres(xd, r3 - 40); wire(`${xd},${r3 + 40} ${xd},${B}`); dot(xd, B); dot(xd, fb);
+      txt(xd + 22, r2 - 4, 'ckt-r-label', 'R2', 'start'); txt(xd + 22, r2 + 14, 'ckt-value', '3.3 kΩ', 'start');
+      txt(xd + 22, r3 - 4, 'ckt-r-label', 'R3', 'start'); txt(xd + 22, r3 + 14, 'ckt-value', '2.2 kΩ', 'start');
+      wire(`360,${oc + 20} 352,${oc + 20} 352,${lo} 545,${lo} 545,${fb} ${xd},${fb}`);
+      const rl = Y(190);
+      wire(`${xr},${T} ${xr},${rl - 40}`); vres(xr, rl - 40); wire(`${xr},${rl + 40} ${xr},${B}`);
+      txt(xr + 22, rl - 4, 'ckt-r-label', 'RL', 'start'); txt(xr + 22, rl + 14, 'ckt-value', isFinite(key) ? ohms(key) : 'removed', 'start');
+      [[1, 260, T, -4, -12, 'start'], [2, 290, np, -10, -10, 'end'], [3, 545, Y(260), -8, 4, 'end'], [4, QX, oc, 10, 18, 'start'], [5, 625, T, 0, -12, 'middle']].forEach(([n, x, y, dx, dy, an]) => {
         el('circle', { cx: x, cy: y, r: n === tp ? 9 : 6, fill: 'none', style: 'stroke: var(--colour-voltage-label)', 'stroke-width': n === tp ? 3 : 2 }, sch);
         txt(x + dx, y + dy, 'ckt-tp', 'TP' + n + (n === tp ? ' · M1' : ''), an);
       });
+      // scope probes: CH1 on C1, CH2 on the output
+      chLabel(XC - 8, T - 6, 0, 'end'); chLabel(625, T + 26, 1);
       tag(60, B + 30, `<span class="v">M1</span> (TP${tp}) = ${n2(TPS[tp][1](S))} V`, 'left', 230);
       tag(330, B + 30, `<span class="i">I<sub>RL</sub></span> = ${mA(S.ilDC)} mA`, 'left', 200);
       fitSch();

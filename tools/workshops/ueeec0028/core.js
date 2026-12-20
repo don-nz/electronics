@@ -386,8 +386,10 @@
     function meterSym(x, y, letter, name, lx, ly, anchor = 'start') {
       el('circle', { cx: x, cy: y, r: 20, style: `fill: var(--colour-component-fill); stroke: ${letter === 'A' ? 'var(--colour-current)' : 'var(--colour-red)'}`, 'stroke-width': 2 }, sch);
       txt(x, y + 6, 'ckt-value', letter, 'middle', { 'font-size': 17 });
-      if (name) txt(lx, ly, 'ckt-pin', name, anchor);
+      if (name) txt(lx, ly, 'ckt-pin', name, anchor, { style: `fill: ${letter === 'A' ? 'var(--colour-current)' : 'var(--colour-red)'}; font-size: 19px; font-weight: 800` });   // ammeter green, voltmeter red
     }
+    // a scope channel's name on the diagram, in its trace colour (CH1 yellow, CH2 blue, CH3 orange)
+    const chLabel = (x, y, k, anchor = 'middle', text) => txt(x, y, 'ckt-tp', text || 'CH' + (k + 1), anchor, { style: `fill: ${CH_COL[k][1]}; font-size: 19px; font-weight: 800` });
     const vres = (x, y) => el('g', { transform: `translate(${x},${y})` }, sch).appendChild(el('use', { href: '#resistor-vertical' }));   // top at y, 80 long
     const hres = (x, y) => el('g', { transform: `translate(${x},${y})` }, sch).appendChild(el('use', { href: '#resistor-horizontal' })); // centre x, ±40
     const shape = (id, x, y, extra = '') => el('use', { href: '#' + id, transform: `translate(${x},${y}) ${extra}` }, sch);
@@ -396,19 +398,19 @@
     const pnpFlat = (x, y) => shape('bjt-pnp-shape', x, y + 14, 'rotate(90) scale(1,-1)');
     // the unregulated module block on the diagram: 15 V AC in, W04 block, C1, a dashed box. Returns the C1 x position.
     function schModule(T, B, capLabel = 'C1', capValue = '', boxed = true) {
-      const XC = 230;
-      [[20, 100], [20, 190]].forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 5, style: `fill: ${ser}` }, sch));
-      wire('20,100 70,100'); wire('20,190 70,190');
-      txt(12, 145, 'ckt-value', '15 V AC', 'middle', { transform: 'rotate(-90 12 145)' });
-      el('rect', { x: 70, y: 70, width: 70, height: 150, rx: 3, style: 'fill: var(--colour-component-fill); stroke: var(--colour-diode)', 'stroke-width': 2 }, sch);
-      [100, 190].forEach(y => el('path', { d: `M 80,${y} c 3,-6 6,-6 8,0 s 5,6 8,0`, fill: 'none', style: 'stroke: var(--colour-text)', 'stroke-width': 2 }, sch));
-      txt(126, 106, 'ckt-value', '+'); txt(126, 196, 'ckt-value', '−');
-      txt(105, 240, 'ckt-diode-label', 'W04');
-      wire(`140,100 155,100 155,${T} ${XC},${T}`); wire(`140,190 155,190 155,${B} ${XC},${B}`);
+      const XC = 230, m = (T + B) / 2, ya = m - 45, yb = m + 45;               // everything centred between the rails
+      [[20, ya], [20, yb]].forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 5, style: `fill: ${ser}` }, sch));
+      wire(`20,${ya} 70,${ya}`); wire(`20,${yb} 70,${yb}`);
+      txt(12, m, 'ckt-value', '15 V AC', 'middle', { transform: `rotate(-90 12 ${m})` });
+      el('rect', { x: 70, y: m - 75, width: 70, height: 150, rx: 3, style: 'fill: var(--colour-component-fill); stroke: var(--colour-diode)', 'stroke-width': 2 }, sch);
+      [ya, yb].forEach(y => el('path', { d: `M 80,${y} c 3,-6 6,-6 8,0 s 5,6 8,0`, fill: 'none', style: 'stroke: var(--colour-text)', 'stroke-width': 2 }, sch));
+      txt(126, ya + 6, 'ckt-value', '+'); txt(126, yb + 6, 'ckt-value', '−');
+      txt(105, m + 95, 'ckt-diode-label', 'W04');
+      wire(`140,${ya} 155,${ya} 155,${T} ${XC},${T}`); wire(`140,${yb} 155,${yb} 155,${B} ${XC},${B}`);
       wire(`${XC},${T} ${XC},${B}`); dot(XC, T); dot(XC, B);
-      ecap(XC, 150);
-      txt(XC - 22, 160, 'ckt-cap-label', capLabel, 'end');
-      if (capValue) txt(XC - 22, 178, 'ckt-value', capValue, 'end');
+      ecap(XC, m + 5);
+      txt(XC - 22, m + 15, 'ckt-cap-label', capLabel, 'end');
+      if (capValue) txt(XC - 22, m + 33, 'ckt-value', capValue, 'end');
       if (boxed) {
         el('rect', { x: 36, y: T - 26, width: XC + 30 - 36, height: B - T + 52, rx: 4, fill: 'none', style: 'stroke: var(--colour-label)', 'stroke-width': 1.2, 'stroke-dasharray': '6 5' }, sch);
         txt((36 + XC + 30) / 2, T - 34, 'ckt-block', 'Unregulated P/S module');
@@ -418,12 +420,13 @@
     }
     // the decade box + R_L2 on the diagram, top at T, bottom at B, at x; rl = R_L1 now
     function schLoad(x, T, B, rl, withRL2 = true, name = 'RL1') {
-      wire(`${x},${T} ${x},60`); vres(x, 60);
-      el('path', { d: `M ${x - 24},132 L ${x + 22},66`, style: `stroke: ${ser}`, 'stroke-width': 2, fill: 'none' }, sch);
-      el('path', { d: `M ${x + 22},66 l -11,3 m 11,-3 l -1,11`, style: `stroke: ${ser}`, 'stroke-width': 2, fill: 'none' }, sch);
-      txt(x + 24, 92, 'ckt-r-label', name, 'start'); txt(x + 24, 110, 'ckt-value', isFinite(rl) ? ohms(rl) : 'open', 'start');
-      if (withRL2) { wire(`${x},140 ${x},150`); vres(x, 150); wire(`${x},230 ${x},${B}`); txt(x + 24, 186, 'ckt-r-label', 'RL2', 'start'); txt(x + 24, 204, 'ckt-value', '100 Ω', 'start'); }
-      else wire(`${x},140 ${x},${B}`);
+      const c1 = withRL2 ? T + (B - T) * 0.29 : (T + B) / 2, c2 = T + (B - T) * 0.71;   // centres of the decade box and R_L2
+      wire(`${x},${T} ${x},${c1 - 40}`); vres(x, c1 - 40);
+      el('path', { d: `M ${x - 24},${c1 + 32} L ${x + 22},${c1 - 34}`, style: `stroke: ${ser}`, 'stroke-width': 2, fill: 'none' }, sch);
+      el('path', { d: `M ${x + 22},${c1 - 34} l -11,3 m 11,-3 l -1,11`, style: `stroke: ${ser}`, 'stroke-width': 2, fill: 'none' }, sch);
+      txt(x + 24, c1 - 8, 'ckt-r-label', name, 'start'); txt(x + 24, c1 + 10, 'ckt-value', isFinite(rl) ? ohms(rl) : 'open', 'start');
+      if (withRL2) { wire(`${x},${c1 + 40} ${x},${c2 - 40}`); vres(x, c2 - 40); wire(`${x},${c2 + 40} ${x},${B}`); txt(x + 24, c2 - 4, 'ckt-r-label', 'RL2', 'start'); txt(x + 24, c2 + 14, 'ckt-value', '100 Ω', 'start'); }
+      else wire(`${x},${c1 + 40} ${x},${B}`);
     }
     // fit the diagram's viewBox to what is drawn
     function fitSch(pad = 16) {
@@ -450,15 +453,16 @@
     // counted from the top), f(t) }. SCOPE.tdiv = seconds per division; t is circuit time.
     const scope = document.getElementById('scopeSvg');
     const SX = 66, SY = 20, DIV = 40;
-    const SCOPE = { tdiv: 0.005, tlabel: '5 ms/div', chans: [], minis: [], beams: [], w0: null };
+    const SCOPE = { tdiv: 0.005, tlabel: '5 ms/div', chans: [], minis: [], beams: [], w0: null, mw0: null, nx: +scope.dataset.nx || 10 };   // nx: divisions across (20 on a full-width scope)
     const clampY = (y, top, h) => Math.max(top - 6, Math.min(top + h + 6, y));
     function buildScope() {
       scope.replaceChildren(); SCOPE.beams = [];
-      el('rect', { x: SX - 8, y: SY - 8, width: 10 * DIV + 16, height: 8 * DIV + 16, rx: 10, fill: '#1d2430' }, scope);
-      el('rect', { x: SX, y: SY, width: 10 * DIV, height: 8 * DIV, fill: '#0c1a14' }, scope);
-      for (let k = 1; k < 10; k++) el('line', { x1: SX + k * DIV, y1: SY, x2: SX + k * DIV, y2: SY + 8 * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
-      for (let k = 1; k < 8; k++) el('line', { x1: SX, y1: SY + k * DIV, x2: SX + 10 * DIV, y2: SY + k * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
-      const side = SX + 10 * DIV + 16;
+      const NX = SCOPE.nx;
+      el('rect', { x: SX - 8, y: SY - 8, width: NX * DIV + 16, height: 8 * DIV + 16, rx: 10, fill: '#1d2430' }, scope);
+      el('rect', { x: SX, y: SY, width: NX * DIV, height: 8 * DIV, fill: '#0c1a14' }, scope);
+      for (let k = 1; k < NX; k++) el('line', { x1: SX + k * DIV, y1: SY, x2: SX + k * DIV, y2: SY + 8 * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
+      for (let k = 1; k < 8; k++) el('line', { x1: SX, y1: SY + k * DIV, x2: SX + NX * DIV, y2: SY + k * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
+      const side = SX + NX * DIV + 16;
       SCOPE.chans.forEach((ch, k) => {
         const b = { ch };
         b.mark = el('text', { x: SX - 10, y: 0, 'text-anchor': 'end', 'font-size': 13, 'font-weight': 'bold', fill: ch.col }, scope, '');
@@ -474,8 +478,8 @@
       scopeSetup();
     }
     const yOfCh = (ch, v, top = SY, h = 8 * DIV) => top + h * ch.zero / 8 - v / ch.vdiv * h / 8;
-    function scopePts(ch, w0, upTo, x0, w, top, h, n) {
-      const a = [], sweep = 10 * SCOPE.tdiv;
+    function scopePts(ch, w0, upTo, x0, w, top, h, n, sweep = SCOPE.nx * SCOPE.tdiv) {
+      const a = [];
       for (let k = 0; k <= n; k++) { const t = k / n * sweep; if (t > upTo) break; a.push(`${(x0 + t / sweep * w).toFixed(1)},${clampY(yOfCh(ch, ch.f(w0 + t), top, h), top, h).toFixed(1)}`); }
       return a.join(' ');
     }
@@ -487,21 +491,23 @@
         b.side.textContent = ch.vtext || `${ch.vdiv} V/div`; b.lab.textContent = ch.label;
       });
       if (SCOPE.tText) SCOPE.tText.textContent = SCOPE.tlabel;
-      SCOPE.w0 = null;
+      SCOPE.w0 = null; SCOPE.mw0 = null;
       SCOPE.minis.forEach(m => { m.cap.textContent = (m.ch.vtext || `${m.ch.vdiv} V/div`) + ' · ' + SCOPE.tlabel; });
     }
     function scopeDraw(t) {
-      const sweep = 10 * SCOPE.tdiv, w0 = Math.floor(t / sweep) * sweep, ts = t - w0;
+      const NX = SCOPE.nx, sweep = NX * SCOPE.tdiv, w0 = Math.floor(t / sweep) * sweep, ts = t - w0;
       const newSweep = w0 !== SCOPE.w0; SCOPE.w0 = w0;
       SCOPE.beams.forEach(b => {
-        if (newSweep) b.ghost.setAttribute('points', scopePts(b.ch, w0, sweep, SX, 10 * DIV, SY, 8 * DIV, 400));
-        b.line.setAttribute('points', scopePts(b.ch, w0, ts, SX, 10 * DIV, SY, 8 * DIV, 400));
-        b.dot.setAttribute('cx', SX + ts / sweep * 10 * DIV); b.dot.setAttribute('cy', clampY(yOfCh(b.ch, b.ch.f(t)), SY, 8 * DIV));
+        if (newSweep) b.ghost.setAttribute('points', scopePts(b.ch, w0, sweep, SX, NX * DIV, SY, 8 * DIV, 40 * NX));
+        b.line.setAttribute('points', scopePts(b.ch, w0, ts, SX, NX * DIV, SY, 8 * DIV, 40 * NX));
+        b.dot.setAttribute('cx', SX + ts / sweep * NX * DIV); b.dot.setAttribute('cy', clampY(yOfCh(b.ch, b.ch.f(t)), SY, 8 * DIV));
       });
+      // the mini scopes keep 10 divisions (their own sweep)
+      const ms = 10 * SCOPE.tdiv, mw0 = Math.floor(t / ms) * ms, mts = t - mw0, mNew = mw0 !== SCOPE.mw0; SCOPE.mw0 = mw0;
       SCOPE.minis.forEach(m => {
-        if (newSweep) m.ghost.setAttribute('points', scopePts(m.ch, w0, sweep, m.sx, m.sw, m.sy, m.sh, 200));
-        m.line.setAttribute('points', scopePts(m.ch, w0, ts, m.sx, m.sw, m.sy, m.sh, 200));
-        m.dot.setAttribute('cx', m.sx + ts / sweep * m.sw); m.dot.setAttribute('cy', clampY(yOfCh(m.ch, m.ch.f(t), m.sy, m.sh), m.sy, m.sh));
+        if (mNew) m.ghost.setAttribute('points', scopePts(m.ch, mw0, ms, m.sx, m.sw, m.sy, m.sh, 200, ms));
+        m.line.setAttribute('points', scopePts(m.ch, mw0, mts, m.sx, m.sw, m.sy, m.sh, 200, ms));
+        m.dot.setAttribute('cx', m.sx + mts / ms * m.sw); m.dot.setAttribute('cy', clampY(yOfCh(m.ch, m.ch.f(t), m.sy, m.sh), m.sy, m.sh));
       });
     }
     // a mini scope on the board, wired by its probe lead to (px, py); shows channel k

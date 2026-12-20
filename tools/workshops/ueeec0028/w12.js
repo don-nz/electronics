@@ -148,40 +148,42 @@
     }
     function drawSchematic() {
       sch.replaceChildren();
-      const T = 40, B = 250;
+      const T = 40, B = 480, YR = T + (B - T) * 0.52, YZ = T + (B - T) * 0.76, YM = (T + B) / 2;                // R1 row, zener centre, middle of the right-hand columns
       const XC = schModule(T, B, 'C1', '1000 µF');
       const QX = 400, xo = WK === 1 ? 480 : 470;
       wire(`${XC},${T} ${QX - 34},${T}`); wire(`${XC},${B} ${xo},${B}`);
-      dot(290, T); wire(`290,${T} 290,150 300,150`); hres(340, 150); wire(`380,150 ${QX},150`);
-      txt(340, 130, 'ckt-r-label', 'R1'); txt(340, 184, 'ckt-value', '560 Ω');
-      npnFlat(QX, T); wire(`${QX},${T + 31} ${QX},150`); dot(QX, 150);
+      dot(290, T); wire(`290,${T} 290,${YR} 300,${YR}`); hres(340, YR); wire(`380,${YR} ${QX},${YR}`);
+      txt(340, YR - 20, 'ckt-r-label', 'R1'); txt(340, YR + 34, 'ckt-value', '560 Ω');
+      npnFlat(QX, T); wire(`${QX},${T + 31} ${QX},${YR}`); dot(QX, YR);
       txt(QX, -2, 'ckt-bjt-label', 'Q1');
-      wire(`${QX},150 ${QX},175`); shape('zener-up', QX, 200); wire(`${QX},225 ${QX},${B}`); dot(QX, B);
-      txt(QX - 20, 200, 'ckt-diode-label', 'D1', 'end'); txt(QX - 20, 218, 'ckt-value', '15 V', 'end');
+      wire(`${QX},${YR} ${QX},${YZ - 25}`); shape('zener-up', QX, YZ); wire(`${QX},${YZ + 25} ${QX},${B}`); dot(QX, B);
+      txt(QX - 20, YZ, 'ckt-diode-label', 'D1', 'end'); txt(QX - 20, YZ + 18, 'ckt-value', '15 V', 'end');
       wire(`${QX + 34},${T} ${xo},${T}`);
+      // scope probes: CH1 on C1 (the unregulated supply), CH2 on the output
+      chLabel(XC - 8, T - 6, 0, 'end'); chLabel(xo + 8, WK === 1 ? T - 12 : T + 22, 1, 'start');   // Week 2: below the line, clear of TP3
       if (WK === 1) {
-        wire(`${xo},${T} ${xo},105`); vres(xo, 105); wire(`${xo},185 ${xo},${B}`); dot(xo, T); dot(xo, B);
-        txt(xo - 22, 140, 'ckt-r-label', 'R2', 'end'); txt(xo - 22, 160, 'ckt-value', '10 kΩ', 'end');
+        wire(`${xo},${T} ${xo},${YM - 40}`); vres(xo, YM - 40); wire(`${xo},${YM + 40} ${xo},${B}`); dot(xo, T); dot(xo, B);
+        txt(xo - 22, YM - 5, 'ckt-r-label', 'R2', 'end'); txt(xo - 22, YM + 15, 'ckt-value', '10 kΩ', 'end');
         const xm1 = 550, xm2 = 630, xr = 700;
         wire(`${xo},${T} ${xm2 - 20},${T}`); wire(`${xm2 + 20},${T} ${xr},${T}`); wire(`${xo},${B} ${xr},${B}`);
-        wire(`${xm1},${T} ${xm1},125`); wire(`${xm1},165 ${xm1},${B}`); dot(xm1, T); dot(xm1, B);
-        meterSym(xm1, 145, 'V', 'M1', xm1 + 26, 150); meterSym(xm2, T, 'A', 'M2', xm2, T - 28, 'middle');
+        wire(`${xm1},${T} ${xm1},${YM - 20}`); wire(`${xm1},${YM + 20} ${xm1},${B}`); dot(xm1, T); dot(xm1, B);
+        meterSym(xm1, YM, 'V', 'M1', xm1 + 26, YM + 5); meterSym(xm2, T, 'A', 'M2', xm2, T - 28, 'middle');
         schLoad(xr, T, B, key);
         tag(40, B + 40, `<span class="v">C1</span> = ${n2(S.vcDC)} V`, 'left', 160);
         tag(210, B + 40, `<span class="v">M1</span> = ${n2(S.voDC)} V`, 'left', 160);
         tag(380, B + 40, `<span class="i">M2</span> = ${mA(S.ilDC)} mA`, 'left', 170);
         tag(560, B + 40, `<span class="v">M3</span> = ${n2(S.voRMS)} V AC`, 'left', 180);
       } else {
-        const xm2 = 540, xr = 620;
-        wire(`${xo},${T} ${xm2 - 20},${T}`); wire(`${xm2 + 20},${T} ${xr},${T} ${xr},105`); vres(xr, 105); wire(`${xr},185 ${xr},${B} ${xo},${B}`);
-        meterSym(xm2, T, 'A', 'M2', xm2, T - 28, 'middle');
-        txt(xr + 22, 140, 'ckt-r-label', 'RL', 'start'); txt(xr + 22, 160, 'ckt-value', '1 kΩ', 'start');
+        const xm2 = 565, xr = 630;
+        wire(`${xo},${T} ${xm2 - 20},${T}`); wire(`${xm2 + 20},${T} ${xr},${T} ${xr},${YM - 40}`); vres(xr, YM - 40); wire(`${xr},${YM + 40} ${xr},${B} ${xo},${B}`);
+        meterSym(xm2, T, 'A', 'M2', xm2, T + 44, 'middle');                // name below: TP3's label is above
+        txt(xr + 22, YM - 5, 'ckt-r-label', 'RL', 'start'); txt(xr + 22, YM + 15, 'ckt-value', '1 kΩ', 'start');
         // test points; the one M1 is on is ringed
-        [[1, 270, T, 'start', -6, -12], [2, QX, 150, 'start', 12, -8], [3, xo, T, 'start', 6, -10]].forEach(([n, x, y, an, dx, dy]) => {
+        [[1, 270, T, 'start', -6, -12], [2, QX, YR, 'start', 12, -8], [3, xo, T, 'start', 6, -10]].forEach(([n, x, y, an, dx, dy]) => {
           el('circle', { cx: x, cy: y, r: n === tp ? 9 : 6, fill: 'none', style: 'stroke: var(--colour-voltage-label)', 'stroke-width': n === tp ? 3 : 2 }, sch);
           txt(x + dx, y + dy, 'ckt-tp', 'TP' + n + (n === tp ? ' · M1' : ''), an);
         });
-        const fm = { r1open: [340, 150, 'open'], d1open: [QX, 200, 'open'], d1short: [QX, 200, 'short'], q1open: [QX, T + 5, 'open'], q1ce: [QX, T + 5, 'C–E short'], rlopen: [xr, 145, 'open'], c1open: [XC, 150, 'dried out'] }[key];
+        const fm = { r1open: [340, YR, 'open'], d1open: [QX, YZ, 'open'], d1short: [QX, YZ, 'short'], q1open: [QX, T + 5, 'open'], q1ce: [QX, T + 5, 'C–E short'], rlopen: [xr, YM, 'open'], c1open: [XC, (T + B) / 2, 'dried out'] }[key];
         if (fm) faultMark(...fm);
         tag(60, B + 40, `<span class="v">M1</span> (TP${tp}) = ${n2(tpVolts(S, tp))} V`, 'left', 230);
         tag(330, B + 40, `<span class="i">M2</span> = ${mA(S.ilDC)} mA`, 'left', 170);

@@ -57,6 +57,7 @@
     #bbSvg, #schSvg, #scopeSvg { width: 100%; display: block; font-family: 'Share Tech Mono', monospace; }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
     @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
+    .wide-ckt #schSvg { width: 100%; max-height: 720px; }                /* the full-width circuit diagram */
     .scope-read { font-family: 'Share Tech Mono', monospace; font-size: .85rem; line-height: 1.7; margin-top: .4rem; }
     .scope-read .ch1 { color: #d4a800; font-weight: 700; }
     .scope-read .ch2 { color: #1aa3c4; font-weight: 700; }
@@ -121,23 +122,19 @@
       </div>
     </div>
 
+      <div class="panel ckt-panel wide-ckt">
+        <div class="panel-title">Circuit diagram</div>
+        <svg id="schSvg" viewBox="0 0 700 320" role="img" aria-label="Circuit diagram with the meter readings"></svg>
+      </div>
     <div class="panel">
       <div class="panel-title">On the breadboard</div>
       <svg id="bbSvg" viewBox="0 0 1000 1050" role="img" aria-label="A breadboard MC34063 switching regulator fed by the unregulated module, with an inductor, a Schottky diode, an output capacitor, a feedback divider and a decade-box load, with input and output ammeters and an output voltmeter"></svg>
     </div>
-
-    <div class="two-col">
-      <div class="panel ckt-panel">
-        <div class="panel-title">Circuit diagram</div>
-        <svg id="schSvg" viewBox="0 0 700 320" role="img" aria-label="Circuit diagram with the meter readings"></svg>
-      </div>
       <div class="panel">
         <div class="panel-title">Oscilloscope (slow motion)</div>
-        <svg id="scopeSvg" viewBox="0 0 600 360" role="img" aria-label="Oscilloscope: CH1 on the switch pin, CH2 on the output ripple, CH3 the inductor current"></svg>
+        <svg id="scopeSvg" viewBox="0 0 1041 360" data-nx="20" role="img" aria-label="Oscilloscope: CH1 on the switch pin, CH2 on the output ripple, CH3 the inductor current"></svg>
         <div class="scope-read" id="scopeRead"></div>
       </div>
-    </div>
-
     <div class="panel">
       <div class="panel-title">Readings table</div>
       <table class="readings" id="readTable"></table>
@@ -547,8 +544,10 @@
     function meterSym(x, y, letter, name, lx, ly, anchor = 'start') {
       el('circle', { cx: x, cy: y, r: 20, style: `fill: var(--colour-component-fill); stroke: ${letter === 'A' ? 'var(--colour-current)' : 'var(--colour-red)'}`, 'stroke-width': 2 }, sch);
       txt(x, y + 6, 'ckt-value', letter, 'middle', { 'font-size': 17 });
-      if (name) txt(lx, ly, 'ckt-pin', name, anchor);
+      if (name) txt(lx, ly, 'ckt-pin', name, anchor, { style: `fill: ${letter === 'A' ? 'var(--colour-current)' : 'var(--colour-red)'}; font-size: 19px; font-weight: 800` });   // ammeter green, voltmeter red
     }
+    // a scope channel's name on the diagram, in its trace colour (CH1 yellow, CH2 blue, CH3 orange)
+    const chLabel = (x, y, k, anchor = 'middle', text) => txt(x, y, 'ckt-tp', text || 'CH' + (k + 1), anchor, { style: `fill: ${CH_COL[k][1]}; font-size: 19px; font-weight: 800` });
     const vres = (x, y) => el('g', { transform: `translate(${x},${y})` }, sch).appendChild(el('use', { href: '#resistor-vertical' }));   // top at y, 80 long
     const hres = (x, y) => el('g', { transform: `translate(${x},${y})` }, sch).appendChild(el('use', { href: '#resistor-horizontal' })); // centre x, ±40
     const shape = (id, x, y, extra = '') => el('use', { href: '#' + id, transform: `translate(${x},${y}) ${extra}` }, sch);
@@ -557,19 +556,19 @@
     const pnpFlat = (x, y) => shape('bjt-pnp-shape', x, y + 14, 'rotate(90) scale(1,-1)');
     // the unregulated module block on the diagram: 15 V AC in, W04 block, C1, a dashed box. Returns the C1 x position.
     function schModule(T, B, capLabel = 'C1', capValue = '', boxed = true) {
-      const XC = 230;
-      [[20, 100], [20, 190]].forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 5, style: `fill: ${ser}` }, sch));
-      wire('20,100 70,100'); wire('20,190 70,190');
-      txt(12, 145, 'ckt-value', '15 V AC', 'middle', { transform: 'rotate(-90 12 145)' });
-      el('rect', { x: 70, y: 70, width: 70, height: 150, rx: 3, style: 'fill: var(--colour-component-fill); stroke: var(--colour-diode)', 'stroke-width': 2 }, sch);
-      [100, 190].forEach(y => el('path', { d: `M 80,${y} c 3,-6 6,-6 8,0 s 5,6 8,0`, fill: 'none', style: 'stroke: var(--colour-text)', 'stroke-width': 2 }, sch));
-      txt(126, 106, 'ckt-value', '+'); txt(126, 196, 'ckt-value', '−');
-      txt(105, 240, 'ckt-diode-label', 'W04');
-      wire(`140,100 155,100 155,${T} ${XC},${T}`); wire(`140,190 155,190 155,${B} ${XC},${B}`);
+      const XC = 230, m = (T + B) / 2, ya = m - 45, yb = m + 45;               // everything centred between the rails
+      [[20, ya], [20, yb]].forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 5, style: `fill: ${ser}` }, sch));
+      wire(`20,${ya} 70,${ya}`); wire(`20,${yb} 70,${yb}`);
+      txt(12, m, 'ckt-value', '15 V AC', 'middle', { transform: `rotate(-90 12 ${m})` });
+      el('rect', { x: 70, y: m - 75, width: 70, height: 150, rx: 3, style: 'fill: var(--colour-component-fill); stroke: var(--colour-diode)', 'stroke-width': 2 }, sch);
+      [ya, yb].forEach(y => el('path', { d: `M 80,${y} c 3,-6 6,-6 8,0 s 5,6 8,0`, fill: 'none', style: 'stroke: var(--colour-text)', 'stroke-width': 2 }, sch));
+      txt(126, ya + 6, 'ckt-value', '+'); txt(126, yb + 6, 'ckt-value', '−');
+      txt(105, m + 95, 'ckt-diode-label', 'W04');
+      wire(`140,${ya} 155,${ya} 155,${T} ${XC},${T}`); wire(`140,${yb} 155,${yb} 155,${B} ${XC},${B}`);
       wire(`${XC},${T} ${XC},${B}`); dot(XC, T); dot(XC, B);
-      ecap(XC, 150);
-      txt(XC - 22, 160, 'ckt-cap-label', capLabel, 'end');
-      if (capValue) txt(XC - 22, 178, 'ckt-value', capValue, 'end');
+      ecap(XC, m + 5);
+      txt(XC - 22, m + 15, 'ckt-cap-label', capLabel, 'end');
+      if (capValue) txt(XC - 22, m + 33, 'ckt-value', capValue, 'end');
       if (boxed) {
         el('rect', { x: 36, y: T - 26, width: XC + 30 - 36, height: B - T + 52, rx: 4, fill: 'none', style: 'stroke: var(--colour-label)', 'stroke-width': 1.2, 'stroke-dasharray': '6 5' }, sch);
         txt((36 + XC + 30) / 2, T - 34, 'ckt-block', 'Unregulated P/S module');
@@ -579,12 +578,13 @@
     }
     // the decade box + R_L2 on the diagram, top at T, bottom at B, at x; rl = R_L1 now
     function schLoad(x, T, B, rl, withRL2 = true, name = 'RL1') {
-      wire(`${x},${T} ${x},60`); vres(x, 60);
-      el('path', { d: `M ${x - 24},132 L ${x + 22},66`, style: `stroke: ${ser}`, 'stroke-width': 2, fill: 'none' }, sch);
-      el('path', { d: `M ${x + 22},66 l -11,3 m 11,-3 l -1,11`, style: `stroke: ${ser}`, 'stroke-width': 2, fill: 'none' }, sch);
-      txt(x + 24, 92, 'ckt-r-label', name, 'start'); txt(x + 24, 110, 'ckt-value', isFinite(rl) ? ohms(rl) : 'open', 'start');
-      if (withRL2) { wire(`${x},140 ${x},150`); vres(x, 150); wire(`${x},230 ${x},${B}`); txt(x + 24, 186, 'ckt-r-label', 'RL2', 'start'); txt(x + 24, 204, 'ckt-value', '100 Ω', 'start'); }
-      else wire(`${x},140 ${x},${B}`);
+      const c1 = withRL2 ? T + (B - T) * 0.29 : (T + B) / 2, c2 = T + (B - T) * 0.71;   // centres of the decade box and R_L2
+      wire(`${x},${T} ${x},${c1 - 40}`); vres(x, c1 - 40);
+      el('path', { d: `M ${x - 24},${c1 + 32} L ${x + 22},${c1 - 34}`, style: `stroke: ${ser}`, 'stroke-width': 2, fill: 'none' }, sch);
+      el('path', { d: `M ${x + 22},${c1 - 34} l -11,3 m 11,-3 l -1,11`, style: `stroke: ${ser}`, 'stroke-width': 2, fill: 'none' }, sch);
+      txt(x + 24, c1 - 8, 'ckt-r-label', name, 'start'); txt(x + 24, c1 + 10, 'ckt-value', isFinite(rl) ? ohms(rl) : 'open', 'start');
+      if (withRL2) { wire(`${x},${c1 + 40} ${x},${c2 - 40}`); vres(x, c2 - 40); wire(`${x},${c2 + 40} ${x},${B}`); txt(x + 24, c2 - 4, 'ckt-r-label', 'RL2', 'start'); txt(x + 24, c2 + 14, 'ckt-value', '100 Ω', 'start'); }
+      else wire(`${x},${c1 + 40} ${x},${B}`);
     }
     // fit the diagram's viewBox to what is drawn
     function fitSch(pad = 16) {
@@ -611,15 +611,16 @@
     // counted from the top), f(t) }. SCOPE.tdiv = seconds per division; t is circuit time.
     const scope = document.getElementById('scopeSvg');
     const SX = 66, SY = 20, DIV = 40;
-    const SCOPE = { tdiv: 0.005, tlabel: '5 ms/div', chans: [], minis: [], beams: [], w0: null };
+    const SCOPE = { tdiv: 0.005, tlabel: '5 ms/div', chans: [], minis: [], beams: [], w0: null, mw0: null, nx: +scope.dataset.nx || 10 };   // nx: divisions across (20 on a full-width scope)
     const clampY = (y, top, h) => Math.max(top - 6, Math.min(top + h + 6, y));
     function buildScope() {
       scope.replaceChildren(); SCOPE.beams = [];
-      el('rect', { x: SX - 8, y: SY - 8, width: 10 * DIV + 16, height: 8 * DIV + 16, rx: 10, fill: '#1d2430' }, scope);
-      el('rect', { x: SX, y: SY, width: 10 * DIV, height: 8 * DIV, fill: '#0c1a14' }, scope);
-      for (let k = 1; k < 10; k++) el('line', { x1: SX + k * DIV, y1: SY, x2: SX + k * DIV, y2: SY + 8 * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
-      for (let k = 1; k < 8; k++) el('line', { x1: SX, y1: SY + k * DIV, x2: SX + 10 * DIV, y2: SY + k * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
-      const side = SX + 10 * DIV + 16;
+      const NX = SCOPE.nx;
+      el('rect', { x: SX - 8, y: SY - 8, width: NX * DIV + 16, height: 8 * DIV + 16, rx: 10, fill: '#1d2430' }, scope);
+      el('rect', { x: SX, y: SY, width: NX * DIV, height: 8 * DIV, fill: '#0c1a14' }, scope);
+      for (let k = 1; k < NX; k++) el('line', { x1: SX + k * DIV, y1: SY, x2: SX + k * DIV, y2: SY + 8 * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
+      for (let k = 1; k < 8; k++) el('line', { x1: SX, y1: SY + k * DIV, x2: SX + NX * DIV, y2: SY + k * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
+      const side = SX + NX * DIV + 16;
       SCOPE.chans.forEach((ch, k) => {
         const b = { ch };
         b.mark = el('text', { x: SX - 10, y: 0, 'text-anchor': 'end', 'font-size': 13, 'font-weight': 'bold', fill: ch.col }, scope, '');
@@ -635,8 +636,8 @@
       scopeSetup();
     }
     const yOfCh = (ch, v, top = SY, h = 8 * DIV) => top + h * ch.zero / 8 - v / ch.vdiv * h / 8;
-    function scopePts(ch, w0, upTo, x0, w, top, h, n) {
-      const a = [], sweep = 10 * SCOPE.tdiv;
+    function scopePts(ch, w0, upTo, x0, w, top, h, n, sweep = SCOPE.nx * SCOPE.tdiv) {
+      const a = [];
       for (let k = 0; k <= n; k++) { const t = k / n * sweep; if (t > upTo) break; a.push(`${(x0 + t / sweep * w).toFixed(1)},${clampY(yOfCh(ch, ch.f(w0 + t), top, h), top, h).toFixed(1)}`); }
       return a.join(' ');
     }
@@ -648,21 +649,23 @@
         b.side.textContent = ch.vtext || `${ch.vdiv} V/div`; b.lab.textContent = ch.label;
       });
       if (SCOPE.tText) SCOPE.tText.textContent = SCOPE.tlabel;
-      SCOPE.w0 = null;
+      SCOPE.w0 = null; SCOPE.mw0 = null;
       SCOPE.minis.forEach(m => { m.cap.textContent = (m.ch.vtext || `${m.ch.vdiv} V/div`) + ' · ' + SCOPE.tlabel; });
     }
     function scopeDraw(t) {
-      const sweep = 10 * SCOPE.tdiv, w0 = Math.floor(t / sweep) * sweep, ts = t - w0;
+      const NX = SCOPE.nx, sweep = NX * SCOPE.tdiv, w0 = Math.floor(t / sweep) * sweep, ts = t - w0;
       const newSweep = w0 !== SCOPE.w0; SCOPE.w0 = w0;
       SCOPE.beams.forEach(b => {
-        if (newSweep) b.ghost.setAttribute('points', scopePts(b.ch, w0, sweep, SX, 10 * DIV, SY, 8 * DIV, 400));
-        b.line.setAttribute('points', scopePts(b.ch, w0, ts, SX, 10 * DIV, SY, 8 * DIV, 400));
-        b.dot.setAttribute('cx', SX + ts / sweep * 10 * DIV); b.dot.setAttribute('cy', clampY(yOfCh(b.ch, b.ch.f(t)), SY, 8 * DIV));
+        if (newSweep) b.ghost.setAttribute('points', scopePts(b.ch, w0, sweep, SX, NX * DIV, SY, 8 * DIV, 40 * NX));
+        b.line.setAttribute('points', scopePts(b.ch, w0, ts, SX, NX * DIV, SY, 8 * DIV, 40 * NX));
+        b.dot.setAttribute('cx', SX + ts / sweep * NX * DIV); b.dot.setAttribute('cy', clampY(yOfCh(b.ch, b.ch.f(t)), SY, 8 * DIV));
       });
+      // the mini scopes keep 10 divisions (their own sweep)
+      const ms = 10 * SCOPE.tdiv, mw0 = Math.floor(t / ms) * ms, mts = t - mw0, mNew = mw0 !== SCOPE.mw0; SCOPE.mw0 = mw0;
       SCOPE.minis.forEach(m => {
-        if (newSweep) m.ghost.setAttribute('points', scopePts(m.ch, w0, sweep, m.sx, m.sw, m.sy, m.sh, 200));
-        m.line.setAttribute('points', scopePts(m.ch, w0, ts, m.sx, m.sw, m.sy, m.sh, 200));
-        m.dot.setAttribute('cx', m.sx + ts / sweep * m.sw); m.dot.setAttribute('cy', clampY(yOfCh(m.ch, m.ch.f(t), m.sy, m.sh), m.sy, m.sh));
+        if (mNew) m.ghost.setAttribute('points', scopePts(m.ch, mw0, ms, m.sx, m.sw, m.sy, m.sh, 200, ms));
+        m.line.setAttribute('points', scopePts(m.ch, mw0, mts, m.sx, m.sw, m.sy, m.sh, 200, ms));
+        m.dot.setAttribute('cx', m.sx + mts / ms * m.sw); m.dot.setAttribute('cy', clampY(yOfCh(m.ch, m.ch.f(t), m.sy, m.sh), m.sy, m.sh));
       });
     }
     // a mini scope on the board, wired by its probe lead to (px, py); shows channel k
@@ -908,57 +911,67 @@
     }
     function drawSchematic() {
       sch.replaceChildren();
-      const buck = mode === 'buck', T = 40, B = 350, c = CFG[mode];
-      const XC = schModule(T, B, 'C1', buck ? '' : '100 µF', buck);
-      wire(`${XC},${B} ${buck ? 960 : 980},${B}`);
+      const buck = mode === 'buck', T = 40, B = 740, c = CFG[mode], Y = y => T + (y - T) * (B - T) / 310;   // laid out on a 40…350 grid, stretched
+      const mB = T + 210, XC = schModule(T, mB, 'C1', buck ? '' : '100 µF', buck);   // the module stays compact at the top left
+      wire(`${XC},${mB} ${XC},${B} ${(buck ? 720 : 820) + 260},${B}`);   // its − bends down to the 0 V line, out to the load (xr below)
       // R1 and the node after it
-      wire(`${XC},${T} 290,${T}`); hres(330, T); wire(`370,${T} 400,${T}`); dot(400, T);
-      txt(330, T - 22, 'ckt-r-label', 'R1'); txt(330, T + 34, 'ckt-value', '0.22 Ω');
-      dot(270, T); wire(`270,${T} 270,190 430,190`);                     // pin 6 Vcc, before R1
-      const cx1 = 430, cy1 = 140, cx2 = 580, cy2 = 280;
+      // M3 (input current), then R1 and the node after it
+      wire(`${XC},${T} 262,${T}`); meterSym(282, T, 'A', 'M3', 282, T - 28, 'middle'); wire(`302,${T} 330,${T}`);
+      hres(370, T); wire(`410,${T} 420,${T}`); dot(420, T);
+      txt(370, T - 22, 'ckt-r-label', 'R1'); txt(370, T + 34, 'ckt-value', '0.22 Ω');
+      const cx1 = 430, cx2 = 580, cy1 = Y(210) - 70, cy2 = cy1 + 140;   // the chip keeps its size; pins 6 / 5 / 2 at cy1 + 50 / 60 / 100
+      dot(316, T); wire(`316,${T} 316,${cy1 + 50} 430,${cy1 + 50}`);         // pin 6 Vcc, before R1
       chip(cx1, cy1, cx2, cy2);
       const pinLab = (x, y, s, an = 'middle') => txt(x, y, 'ckt-pin', s, an);
-      pinLab(cx1 + 6, 194, 'Vcc 6', 'start');
-      wire(`400,${T} 460,${T} 460,${cy1}`); pinLab(460, cy1 + 16, '7');      // pin 7 Ipk
+      pinLab(cx1 + 6, cy1 + 54, 'Vcc 6', 'start');
+      wire(`420,${T} 460,${T} 460,${cy1}`); pinLab(460, cy1 + 16, '7');      // pin 7 Ipk
       wire(`470,${cy2} 470,${B}`); dot(470, B); pinLab(470, cy2 - 6, '4');   // pin 4 GND
-      wire(`540,${cy2} 540,300`); ncap(540, 304); wire(`540,308 540,${B}`); dot(540, B); pinLab(540, cy2 - 6, '3');
-      txt(556, 312, 'ckt-cap-label', 'C2', 'start'); txt(556, 330, 'ckt-value', '1 nF', 'start');
-      pinLab(cx2 - 6, 204, '5 FB', 'end'); pinLab(cx2 - 6, 244, '2 SE', 'end');
+      const nc = (cy2 + B) / 2;
+      wire(`540,${cy2} 540,${nc - 4}`); ncap(540, nc); wire(`540,${nc + 4} 540,${B}`); dot(540, B); pinLab(540, cy2 - 6, '3');
+      txt(556, nc + 8, 'ckt-cap-label', 'C2', 'start'); txt(556, nc + 26, 'ckt-value', '1 nF', 'start');
+      const fb = cy1 + 60, se = cy1 + 100;
+      pinLab(cx2 - 6, fb + 4, '5 FB', 'end'); pinLab(cx2 - 6, se + 4, '2 SE', 'end');
       if (buck) {
         wire(`460,${T} 560,${T}`); dot(460, T);
         wire(`510,${T} 510,${cy1}`); dot(510, T); pinLab(510, cy1 + 16, '8');
         wire(`560,${T} 560,${cy1}`); pinLab(560, cy1 + 16, '1');
         // SE → switch node: L1 up to the output line, D1 down to 0 V
-        wire(`${cx2},240 640,240`); dot(640, 240);
-        shape('inductor-shape', 640, 140, 'rotate(-90)'); wire(`640,190 640,240`); wire(`640,90 640,${T} 960,${T}`);
-        txt(660, 136, 'ckt-l-label', 'L1', 'start'); txt(660, 154, 'ckt-value', '8.2 mH', 'start');
-        wire(`640,240 640,265`); shape('diode-up', 640, 290); wire(`640,315 640,${B}`); dot(640, B);
-        txt(660, 296, 'ckt-diode-label', 'D1', 'start');
+        const l = (T + se) / 2, dd = (se + B) / 2;
+        wire(`${cx2},${se} 640,${se}`); dot(640, se);
+        shape('inductor-shape', 640, l, 'rotate(-90)'); wire(`640,${l + 50} 640,${se}`); wire(`640,${l - 50} 640,${T} 960,${T}`);
+        txt(660, l - 4, 'ckt-l-label', 'L1', 'start'); txt(660, l + 14, 'ckt-value', '8.2 mH', 'start');
+        wire(`640,${se} 640,${dd - 25}`); shape('diode-up', 640, dd); wire(`640,${dd + 25} 640,${B}`); dot(640, B);
+        txt(660, dd + 6, 'ckt-diode-label', 'D1', 'start');
+        chLabel(cx2 + 30, se - 8, 0); chLabel(632, l + 4, 2, 'end');        // CH1 on SE (pin 2), CH3 on L1's current
       } else {
         // R2 180 Ω from the node to pin 8; pin 1 (SC) to the switch node after L1; SE to 0 V
+        const r2 = (T + cy1) / 2, jy = cy1 - 20;
         wire(`460,${T} 510,${T}`); dot(460, T);
-        wire(`510,${T} 510,52`); vres(510, 52); wire(`510,132 510,${cy1}`); pinLab(510, cy1 + 16, '8');
-        txt(530, 90, 'ckt-r-label', 'R2', 'start'); txt(530, 108, 'ckt-value', '180 Ω', 'start');
+        wire(`510,${T} 510,${r2 - 40}`); vres(510, r2 - 40); wire(`510,${r2 + 40} 510,${cy1}`); pinLab(510, cy1 + 16, '8');
+        txt(530, r2 - 2, 'ckt-r-label', 'R2', 'start'); txt(530, r2 + 16, 'ckt-value', '180 Ω', 'start');
         wire(`510,${T} 600,${T}`); dot(510, T); shape('inductor-shape', 650, T); wire(`700,${T} 740,${T}`); dot(740, T);
         txt(650, T - 18, 'ckt-l-label', 'L1 5 mH');
-        wire(`560,${cy1} 560,120 740,120 740,${T}`); pinLab(560, cy1 + 16, '1');
-        wire(`${cx2},240 610,240 610,${B}`); dot(610, B);
+        wire(`560,${cy1} 560,${jy} 740,${jy} 740,${T}`); pinLab(560, cy1 + 16, '1');
+        wire(`${cx2},${se} 610,${se} 610,${B}`); dot(610, B);
         shape('diode-right', 775, T); wire(`800,${T} 980,${T}`); txt(775, T - 18, 'ckt-diode-label', 'D1');
+        chLabel(566, jy - 8, 0, 'start'); chLabel(650, T + 24, 2);         // CH1 on SC (pin 1), CH3 on L1's current
       }
       // divider, C3, meters, load
       const xd = buck ? 720 : 820, xc3 = xd + 60, xm1 = xc3 + 60, xm2 = xm1 + 70, xr = xm2 + 70;
-      dot(xd, T); wire(`${xd},${T} ${xd},70`); vres(xd, 70); wire(`${xd},150 ${xd},175`); vres(xd, 175); wire(`${xd},255 ${xd},${B}`); dot(xd, B); dot(xd, 162);
-      txt(xd + 20, 106, 'ckt-r-label', buck ? 'R2' : 'R3', 'start'); txt(xd + 20, 124, 'ckt-value', buck ? '15 kΩ' : '47 kΩ', 'start');
-      txt(xd + 20, 212, 'ckt-r-label', buck ? 'R3' : 'R4', 'start'); txt(xd + 20, 230, 'ckt-value', '1.5 kΩ', 'start');
-      wire(`${cx2},200 ${xd - 30},200 ${xd - 30},162 ${xd},162`);
-      dot(xc3, T); wire(`${xc3},${T} ${xc3},176`); ecap(xc3, 180); wire(`${xc3},188 ${xc3},${B}`); dot(xc3, B);
-      txt(xc3 + 18, 196, 'ckt-cap-label', 'C3', 'start'); txt(xc3 + 18, 214, 'ckt-value', '100 µF', 'start');
-      M.gSch = makeGauge(sch, xc3 + 30, B + 75, 1, 13);                         // C3 charge gauge, below the circuit
-      wire(`${xm1},${T} ${xm1},155`); wire(`${xm1},195 ${xm1},${B}`); dot(xm1, T); dot(xm1, B);
-      meterSym(xm1, 175, 'V', 'M1', xm1 - 4, 222, 'end');
+      const ra = Y(110), rb = Y(215), tap = (ra + rb) / 2, yc3 = Y(180), ym1 = Y(110);
+      dot(xd, T); wire(`${xd},${T} ${xd},${ra - 40}`); vres(xd, ra - 40); wire(`${xd},${ra + 40} ${xd},${rb - 40}`); vres(xd, rb - 40); wire(`${xd},${rb + 40} ${xd},${B}`); dot(xd, B); dot(xd, tap);
+      txt(xd + 20, ra - 4, 'ckt-r-label', buck ? 'R2' : 'R3', 'start'); txt(xd + 20, ra + 14, 'ckt-value', buck ? '15 kΩ' : '47 kΩ', 'start');
+      txt(xd + 20, rb - 3, 'ckt-r-label', buck ? 'R3' : 'R4', 'start'); txt(xd + 20, rb + 15, 'ckt-value', '1.5 kΩ', 'start');
+      wire(`${cx2},${fb} ${xd - 30},${fb} ${xd - 30},${tap} ${xd},${tap}`);
+      dot(xc3, T); wire(`${xc3},${T} ${xc3},${yc3 - 4}`); ecap(xc3, yc3); wire(`${xc3},${yc3 + 8} ${xc3},${B}`); dot(xc3, B);
+      txt(xc3 + 18, yc3 + 16, 'ckt-cap-label', 'C3', 'start'); txt(xc3 + 18, yc3 + 34, 'ckt-value', '100 µF', 'start');
+      M.gSch = makeGauge(sch, xc3 + 30, Y(290), 1, 13);                         // C3 charge gauge, beside C3
+      wire(`${xm1},${T} ${xm1},${ym1 - 20}`); wire(`${xm1},${ym1 + 20} ${xm1},${B}`); dot(xm1, T); dot(xm1, B);
+      meterSym(xm1, ym1, 'V', 'M1', xm1 - 4, ym1 + 47, 'end');
       wire(`${xm1},${T} ${xr},${T}`); meterSym(xm2, T, 'A', 'M2', xm2, T - 28, 'middle');
       schLoad(xr, T, B, rl1, buck, buck ? 'RL1' : 'RL');
       txt(xm1 + 20, T - 14, 'ckt-block', 'Vout', 'start');
+      chLabel(xd + 8, T - 12, 1, 'start');                                  // CH2 on the output (AC: the ripple)
       tag(40, B + 34, `<span class="v">C1</span> = ${n2(S.vcDC)} V`, 'left', 170);
       tag(220, B + 34, `<span class="i">M3</span> = ${mA(S.iinDC)} mA`, 'left', 180);
       tag(410, B + 34, `<span class="v">M1</span> = ${n2(S.voDC)} V`, 'left', 170);

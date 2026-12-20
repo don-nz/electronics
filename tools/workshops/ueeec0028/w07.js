@@ -174,57 +174,67 @@
     }
     function drawSchematic() {
       sch.replaceChildren();
-      const buck = mode === 'buck', T = 40, B = 350, c = CFG[mode];
-      const XC = schModule(T, B, 'C1', buck ? '' : '100 µF', buck);
-      wire(`${XC},${B} ${buck ? 960 : 980},${B}`);
+      const buck = mode === 'buck', T = 40, B = 740, c = CFG[mode], Y = y => T + (y - T) * (B - T) / 310;   // laid out on a 40…350 grid, stretched
+      const mB = T + 210, XC = schModule(T, mB, 'C1', buck ? '' : '100 µF', buck);   // the module stays compact at the top left
+      wire(`${XC},${mB} ${XC},${B} ${(buck ? 720 : 820) + 260},${B}`);   // its − bends down to the 0 V line, out to the load (xr below)
       // R1 and the node after it
-      wire(`${XC},${T} 290,${T}`); hres(330, T); wire(`370,${T} 400,${T}`); dot(400, T);
-      txt(330, T - 22, 'ckt-r-label', 'R1'); txt(330, T + 34, 'ckt-value', '0.22 Ω');
-      dot(270, T); wire(`270,${T} 270,190 430,190`);                     // pin 6 Vcc, before R1
-      const cx1 = 430, cy1 = 140, cx2 = 580, cy2 = 280;
+      // M3 (input current), then R1 and the node after it
+      wire(`${XC},${T} 262,${T}`); meterSym(282, T, 'A', 'M3', 282, T - 28, 'middle'); wire(`302,${T} 330,${T}`);
+      hres(370, T); wire(`410,${T} 420,${T}`); dot(420, T);
+      txt(370, T - 22, 'ckt-r-label', 'R1'); txt(370, T + 34, 'ckt-value', '0.22 Ω');
+      const cx1 = 430, cx2 = 580, cy1 = Y(210) - 70, cy2 = cy1 + 140;   // the chip keeps its size; pins 6 / 5 / 2 at cy1 + 50 / 60 / 100
+      dot(316, T); wire(`316,${T} 316,${cy1 + 50} 430,${cy1 + 50}`);         // pin 6 Vcc, before R1
       chip(cx1, cy1, cx2, cy2);
       const pinLab = (x, y, s, an = 'middle') => txt(x, y, 'ckt-pin', s, an);
-      pinLab(cx1 + 6, 194, 'Vcc 6', 'start');
-      wire(`400,${T} 460,${T} 460,${cy1}`); pinLab(460, cy1 + 16, '7');      // pin 7 Ipk
+      pinLab(cx1 + 6, cy1 + 54, 'Vcc 6', 'start');
+      wire(`420,${T} 460,${T} 460,${cy1}`); pinLab(460, cy1 + 16, '7');      // pin 7 Ipk
       wire(`470,${cy2} 470,${B}`); dot(470, B); pinLab(470, cy2 - 6, '4');   // pin 4 GND
-      wire(`540,${cy2} 540,300`); ncap(540, 304); wire(`540,308 540,${B}`); dot(540, B); pinLab(540, cy2 - 6, '3');
-      txt(556, 312, 'ckt-cap-label', 'C2', 'start'); txt(556, 330, 'ckt-value', '1 nF', 'start');
-      pinLab(cx2 - 6, 204, '5 FB', 'end'); pinLab(cx2 - 6, 244, '2 SE', 'end');
+      const nc = (cy2 + B) / 2;
+      wire(`540,${cy2} 540,${nc - 4}`); ncap(540, nc); wire(`540,${nc + 4} 540,${B}`); dot(540, B); pinLab(540, cy2 - 6, '3');
+      txt(556, nc + 8, 'ckt-cap-label', 'C2', 'start'); txt(556, nc + 26, 'ckt-value', '1 nF', 'start');
+      const fb = cy1 + 60, se = cy1 + 100;
+      pinLab(cx2 - 6, fb + 4, '5 FB', 'end'); pinLab(cx2 - 6, se + 4, '2 SE', 'end');
       if (buck) {
         wire(`460,${T} 560,${T}`); dot(460, T);
         wire(`510,${T} 510,${cy1}`); dot(510, T); pinLab(510, cy1 + 16, '8');
         wire(`560,${T} 560,${cy1}`); pinLab(560, cy1 + 16, '1');
         // SE → switch node: L1 up to the output line, D1 down to 0 V
-        wire(`${cx2},240 640,240`); dot(640, 240);
-        shape('inductor-shape', 640, 140, 'rotate(-90)'); wire(`640,190 640,240`); wire(`640,90 640,${T} 960,${T}`);
-        txt(660, 136, 'ckt-l-label', 'L1', 'start'); txt(660, 154, 'ckt-value', '8.2 mH', 'start');
-        wire(`640,240 640,265`); shape('diode-up', 640, 290); wire(`640,315 640,${B}`); dot(640, B);
-        txt(660, 296, 'ckt-diode-label', 'D1', 'start');
+        const l = (T + se) / 2, dd = (se + B) / 2;
+        wire(`${cx2},${se} 640,${se}`); dot(640, se);
+        shape('inductor-shape', 640, l, 'rotate(-90)'); wire(`640,${l + 50} 640,${se}`); wire(`640,${l - 50} 640,${T} 960,${T}`);
+        txt(660, l - 4, 'ckt-l-label', 'L1', 'start'); txt(660, l + 14, 'ckt-value', '8.2 mH', 'start');
+        wire(`640,${se} 640,${dd - 25}`); shape('diode-up', 640, dd); wire(`640,${dd + 25} 640,${B}`); dot(640, B);
+        txt(660, dd + 6, 'ckt-diode-label', 'D1', 'start');
+        chLabel(cx2 + 30, se - 8, 0); chLabel(632, l + 4, 2, 'end');        // CH1 on SE (pin 2), CH3 on L1's current
       } else {
         // R2 180 Ω from the node to pin 8; pin 1 (SC) to the switch node after L1; SE to 0 V
+        const r2 = (T + cy1) / 2, jy = cy1 - 20;
         wire(`460,${T} 510,${T}`); dot(460, T);
-        wire(`510,${T} 510,52`); vres(510, 52); wire(`510,132 510,${cy1}`); pinLab(510, cy1 + 16, '8');
-        txt(530, 90, 'ckt-r-label', 'R2', 'start'); txt(530, 108, 'ckt-value', '180 Ω', 'start');
+        wire(`510,${T} 510,${r2 - 40}`); vres(510, r2 - 40); wire(`510,${r2 + 40} 510,${cy1}`); pinLab(510, cy1 + 16, '8');
+        txt(530, r2 - 2, 'ckt-r-label', 'R2', 'start'); txt(530, r2 + 16, 'ckt-value', '180 Ω', 'start');
         wire(`510,${T} 600,${T}`); dot(510, T); shape('inductor-shape', 650, T); wire(`700,${T} 740,${T}`); dot(740, T);
         txt(650, T - 18, 'ckt-l-label', 'L1 5 mH');
-        wire(`560,${cy1} 560,120 740,120 740,${T}`); pinLab(560, cy1 + 16, '1');
-        wire(`${cx2},240 610,240 610,${B}`); dot(610, B);
+        wire(`560,${cy1} 560,${jy} 740,${jy} 740,${T}`); pinLab(560, cy1 + 16, '1');
+        wire(`${cx2},${se} 610,${se} 610,${B}`); dot(610, B);
         shape('diode-right', 775, T); wire(`800,${T} 980,${T}`); txt(775, T - 18, 'ckt-diode-label', 'D1');
+        chLabel(566, jy - 8, 0, 'start'); chLabel(650, T + 24, 2);         // CH1 on SC (pin 1), CH3 on L1's current
       }
       // divider, C3, meters, load
       const xd = buck ? 720 : 820, xc3 = xd + 60, xm1 = xc3 + 60, xm2 = xm1 + 70, xr = xm2 + 70;
-      dot(xd, T); wire(`${xd},${T} ${xd},70`); vres(xd, 70); wire(`${xd},150 ${xd},175`); vres(xd, 175); wire(`${xd},255 ${xd},${B}`); dot(xd, B); dot(xd, 162);
-      txt(xd + 20, 106, 'ckt-r-label', buck ? 'R2' : 'R3', 'start'); txt(xd + 20, 124, 'ckt-value', buck ? '15 kΩ' : '47 kΩ', 'start');
-      txt(xd + 20, 212, 'ckt-r-label', buck ? 'R3' : 'R4', 'start'); txt(xd + 20, 230, 'ckt-value', '1.5 kΩ', 'start');
-      wire(`${cx2},200 ${xd - 30},200 ${xd - 30},162 ${xd},162`);
-      dot(xc3, T); wire(`${xc3},${T} ${xc3},176`); ecap(xc3, 180); wire(`${xc3},188 ${xc3},${B}`); dot(xc3, B);
-      txt(xc3 + 18, 196, 'ckt-cap-label', 'C3', 'start'); txt(xc3 + 18, 214, 'ckt-value', '100 µF', 'start');
-      M.gSch = makeGauge(sch, xc3 + 30, B + 75, 1, 13);                         // C3 charge gauge, below the circuit
-      wire(`${xm1},${T} ${xm1},155`); wire(`${xm1},195 ${xm1},${B}`); dot(xm1, T); dot(xm1, B);
-      meterSym(xm1, 175, 'V', 'M1', xm1 - 4, 222, 'end');
+      const ra = Y(110), rb = Y(215), tap = (ra + rb) / 2, yc3 = Y(180), ym1 = Y(110);
+      dot(xd, T); wire(`${xd},${T} ${xd},${ra - 40}`); vres(xd, ra - 40); wire(`${xd},${ra + 40} ${xd},${rb - 40}`); vres(xd, rb - 40); wire(`${xd},${rb + 40} ${xd},${B}`); dot(xd, B); dot(xd, tap);
+      txt(xd + 20, ra - 4, 'ckt-r-label', buck ? 'R2' : 'R3', 'start'); txt(xd + 20, ra + 14, 'ckt-value', buck ? '15 kΩ' : '47 kΩ', 'start');
+      txt(xd + 20, rb - 3, 'ckt-r-label', buck ? 'R3' : 'R4', 'start'); txt(xd + 20, rb + 15, 'ckt-value', '1.5 kΩ', 'start');
+      wire(`${cx2},${fb} ${xd - 30},${fb} ${xd - 30},${tap} ${xd},${tap}`);
+      dot(xc3, T); wire(`${xc3},${T} ${xc3},${yc3 - 4}`); ecap(xc3, yc3); wire(`${xc3},${yc3 + 8} ${xc3},${B}`); dot(xc3, B);
+      txt(xc3 + 18, yc3 + 16, 'ckt-cap-label', 'C3', 'start'); txt(xc3 + 18, yc3 + 34, 'ckt-value', '100 µF', 'start');
+      M.gSch = makeGauge(sch, xc3 + 30, Y(290), 1, 13);                         // C3 charge gauge, beside C3
+      wire(`${xm1},${T} ${xm1},${ym1 - 20}`); wire(`${xm1},${ym1 + 20} ${xm1},${B}`); dot(xm1, T); dot(xm1, B);
+      meterSym(xm1, ym1, 'V', 'M1', xm1 - 4, ym1 + 47, 'end');
       wire(`${xm1},${T} ${xr},${T}`); meterSym(xm2, T, 'A', 'M2', xm2, T - 28, 'middle');
       schLoad(xr, T, B, rl1, buck, buck ? 'RL1' : 'RL');
       txt(xm1 + 20, T - 14, 'ckt-block', 'Vout', 'start');
+      chLabel(xd + 8, T - 12, 1, 'start');                                  // CH2 on the output (AC: the ripple)
       tag(40, B + 34, `<span class="v">C1</span> = ${n2(S.vcDC)} V`, 'left', 170);
       tag(220, B + 34, `<span class="i">M3</span> = ${mA(S.iinDC)} mA`, 'left', 180);
       tag(410, B + 34, `<span class="v">M1</span> = ${n2(S.voDC)} V`, 'left', 170);
