@@ -55,12 +55,12 @@
     let S = simulate(rl1, wiper);
 
     // ═══════════════════ THE BREADBOARD ═══════════════════
-    // Upper half: R8 row b 2 → 5 (2 → + rail, 5 → 0 V); R1 row c 3 → 7 (3 → + rail); C2 + col 7, − col 8 (row e, 8 → 0 V);
+    // Upper half: R8 row b 2 → 5 (2 → + rail, 5 → 0 V); R1 row c 2 → 7 (fed from col 2); C2 + col 7, − col 8 (row e, 8 → 0 V);
     // R2 row b 7 → 13; Q2 BC548 legs row d E 9, B 10, C 11 (flat face away), C → Q1 base (11e → 13d).
     // Q1 TIP31C across the channel, legs row e B 13, C 14 (→ + rail), E 15 → output strip col 16 (both halves, output rail).
     // Divider: R6 row b 16 → 19, RV1 legs row e (top 19, wiper 20, bottom 21), R7 row c 21 → 17 (17 → 0 V); wiper → Q2 base
     // by a flying lead (20a → 10a). Lower half: + brought down col 2; R4 row g 2 → 5; C3 + 5, − 4 (row i, 4 → 0 V);
-    // R5 row h 5 → 9; ZD row g cathode 9, anode 7 (7 → 0 V); Q2's emitter comes down col 9. Load as Week 1.
+    // R5 row h 5 → 9; ZD row i cathode 9, anode 7 (7 → 0 V); Q2's emitter comes down col 9. Load as Week 1.
     const M = {};
     function buildBoard() {
       drawBreadboard(bb);
@@ -71,8 +71,7 @@
       lead(M.redPath, RED, W, 6); lead(M.blkPath, BLK, W, 6); tip(X(1), ROW.tp, W); tip(X(1), ROW.tn, W);
       jumper(2, 'a', 2, 'tp', RED, W); jumper(5, 'a', 5, 'tn', BLK, W);
       resistor(W, 2, 5, 'b', bands('4 7 2 gold'));                        // R8 4k7
-      jumper(3, 'a', 3, 'tp', RED, W);
-      resistor(W, 3, 7, 'c', bands('4 7 1 gold'));                        // R1 470
+      resistor(W, 2, 7, 'c', bands('4 7 1 gold'));                        // R1 470, fed from col 2 (+)
       jumper(8, 'a', 8, 'tn', BLK, W);
       ecapTop(W, 7, 8, 'e', 'C2', 18);
       resistor(W, 7, 13, 'b', bands('4 7 1 gold'));                       // R2 470
@@ -93,11 +92,11 @@
       resistor(W, 2, 5, 'g', bands('1 0 2 gold'));                        // R4 1k
       ecapTop(W, 5, 4, 'i', 'C3', 18); jumper(4, 'j', 4, 'bn', BLK, W);
       resistor(W, 5, 9, 'h', bands('4 7 1 gold'));                        // R5 470
-      glassDiode(W, 7, 9, 'g', 9, '#d98c3a', '#8a5520', '5V6'); jumper(7, 'j', 7, 'bn', BLK, W);
+      glassDiode(W, 7, 9, 'i', 9, '#d98c3a', '#8a5520', '5V6'); jumper(7, 'j', 7, 'bn', BLK, W);
       edgeLink(W);
       cementResistor(W, 17, 21, 'h', '5W 100ΩJ');
       jumper(21, 'j', 21, 'bn', BLK, W);
-      [['R8 4k7', 3.5, 'b', -15], ['R1 470', 5, 'c'], ['R2 470', 10, 'b', -15], ['R6 2k7', 17.5, 'b', -15], ['R7 2k7', 18.3, 'c'], ['R4 1k', 3.5, 'g'], ['R5 470', 7, 'h'], ['ZD 5V6', 8, 'g', -15], ['RL2 100 Ω', 19, 'h', 29]]
+      [['R8 4k7', 3.5, 'b', -15], ['R1 470', 4.5, 'c'], ['R2 470', 10, 'b', -15], ['R6 2k7', 17.5, 'b', -15], ['R7 2k7', 18.3, 'c'], ['R4 1k', 3.5, 'g'], ['R5 470', 7, 'h', -15], ['ZD 5V6', 8, 'i'], ['RL2 100 Ω', 19, 'h', 29]]
         .forEach(([s, c, r, dy]) => partLabel(W, X(c), r, s, dy));
       partLabel(W, X(19) - 26, 'e', 'RV1 1k', -22, 'end');
       partLabel(W, X(13) - 30, 'e', 'Q1', CY - ROW.e + 5, 'end'); partLabel(W, X(11) + 14, 'c', 'Q2', 25, 'start');
@@ -126,9 +125,10 @@
 
       addFlow('in', [[M.redPath, RED], [`M ${pt(1, 'tp')} L ${pt(14, 'tp')}`, RED]]);
       addFlow('ce', [[`M ${pt(14, 'tp')} L ${pt(14, 'a')} L ${pt(14, 'e')} L ${X(14.5)},${ROW.e + 40} L ${pt(15, 'e')} L ${pt(15, 'b')} L ${pt(16, 'a')} L ${pt(16, 'e')} L ${pt(16, 'f')} L ${pt(16, 'j')} L ${pt(16, 'bp')}`]]);
-      addFlow('feed', [[`M ${pt(3, 'tp')} L ${pt(3, 'a')} L ${pt(3, 'c')} L ${pt(7, 'c')} L ${pt(7, 'b')} L ${pt(13, 'b')} L ${pt(13, 'd')}`]], 0.01);
-      addFlow('q2', [[`M ${pt(13, 'd')} L ${pt(11, 'e')} L ${pt(11, 'd')} L ${X(10)},${ROW.d - 30} L ${pt(9, 'd')} L ${pt(9, 'e')} L ${pt(9, 'f')} L ${pt(9, 'g')}`]], 0.005);
-      addFlow('zfeed', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'e')} L ${pt(2, 'f')} L ${pt(2, 'g')} L ${pt(5, 'g')} L ${pt(5, 'h')} L ${pt(9, 'h')} L ${pt(9, 'g')} L ${pt(7, 'g')} L ${pt(7, 'j')} L ${pt(7, 'bn')}`]], 0.01);
+      addFlow('feed', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'c')} L ${pt(7, 'c')} L ${pt(7, 'b')} L ${pt(13, 'b')} L ${pt(13, 'd')}`]], 0.01);
+      addFlow('q2', [[`M ${pt(13, 'd')} L ${pt(11, 'e')} L ${pt(11, 'd')} L ${X(10)},${ROW.d - 30} L ${pt(9, 'd')} L ${pt(9, 'e')} L ${pt(9, 'f')} L ${pt(9, 'i')}`]], 0.005);
+      addFlow('r8', [[`M ${pt(2, 'b')} L ${pt(5, 'b')} L ${pt(5, 'a')} L ${pt(5, 'tn')}`]], 0.01);   // R8 bleeder
+      addFlow('zfeed', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'e')} L ${pt(2, 'f')} L ${pt(2, 'g')} L ${pt(5, 'g')} L ${pt(5, 'h')} L ${pt(9, 'h')} L ${pt(9, 'i')} L ${pt(7, 'i')} L ${pt(7, 'j')} L ${pt(7, 'bn')}`]], 0.01);
       addFlow('div', [[`M ${pt(16, 'a')} L ${pt(16, 'b')} L ${pt(19, 'b')} L ${pt(19, 'e')} L ${pt(21, 'e')} L ${pt(21, 'c')} L ${pt(17, 'c')} L ${pt(17, 'a')} L ${pt(17, 'tn')}`]], 0.01);
       addFlow('load', [[`M ${pt(16, 'bp')} L ${pt(2, 'bp')}`, RED], [`M ${pt(2, 'bp')} C ${X(2)},850 ${m2.red.x},850 ${m2.red.x},${m2.red.y}`],
         [`M ${m2.com.x},${m2.com.y} C ${m2.com.x},862 ${D.t1.x},862 ${D.t1.x},${D.t1.y}`], [`M ${D.t2.x},${D.t2.y} C ${D.t2.x},800 ${X(17)},790 ${pt(17, 'j')} L ${pt(17, 'h')} L ${pt(21, 'h')} L ${pt(21, 'j')} L ${pt(21, 'bn')}`],
@@ -259,6 +259,6 @@
     setScopeChans();
     buildBoard();
     buildScope();
-    ANIM.show = t => ({ in: at(S.iin, t), ce: at(S.ie1, t), feed: at(S.ir2, t), q2: at(S.ic2, t), zfeed: at(S.ir5, t), div: at(S.vo, t) / RTOT, load: at(S.il, t), ret: at(S.iin, t) });
+    ANIM.show = t => ({ in: at(S.iin, t), ce: at(S.ie1, t), feed: at(S.ir2, t), q2: at(S.ic2, t), zfeed: at(S.ir5, t), r8: at(S.vc, t) / R8, div: at(S.vo, t) / RTOT, load: at(S.il, t), ret: at(S.iin, t) });
     refresh();
     startAnim();
