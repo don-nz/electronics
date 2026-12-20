@@ -52,6 +52,18 @@
     #bbSvg, #schSvg, #scopeSvg { width: 100%; display: block; font-family: 'Share Tech Mono', monospace; }
     #bbSvg .link-hit { cursor: pointer; }
     .wide-ckt #schSvg { width: 100%; max-height: 720px; }                /* the full-width circuit diagram */
+    /* Layout switch: side by side puts the circuit and the breadboard in two columns and widens the page (wide screens only) */
+    .pair { display: flex; flex-direction: column; gap: .9rem; }
+    @media (min-width: 1200px) {
+      body.layout-side .wrap, body.layout-side .back-link-row { max-width: 1800px; }
+      /* left column: the circuit over the scope; right column: the breadboard */
+      body.layout-side .pair { display: grid; grid-template-columns: 2fr 3fr; grid-template-rows: auto 1fr; grid-template-areas: "ckt bb" "scope bb"; align-items: start; }
+      body.layout-side .pair > .ckt-panel { grid-area: ckt; }
+      body.layout-side .pair > .bb-panel { grid-area: bb; }
+      body.layout-side .pair > .scope-panel { grid-area: scope; }
+      body.layout-side .wide-ckt #schSvg { max-height: none; }
+    }
+    @media (max-width: 1199px) { .layout-opt { display: none; } }   /* too narrow for two columns: the switch is hidden */
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
     @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
     .scope-read { font-family: 'Share Tech Mono', monospace; font-size: .85rem; line-height: 1.7; margin-top: .4rem; }
@@ -108,27 +120,36 @@
         <label><span class="seg-label">RV1</span><input type="range" id="rv1" min="0" max="1000" step="50" value="500"> <span class="live-state" id="rv1Val"></span></label>
       </div>
       <div class="ctl-row">
+        <div class="layout-opt"><span class="seg-label">Layout</span>
+          <div class="mode-seg" id="segLayout" style="display:inline-flex">
+            <button type="button" data-layout="stack" class="active">Stacked</button>
+            <button type="button" data-layout="side">Side by side</button>
+          </div>
+        </div>
         <div class="mode-seg"><button type="button" id="playBtn">Pause</button></div>
         <span class="live-state">Slow motion: one 50 Hz cycle every 2 s</span>
         <span>Click a link on the panel to pull it out or plug it back in.</span>
       </div>
     </div>
 
+    <div class="pair">
     <div class="panel ckt-panel wide-ckt">
       <div class="panel-title">Circuit diagram (as linked)</div>
       <svg id="schSvg" viewBox="0 0 700 340" role="img" aria-label="Circuit diagram of the trainer as it is linked, with the meter readings"></svg>
     </div>
 
-    <div class="panel">
+    <div class="panel bb-panel">
       <div class="panel-title">On the trainer</div>
       <svg id="bbSvg" viewBox="0 0 1100 960" role="img" aria-label="A power supply trainer panel: a centre-tapped transformer, a bridge rectifier, two filter capacitors on links, and a variable load, with meters and a scope"></svg>
     </div>
 
-    <div class="panel">
+    <div class="panel scope-panel">
       <div class="panel-title">Oscilloscope (DC coupled, slow motion)</div>
       <svg id="scopeSvg" viewBox="0 0 1041 360" role="img" aria-label="Oscilloscope: CH1 on N, the capacitors' node"></svg>
       <div class="scope-read" id="scopeRead"></div>
     </div>
+    </div>
+
 
 
     <div class="panel">
@@ -632,6 +653,15 @@
     const rvIn = document.getElementById('rv1');
     rvIn.addEventListener('input', () => { rv1 = +rvIn.value; update(); });
     document.getElementById('resetBtn').addEventListener('click', () => { Object.assign(LINKS, AS_DRAWN); st = 'link'; update(); });
+    // Layout: stacked, or circuit and breadboard side by side (remembered across the workshop pages)
+    function setLayout(l) {
+      document.body.classList.toggle('layout-side', l === 'side');
+      document.querySelectorAll('#segLayout button').forEach(b => b.classList.toggle('active', b.dataset.layout === l));
+      try { localStorage.setItem('workshop-layout', l); } catch (e) {}
+      if (typeof fitSch === 'function') fitSch();
+    }
+    document.querySelectorAll('#segLayout button').forEach(b => b.addEventListener('click', () => setLayout(b.dataset.layout)));
+    try { if (localStorage.getItem('workshop-layout') === 'side') setLayout('side'); } catch (e) {}
     const playBtn = document.getElementById('playBtn');
     playBtn.textContent = playing ? 'Pause' : 'Play';
     playBtn.addEventListener('click', () => { playing = !playing; playBtn.textContent = playing ? 'Pause' : 'Play'; });
@@ -671,7 +701,7 @@
         });
       }
       if (x1 < x2) sch.setAttribute('viewBox', `${(x1 - pad).toFixed(1)} ${(y1 - pad).toFixed(1)} ${(x2 - x1 + 2 * pad).toFixed(1)} ${(y2 - y1 + 2 * pad).toFixed(1)}`);
-      if (x1 < x2) sch.style.maxHeight = Math.round((y2 - y1 + 2 * pad) * 1.25) + 'px';   // small drawing: cap at 1.25× so its text matches the other workshops
+      if (x1 < x2) sch.style.maxHeight = document.body.classList.contains('layout-side') ? '' : Math.round((y2 - y1 + 2 * pad) * 1.25) + 'px';   // small drawing: cap at 1.25× so its text matches the other workshops (side by side: fill the column)
     }
     const drawSchematicOnly = drawSchematic;
     drawSchematic = (...a) => { drawSchematicOnly(...a); fitSch(); };

@@ -13,6 +13,12 @@ MU = '<span style="text-transform:none">µ</span>'      # µ inside the uppercas
 
 SCOPE_ROW = '''      <div class="ctl-row">
         <div><span class="seg-label">Scope</span><div class="mode-seg" id="segScope" style="display:inline-flex"></div></div>
+        <div class="layout-opt"><span class="seg-label">Layout</span>
+          <div class="mode-seg" id="segLayout" style="display:inline-flex">
+            <button type="button" data-layout="stack" class="active">Stacked</button>
+            <button type="button" data-layout="side">Side by side</button>
+          </div>
+        </div>
         <div class="mode-seg"><button type="button" id="playBtn">Pause</button></div>
         <span class="live-state">{slow}</span>
       </div>'''
@@ -86,6 +92,12 @@ WEEKS = [
         <span class="seg-label">RV1 wiper</span><input type="range" id="rv1" min="0" max="100" step="10"><span class="live-state" id="rvVal"></span>
       </div>
       <div class="ctl-row">
+        <div class="layout-opt"><span class="seg-label">Layout</span>
+          <div class="mode-seg" id="segLayout" style="display:inline-flex">
+            <button type="button" data-layout="stack" class="active">Stacked</button>
+            <button type="button" data-layout="side">Side by side</button>
+          </div>
+        </div>
         <div class="mode-seg"><button type="button" id="playBtn">Pause</button></div>
         <span class="live-state">Slow motion: one 50 kHz PWM cycle every 2 s</span>
       </div>''',
@@ -106,6 +118,12 @@ WEEKS = [
         <div><span class="seg-label" id="loadLabel">R<sub>L1</sub> decade box</span><div class="mode-seg" id="segLoad" style="display:inline-flex;flex-wrap:wrap"></div></div>
       </div>
       <div class="ctl-row">
+        <div class="layout-opt"><span class="seg-label">Layout</span>
+          <div class="mode-seg" id="segLayout" style="display:inline-flex">
+            <button type="button" data-layout="stack" class="active">Stacked</button>
+            <button type="button" data-layout="side">Side by side</button>
+          </div>
+        </div>
         <div class="mode-seg"><button type="button" id="playBtn">Pause</button></div>
         <span class="live-state">Slow motion: one 34 kHz oscillator cycle every 2 s</span>
       </div>''',
@@ -123,7 +141,7 @@ WEEKS = [
   every 0.1 µs for 30 ms; the module's C1 under the converter's (constant-power) load sets V in.'''),
 ]
 
-BOARD = '''    <div class="panel">
+BOARD = '''    <div class="panel bb-panel">
       <div class="panel-title">On the breadboard</div>
       <svg id="bbSvg" viewBox="{{BBVIEW}}" role="img" aria-label="{{ARIA}}"></svg>
     </div>
@@ -136,7 +154,7 @@ def circuit(extra=''):
 '''
 def scope(nx=10):
     w = 600 if nx == 10 else 66 + 40 * nx + 175
-    return f'''      <div class="panel">
+    return f'''      <div class="panel scope-panel">
         <div class="panel-title">Oscilloscope (slow motion)</div>
         <svg id="scopeSvg" viewBox="0 0 {w} 360" data-nx="{nx}" role="img" aria-label="{{{{SCOPEARIA}}}}"></svg>
         <div class="scope-read" id="scopeRead"></div>
@@ -145,7 +163,7 @@ def scope(nx=10):
 # the middle of the page: board, then the diagram and scope side by side; or (wide) the diagram, the board, then a
 # full-width scope with 20 divisions across
 MIDDLE = {'normal': BOARD + '    <div class="two-col">\n' + circuit() + scope() + '    </div>\n',
-          'wide': circuit(' wide-ckt') + BOARD + scope(20)}
+          'wide': '    <div class="pair">\n' + circuit(' wide-ckt') + BOARD + scope(20) + '    </div>\n'}   # .pair: the Layout switch's side-by-side grid
 
 def main():
     tpl = (HERE / 'core.html').read_text()

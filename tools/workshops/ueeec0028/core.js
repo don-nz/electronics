@@ -594,6 +594,15 @@
       requestAnimationFrame(animTick);
     }
     function startAnim() {
+      // Layout: stacked, or circuit and breadboard side by side (remembered across the workshop pages)
+      function setLayout(l) {
+        document.body.classList.toggle('layout-side', l === 'side');
+        document.querySelectorAll('#segLayout button').forEach(b => b.classList.toggle('active', b.dataset.layout === l));
+        try { localStorage.setItem('workshop-layout', l); } catch (e) {}
+        if (typeof fitSch === 'function') fitSch();
+      }
+      document.querySelectorAll('#segLayout button').forEach(b => b.addEventListener('click', () => setLayout(b.dataset.layout)));
+      try { if (localStorage.getItem('workshop-layout') === 'side') setLayout('side'); } catch (e) {}
       const playBtn = document.getElementById('playBtn');
       if (playBtn) {
         playBtn.textContent = ANIM.playing ? 'Pause' : 'Play';
