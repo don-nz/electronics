@@ -43,10 +43,10 @@
     // wire on row j takes the reference to pin 3 (+). The 741 sits across the channel, pin 1 at col 8: pin 7 (V+, col 9)
     // → + rail; pin 6 (out, col 10) hops to Q1's base; pin 4 (col 11 lower) → 0 V; pin 2 (−, col 9 lower).
     // Q1 TIP31C legs row e: B 14, C 15 (→ + rail), E 16 (hops to the output strip, col 17). R2 3k3 row h 12 → 17 and a
-    // wire on row g 12 → 9 (−); R3 2k2 row i 5 → 9 (col 5 → 0 V). RL row i 17 → 21 (col 21 → 0 V). Output strip → output rail.
+    // wire on row g 12 → 9 (−); R3 2k2 row i 5 → 9 (col 5 → 0 V). RL row i 17 → 21 (col 21 → 0 V). The bottom + rail is unused.
     const M = {};
     function buildBoard() {
-      drawBreadboard(bb);
+      drawBreadboard(bb, 'unregulated', '');
       const W = el('g', {}, bb);
       const mod = psModule(15, 190, '1000 µF');
       M.redPath = `M ${mod.red.x},${mod.red.y} C ${mod.red.x + 30},${mod.red.y} ${X(1) - 30},${ROW.tp} ${pt(1, 'tp')}`;
@@ -66,7 +66,6 @@
       hop(16, 17, 'b', RED, W);
       to220(W, [14, 15, 16], 'e', 'TIP31C', ['B', 'C', 'E'], 'down');
       jumper(17, 'e', 17, 'f', RED, W);
-      jumper(17, 'j', 17, 'bp', RED, W);
       resistor(W, 12, 17, 'h', bands('3 3 2 gold'));                      // R2 3k3
       jumper(12, 'g', 9, 'g', BLU, W);                                    // → pin 2 (−)
       resistor(W, 5, 9, 'i', bands('2 2 2 gold'));                        // R3 2k2
