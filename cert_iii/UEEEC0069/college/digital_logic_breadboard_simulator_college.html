@@ -78,6 +78,18 @@
     /* the long board needs room: let this page's card use most of the screen width */
     .quiz-wrap.single-col { max-width: min(1150px, 96vw); }
     .quiz-wrap.single-col .questions-col { max-width: none; }
+    /* Layout switch: side by side puts the circuit diagram beside the breadboard and widens the page (wide screens only) */
+    .layout-row { display: flex; justify-content: flex-end; align-items: center; gap: .5rem; margin-top: .7rem; font-size: .8rem; }
+    .layout-row .seg-label { font-weight: 700; color: var(--colour-text); }
+    @media (min-width: 1200px) {
+      body.layout-side .quiz-wrap.single-col, body.layout-side .main-wrap { max-width: min(1800px, 96vw); }
+      /* left column: the circuit diagram (and the diagnosis); right column: the breadboard */
+      body.layout-side .sim-pair { display: grid; grid-template-columns: 2fr 3fr; grid-template-rows: auto 1fr; grid-template-areas: "sch bb" "diag bb"; gap: .9rem; align-items: start; }
+      body.layout-side .sim-pair > .sch-wrap { grid-area: sch; margin-top: 0; }
+      body.layout-side .sim-pair > .bb-side { grid-area: bb; }
+      body.layout-side .sim-pair > .diag { grid-area: diag; }
+    }
+    @media (max-width: 1199px) { .layout-row { display: none; } }   /* too narrow for two columns: the switch is hidden */
     /* the same for the college copy (tools/build_college.py wraps the page in .main-wrap, 700 px by default) */
     body .main-wrap { max-width: min(1150px, 96vw); }
   
@@ -615,6 +627,14 @@ body {
   --colour-circuit-fill: color-mix(in srgb, var(--circuit-tint) var(--circuit-opacity), var(--colour-bg));
   --colour-component-fill: var(--colour-panel);   /* shapes outside a circuit panel */
 }
+
+/* Segmented switch (e.g. the simulators' Layout: Stacked / Side by side), as quiz-common.css's .mode-seg */
+.mode-seg { display: inline-flex; border: 1px solid var(--colour-border); border-radius: var(--radius-sm); overflow: hidden; flex-wrap: wrap; }
+.mode-seg button { font-family: var(--font-body); font-size: .7rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; cursor: pointer;
+  padding: .4rem .95rem; border: none; background: transparent; color: var(--colour-label); transition: background .15s, color .15s; }
+.mode-seg button + button { border-left: 1px solid var(--colour-border); }
+.mode-seg button.active { background: var(--colour-ui-primary); color: var(--colour-bg); font-weight: 700; }
+.mode-seg button:not(.active):hover { background: rgba(var(--colour-ui-primary-rgb), .06); color: var(--colour-text); }
 
 /*
   NSW TAFE theme for the college pages, laid over tools/college/base.css by
@@ -1167,9 +1187,17 @@ svg.ipz-panning, .ipz-stage.ipz-panning { cursor:grabbing !important; }
 
     <div class="card sim-intro">
       <div>A three-input logic circuit, <b>Z = A·B·<span class="ov">C</span> + <span class="ov">B</span>·C</b>, built on a breadboard the way you would build it in the lab. Click the <b>A</b>, <b>B</b> and <b>C</b> switches and watch the levels on every wire and pin; the logic indicator shows <b>Z</b> (red for 1, green for 0, like the college trainer). Tap any <b>hole</b> to see which holes it is connected to, and tap any <b>IC pin</b> to see what it is. Tap a <b>wire, value or gate</b> in the circuit diagram to find it on the board — or a pin on the board to find it in the diagram. Tap again to clear. Choose <b>STEP</b> to follow a change one stage at a time (click STEP to move it on), or <b>AUTO</b> to let it run straight through.</div>
+      <div class="layout-row"><span class="seg-label">Layout</span>
+        <div class="mode-seg" id="segLayout" style="display:inline-flex">
+          <button type="button" data-layout="stack" class="active">Stacked</button>
+          <button type="button" data-layout="side">Side by side</button>
+        </div>
+      </div>
     </div>
 
     <div class="card">
+      <div class="sim-pair">
+      <div class="bb-side">
       <svg id="bbSvg" viewBox="-82 0 1400 800" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono', monospace" role="img" aria-label="A breadboard with a 7408, 7402 and 7400 wired as a three-input logic circuit, three input switches and an output logic indicator"></svg>
       <div class="sim-legend">
         <span><i style="background:var(--colour-ui-correct)"></i>logic 1 (HIGH)</span>
@@ -1177,6 +1205,7 @@ svg.ipz-panning, .ipz-stage.ipz-panning { cursor:grabbing !important; }
       </div>
       <div class="bb-lower">
         <div class="sim-status" id="simStatus" aria-live="polite"></div>
+      </div>
       </div>
       <div class="sch-wrap">
         <svg id="schSvg" viewBox="-10 20 1360 600" xmlns="http://www.w3.org/2000/svg" font-family="'Share Tech Mono', monospace" role="img" aria-label="The circuit diagram with the current value on every wire">
@@ -1240,6 +1269,7 @@ svg.ipz-panning, .ipz-stage.ipz-panning { cursor:grabbing !important; }
           <!-- 0 / 1 badges at the gate inputs, popping up as a change reaches that pin on the board (see DIAG_PIN) -->
           <g id="schBadges" pointer-events="none"></g>
         </svg>
+      </div>
       </div>
     </div>
   </div>
@@ -1375,6 +1405,18 @@ svg.ipz-panning, .ipz-stage.ipz-panning { cursor:grabbing !important; }
   <script>Shapes.use('logic-gates', { transform: { 'gate-and-trad': 'rotate(90) scale(0.85)', 'gate-nand-trad': 'rotate(90) scale(0.85)', 'gate-nor-trad': 'rotate(270) scale(0.85)', 'gate-not-trad': 'rotate(90) scale(0.85)' } });</script>
 
   <script>
+    // Layout: stacked, or the circuit diagram and breadboard side by side (remembered across the simulator pages);
+    // until a layout is chosen, follow the screen: landscape → side by side, portrait → stacked
+    function setLayout(l, save = true) {
+      document.body.classList.toggle('layout-side', l === 'side');
+      document.querySelectorAll('#segLayout button').forEach(b => b.classList.toggle('active', b.dataset.layout === l));
+      if (save) try { localStorage.setItem('workshop-layout', l); } catch (e) {}
+    }
+    document.querySelectorAll('#segLayout button').forEach(b => b.addEventListener('click', () => setLayout(b.dataset.layout)));
+    let savedLayout = null; try { savedLayout = localStorage.getItem('workshop-layout'); } catch (e) {}
+    const landscape = matchMedia('(orientation: landscape)');
+    setLayout(savedLayout || (landscape.matches ? 'side' : 'stack'), false);
+    landscape.addEventListener('change', () => { let s = null; try { s = localStorage.getItem('workshop-layout'); } catch (e) {} if (!s) setLayout(landscape.matches ? 'side' : 'stack', false); });
   </script>
   <!-- zoom the board, legend and circuit diagram in place as one unit (the gap between them scales too): −/+/⟲ buttons top-right, wheel or pinch to zoom, drag to move around -->
   <script>
