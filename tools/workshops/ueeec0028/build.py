@@ -88,7 +88,7 @@ WEEKS = [
         <div class="mode-seg"><button type="button" id="playBtn">Pause</button></div>
         <span class="live-state">Slow motion: one 50 kHz PWM cycle every 2 s</span>
       </div>''',
-         BBVIEW='0 0 1000 1050', TABLENOTE='A row fills in when you set RV1 to that position (the table is for the load shown).',
+         BBVIEW='0 0 1000 866', TABLENOTE='A row fills in when you set RV1 to that position (the table is for the load shown).',
          ARIA='A breadboard PWM buck converter on a 10 volt bench supply: a zener-fed PWM block with a trimpot on its control input, a BC548 driving a TIP32C switch, a Schottky diode, an inductor with a resistor across it, an output capacitor and a load, with an input ammeter, a control-voltage meter and an output voltmeter',
          SCOPEARIA='Oscilloscope: CH1 on the PWM output, pin 4, CH2 on the collector of Q1, CH3 the inductor current',
          NOTES='''  Figure (PWM buck): +10 V DC → R1 1 kΩ + D1 3V9 → PWM block +VDD (pin 2), common pin 7; RV1 20k across D1, wiper → pin 5;
