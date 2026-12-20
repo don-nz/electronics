@@ -180,7 +180,7 @@
     function drawSchematic() {
       sch.replaceChildren();
       const T = 40, B = 760, k = (B - T) / 360, Y = y => T + (y - T) * k;   // laid out on a 40…400 grid, stretched to fill the panel
-      const QX = 514, XS = 620, XO = 770, xm1 = 840, xr = 910, vd = Y(200), pr = Y(280);   // V_DD line; the PWM row (pins 5 and 4, R2, Q2's base)
+      const QX = 574, XS = 680, XO = 830, xm1 = 900, xr = 970, vd = Y(200), pr = Y(280);   // V_DD line; the PWM row (pins 5 and 4, R2, Q2's base)
       // supply, M3, the +10 V line
       term(0, T); txt(0, T - 16, 'ckt-block', '+10 V', 'start'); term(0, B); txt(0, B + 24, 'ckt-block', '0 V', 'start');
       wire(`0,${T} 40,${T}`); meterSym(60, T, 'A', 'M3', 60, T + 40, 'middle'); wire(`80,${T} ${QX - 34},${T}`);
@@ -204,8 +204,8 @@
       txt(308, pr - 50, 'ckt-pin', '+VDD', 'start'); txt(308, pr + 76, 'ckt-pin', 'Common', 'start');
       wire(`300,${pr + 60} 300,${B}`); dot(300, B);
       // R2 → Q2 (BC548); Q2 pulls Q1's base down through R3
-      wire(`360,${pr} 380,${pr}`); hres(420, pr); wire(`460,${pr} ${QX - 17},${pr}`);
-      txt(420, pr - 18, 'ckt-r-label', 'R2'); txt(420, pr + 26, 'ckt-value', '1 kΩ');
+      wire(`360,${pr} 440,${pr}`); hres(480, pr); wire(`520,${pr} ${QX - 17},${pr}`);   // a long pin-4 wire: CH1's label sits above it
+      txt(480, pr - 18, 'ckt-r-label', 'R2'); txt(480, pr + 26, 'ckt-value', '1 kΩ');
       shape('bjt-npn-shape', QX, pr);
       txt(QX + 34, pr + 20, 'ckt-bjt-label', 'Q2', 'start'); txt(QX + 34, pr + 38, 'ckt-value', 'BC548', 'start');
       wire(`${QX + 14},${pr + 34} ${QX + 14},${B}`); dot(QX + 14, B);
@@ -217,21 +217,21 @@
       // switch node: L1 to Vout with R4 across it, D2 to 0 V
       const y4 = Y(110), d2 = Y(290), c1 = Y(250), ym1 = Y(210), yrl = Y(200);
       wire(`${QX + 34},${T} ${XS},${T}`); dot(XS, T);
-      wire(`${XS},${T} 630,${T}`); shape('inductor-shape', 680, T); wire(`730,${T} ${xr},${T}`);
-      txt(680, T - 18, 'ckt-l-label', 'L1 8.2 mH');
-      wire(`${XS},${T} ${XS},${y4} 640,${y4}`); hres(680, y4); wire(`720,${y4} ${XO},${y4}`); dot(XS, y4); dot(XO, y4);
-      txt(680, y4 + 30, 'ckt-r-label', 'R4 10 kΩ');
+      wire(`${XS},${T} ${XS + 10},${T}`); shape('inductor-shape', XS + 60, T); wire(`${XS + 110},${T} ${xr},${T}`);
+      txt(XS + 60, T - 18, 'ckt-l-label', 'L1 8.2 mH');
+      wire(`${XS},${T} ${XS},${y4} ${XS + 20},${y4}`); hres(XS + 60, y4); wire(`${XS + 100},${y4} ${XO},${y4}`); dot(XS, y4); dot(XO, y4);
+      txt(XS + 60, y4 + 30, 'ckt-r-label', 'R4 10 kΩ');
       wire(`${XS},${y4} ${XS},${d2 - 25}`); shape('diode-up', XS, d2); wire(`${XS},${d2 + 25} ${XS},${B}`); dot(XS, B);
       txt(XS + 18, d2 - 3, 'ckt-diode-label', 'D2', 'start'); txt(XS + 18, d2 + 15, 'ckt-value', '1N5819', 'start');
       dot(XO, T); wire(`${XO},${T} ${XO},${c1 - 4}`); ecap(XO, c1); wire(`${XO},${c1 + 8} ${XO},${B}`); dot(XO, B);
       txt(XO + 18, c1 + 20, 'ckt-cap-label', 'C1', 'start'); txt(XO + 18, c1 + 38, 'ckt-value', '100 µF', 'start');
-      M.gSch = makeGauge(sch, 705, Y(205), 1, 13);                         // C1 charge gauge, between D2 and C1
+      M.gSch = makeGauge(sch, XO - 72, c1 - 6, 1, 13);                         // C1 charge gauge, level with C1, clear of its + sign
       dot(xm1, T); wire(`${xm1},${T} ${xm1},${ym1 - 20}`); meterSym(xm1, ym1, 'V', 'M1', xm1 - 4, ym1 + 48, 'end'); wire(`${xm1},${ym1 + 20} ${xm1},${B}`); dot(xm1, B);
       wire(`${xr},${T} ${xr},${yrl - 40}`); vres(xr, yrl - 40); wire(`${xr},${yrl + 40} ${xr},${B}`);
       txt(xr + 22, yrl - 4, 'ckt-r-label', 'RL', 'start'); txt(xr + 22, yrl + 14, 'ckt-value', ohms(rl), 'start');
       txt(xm1 + 10, T - 14, 'ckt-block', 'Vout', 'start');
       // scope probes: CH1 on pin 4, CH2 on Q1's collector (dots); CH3 is L1's current, so its label has no dot
-      chLabel(366, pr - 46, 0, 'start', '', { box: true, at: [372, pr] }); chLabel(XS - 14, T - 16, 1, 'end', '', { box: true, at: [XS, T] }); chLabel(680, T + 30, 2, 'middle', '', { box: true });
+      chLabel(402, pr - 14, 0, 'middle', '', { box: true, at: [372, pr] }); chLabel(XS - 14, T - 16, 1, 'end', '', { box: true, at: [XS, T] }); chLabel(XS + 60, T + 30, 2, 'middle', '', { box: true });
       tag(0, B + 40, `<span class="v">M2</span> = ${n2(S.vctrl)} V`, 'left', 170);
       tag(180, B + 40, `Duty = ${(S.D * 100).toFixed(0)} %`, 'left', 160);
       tag(350, B + 40, `<span class="v">M1</span> = ${n2(S.voDC)} V`, 'left', 170);

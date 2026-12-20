@@ -45,13 +45,13 @@ WEEKS = [
   the regulator solved at each instant (exponential V_BE, base current β 80). Working: V_B = V_D1, V_out = V_B − 0.6 V,
   P_Q1 = V_CE × I_RL, I_R1 = (V_in − V_D1) ÷ R1, load regulation, "(meter: x)" after each step.'''),
     dict(WEEK='2', NAME='Series Regulator Faults', file='week_02_series_regulator_faults.html', SRC='w12.js', LAYOUT='wide',
-         SUBTITLE='The Week 1 Regulator with R<sub>L</sub> 1 kΩ · Roving Voltmeter at TP1–TP3 · Seven Faults · Mystery Fault to Diagnose',
-         CONTROLS=FAULT_ROWS + '\n' + seg_row('M1 red probe on', 'segTP') + '\n' + SCOPE_ROW.format(slow=SLOW50),
+         SUBTITLE='The Week 1 Regulator with R<sub>L</sub> 1 kΩ · Voltmeters at TP1–TP3 · Seven Faults · Mystery Fault to Diagnose',
+         CONTROLS=FAULT_ROWS + '\n' + SCOPE_ROW.format(slow=SLOW50),
          BBVIEW='0 0 1000 1050', TABLENOTE='A row fills in when you choose that fault (a mystery fault is added once it is solved).',
-         ARIA='A breadboard series regulator with a 1 kilohm load and an ammeter, and a voltmeter whose red probe can be moved between three test points',
+         ARIA='A breadboard series regulator with a 1 kilohm load and an ammeter, and a voltmeter on each of three test points',
          SCOPEARIA='Oscilloscope: CH1 on C1, CH2 on the output',
-         NOTES='''  Figure 1 (second sheet): the Week 1 regulator without R2, R_L 1 kΩ, ammeter in series with it. Added: M1 as a roving DC
-  voltmeter (TP1 C1 +, TP2 Q1 base, TP3 output) and the open-loop faults of learner-guide Section 2: R1 open, D1 open,
+         NOTES='''  Figure 1 (second sheet): the Week 1 regulator without R2, R_L 1 kΩ, ammeter in series with it. Added: a DC voltmeter on each
+  test point (TP1 C1 +, TP2 Q1 base, TP3 output) and the open-loop faults of learner-guide Section 2: R1 open, D1 open,
   D1 short, Q1 open, Q1 C–E short, RL open, C1 dried out (1 µF left). Same assumed parts and model as Week 1.'''),
     dict(WEEK='3', NAME='BJT Error-Amp Regulator', file='week_03_bjt_error_amp.html', SRC='w03.js', LAYOUT='wide',
          SUBTITLE='Unregulated Module · Q1 Pass Transistor &amp; Q2 Error Amp · ZD Reference · RV1 Sets V<sub>out</sub> · Decade-Box Load · Closed Loop',

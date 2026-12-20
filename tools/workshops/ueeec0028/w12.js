@@ -7,7 +7,7 @@
     const SETTINGS = WK === 1 ? [Infinity, 2400, 1000, 500, 300, 200, 100, 50, 0]
       : ['none', 'r1open', 'd1open', 'd1short', 'q1open', 'q1ce', 'rlopen', 'c1open'];
     const FAULT_NAME = { none: 'No fault', r1open: 'R1 open', d1open: 'D1 open', d1short: 'D1 shorted', q1open: 'Q1 open', q1ce: 'Q1 C–E shorted', rlopen: 'RL open', c1open: 'C1 dried out' };
-    let key = WK === 1 ? 2400 : 'none', hidden = false, tp = 3;
+    let key = WK === 1 ? 2400 : 'none', hidden = false;
 
     // the regulator with C1 at vc volts. Week 1: key = R_L1 (decade box); Week 2: key = the fault
     function stage(vc, k) {
@@ -48,7 +48,6 @@
     }
     let S = simulate(key);
     const tpVolts = (s, n) => n === 1 ? s.vcDC : n === 2 ? s.vbDC : s.voDC;
-    const TP_NAME = { 1: 'TP1 · C1 +', 2: 'TP2 · Q1 base', 3: 'TP3 · output' };
 
     // ═══════════════════ THE BREADBOARD ═══════════════════
     // Module RED → + rail (col 1), BLACK → 0 V rail. Q1 (TIP31C, B C E) lies across the centre channel, legs in row e at
@@ -109,11 +108,17 @@
         const p = `M ${m2.com.x},${m2.com.y} C ${m2.com.x},830 ${X(17)},800 ${pt(17, 'j')}`;
         lead(p, BLK, L, 4); tip(X(17), ROW.j, L);
         toLoad = [[p]];
-        // M1: a roving voltmeter, COM on 0 V, red probe moved to TP1 / TP2 / TP3
-        const m1 = meter(515, 22, 'M1', 'DC V', 'V', 'bottom'); M.M1 = m1.lcd;     // above the board, between the scopes
-        lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},${m1.com.y + 60} ${X(11)},${ROW.tn - 70} ${pt(11, 'tn')}`, BLK, L, 4); tip(X(11), ROW.tn, L);
-        M.probe = el('g', {}, bb); M.m1red = m1.red;
-        M.tpXY = { 1: [X(7), ROW.tp], 2: [X(13), ROW.a], 3: [X(16), ROW.c] };
+        // a voltmeter on each test point, COM on 0 V: TP1 (C1 +, top rail col 7) and TP2 (Q1's base, col 13 row a) above the
+        // board between the scopes; TP3 (the output rail) below it, where Week 1's M1 sits
+        const v1 = meter(405, 22, 'TP1 · C1', 'DC V', 'V', 'bottom'), v2 = meter(600, 22, 'TP2 · base', 'DC V', 'V', 'bottom');
+        lead(`M ${v1.red.x},${v1.red.y} C ${v1.red.x},${v1.red.y + 60} ${X(7)},${ROW.tp - 60} ${pt(7, 'tp')}`, RED, L, 4); tip(X(7), ROW.tp, L);
+        lead(`M ${v1.com.x},${v1.com.y} C ${v1.com.x},${v1.com.y + 60} ${X(11)},${ROW.tn - 70} ${pt(11, 'tn')}`, BLK, L, 4); tip(X(11), ROW.tn, L);
+        lead(`M ${v2.red.x},${v2.red.y} C ${v2.red.x},${v2.red.y + 90} ${X(13)},${ROW.a - 90} ${pt(13, 'a')}`, RED, L, 4); tip(X(13), ROW.a, L);
+        lead(`M ${v2.com.x},${v2.com.y} C ${v2.com.x},${v2.com.y + 60} ${X(15)},${ROW.tn - 60} ${pt(15, 'tn')}`, BLK, L, 4); tip(X(15), ROW.tn, L);
+        const v3 = meter(810, 880, 'TP3 · output', 'DC V', 'V', 'top');
+        lead(`M ${v3.red.x},${v3.red.y} C ${v3.red.x},850 ${X(19)},850 ${pt(19, 'bp')}`, RED, L, 4); tip(X(19), ROW.bp, L);
+        lead(`M ${v3.com.x},${v3.com.y} C ${v3.com.x},850 ${X(20)},850 ${pt(20, 'bn')}`, BLK, L, 4); tip(X(20), ROW.bn, L);
+        M.TP = [v1.lcd, v2.lcd, v3.lcd];
       }
 
       // ── scope probes: CH1 on the unregulated rail (C1), CH2 on the output ──
@@ -133,12 +138,6 @@
         [`M ${pt(17, 'j')} L ${pt(17, 'h')} L ${pt(21, 'h')} L ${pt(21, 'j')} L ${pt(21, 'bn')}`], [`M ${pt(21, 'bn')} L ${pt(22, 'bn')}`, NEG], [edgePathUp()]]);
       if (WK === 1) addFlow('r2', [[`M ${pt(16, 'b')} L ${pt(16, 'd')} L ${pt(19, 'd')} L ${pt(19, 'a')} L ${pt(19, 'tn')}`]], 0.01);
       addFlow('ret', [[`M ${pt(22, 'tn')} L ${pt(1, 'tn')}`, NEG], [`M ${pt(1, 'tn')} C ${X(1) - 30},${ROW.tn} ${mod.blk.x + 30},${mod.blk.y} ${mod.blk.x},${mod.blk.y}`, NEG]]);
-    }
-    function placeProbe() {
-      if (WK !== 2) return;
-      M.probe.replaceChildren();
-      const [x, y] = M.tpXY[tp], r = M.m1red;
-      lead(`M ${r.x},${r.y} C ${r.x},${r.y + 70} ${x},${y - 90} ${x},${y}`, RED, M.probe, 4); tip(x, y, M.probe);
     }
 
     // ═══════════════════ CIRCUIT DIAGRAM ═══════════════════
@@ -180,15 +179,15 @@
         wire(`${xo},${T} ${xm2 - 20},${T}`); wire(`${xm2 + 20},${T} ${xr},${T} ${xr},${YM - 40}`); vres(xr, YM - 40); wire(`${xr},${YM + 40} ${xr},${B} ${xo},${B}`);
         meterSym(xm2, T, 'A', 'M2', xm2, T + 44, 'middle');                // name below: TP3's label is above
         txt(xr + 22, YM - 5, 'ckt-r-label', 'RL', 'start'); txt(xr + 22, YM + 15, 'ckt-value', '1 kΩ', 'start');
-        // test points; the one M1 is on is ringed
+        // test points, each with its own voltmeter on the board
         [[1, 270, T, 'start', -6, -12], [2, QX, YR, 'start', 12, -8], [3, xo, T, 'start', 6, -10]].forEach(([n, x, y, an, dx, dy]) => {
-          el('circle', { cx: x, cy: y, r: n === tp ? 9 : 6, fill: 'none', style: 'stroke: var(--colour-voltage-label)', 'stroke-width': n === tp ? 3 : 2 }, sch);
-          txt(x + dx, y + dy, 'ckt-tp', 'TP' + n + (n === tp ? ' · M1' : ''), an);
+          el('circle', { cx: x, cy: y, r: 8, fill: 'none', style: 'stroke: var(--colour-voltage-label)', 'stroke-width': 2.5 }, sch);
+          txt(x + dx, y + dy, 'ckt-tp', 'TP' + n, an);
         });
         const fm = { r1open: [340, YR, 'open'], d1open: [QX, YZ, 'open'], d1short: [QX, YZ, 'short'], q1open: [QX, T + 5, 'open'], q1ce: [QX, T + 5, 'C–E short'], rlopen: [xr, YM, 'open'], c1open: [XC, (T + B) / 2, 'dried out'] }[key];
         if (fm) faultMark(...fm);
-        tag(60, B + 40, `<span class="v">M1</span> (TP${tp}) = ${n2(tpVolts(S, tp))} V`, 'left', 230);
-        tag(330, B + 40, `<span class="i">M2</span> = ${mA(S.ilDC)} mA`, 'left', 170);
+        [1, 2, 3].forEach(n => tag(20 + (n - 1) * 165, B + 40, `<span class="v">TP${n}</span> = ${n2(tpVolts(S, n))} V`, 'left', 155));
+        tag(515, B + 40, `<span class="i">M2</span> = ${mA(S.ilDC)} mA`, 'left', 165);
       }
       fitSch();
     }
@@ -238,9 +237,9 @@
     function normalSteps(s, RL, rlTxt, startN = 1) {
       const vin = r2(s.vcDC), vce = r2(vin - 14.4), irl = isFinite(RL) ? 14.4 / RL : 0, ir1 = (vin - 15) / R1;
       let n = startN, h = '';
-      h += step(n++, `${V('V<sub>in(unreg)</sub>')} = C1's average (CH1, or M1 across RED and BLACK) = ${res(n2(vin) + ' V')}`, 'simulator');
+      h += step(n++, `${V('V<sub>in(unreg)</sub>')} = C1's average (CH1, or ${WK === 1 ? 'M1 across RED and BLACK' : 'the TP1 meter'}) = ${res(n2(vin) + ' V')}`, 'simulator');
       h += step(n++, `${V('V<sub>B(Q1)</sub>')} = ${V('V<sub>D1</sub>')} = ${res('15 V')}`, `simulator: ${n2(s.vbDC)} V`);
-      h += step(n++, `${V('V<sub>out</sub>')} = ${V('V<sub>B(Q1)</sub>')} − 0.6 V = 15 V − 0.6 V = ${res('14.4 V')}`, `meter: M1 = ${n2(s.voDC)} V`);
+      h += step(n++, `${V('V<sub>out</sub>')} = ${V('V<sub>B(Q1)</sub>')} − 0.6 V = 15 V − 0.6 V = ${res('14.4 V')}`, `meter: ${WK === 1 ? 'M1' : 'TP3'} = ${n2(s.voDC)} V`);
       h += isFinite(RL) ? step(n++, `${I('I<sub>RL</sub>')} = ${frac(V('V<sub>out</sub>'), R('R<sub>L</sub>'))} = ${frac('14.4 V', RL + ' Ω')} = ${res(mA(irl) + ' mA')}${rlTxt}`, `meter: M2 = ${mA(s.ilDC)} mA`)
         : step(n++, `No load: ${I('I<sub>RL</sub>')} = 0 (M2 = ${mA(s.ilDC)} mA)`);
       if (WK === 1) h += step(n++, `${I('I<sub>R2</sub>')} = ${frac('14.4 V', '10 kΩ')} = ${res('1.44 mA')}, so Q1's emitter carries ${I('I<sub>RL</sub>')} + ${I('I<sub>R2</sub>')} = ${res(mA(irl + 0.00144) + ' mA')}`, `simulator: ${mA(s.ieDC)} mA`);
@@ -291,11 +290,11 @@
     document.getElementById('intro').innerHTML = WK === 1
       ? `<p><b>A zener-referenced series regulator</b> (Figure 1). The unregulated P/S module (a W04 bridge and C1) feeds Q1's collector. R1 and the 15 V zener D1 hold Q1's base at 15 V, and Q1, an emitter follower, gives about 14.4 V at its emitter. R2 (10 kΩ) keeps a small load on the output. <b>M1</b> reads the output and <b>M2</b> the load current through R<sub>L1</sub> (the decade box) and R<sub>L2</sub> (100 Ω).</p>
          <p>Start with the decade box on <b>2.4 kΩ</b>, as the sheet asks, then step it down to 0 Ω. M1 falls only slightly while M2 rises tenfold: compare this with the unregulated module on its own. On AC, the scope shows how little of C1's ripple (CH1) gets through to the output (CH2).</p>`
-      : `<p><b>Fault-finding the series regulator</b> (Figure 1): the same regulator as Week 1 with a fixed 1 kΩ load and <b>M2</b> in series with it. <b>M1</b> is a roving voltmeter: its COM lead stays on 0 V and you move its red probe between <b>TP1</b> (C1, the unregulated supply), <b>TP2</b> (Q1's base, the reference) and <b>TP3</b> (the output).</p>
+      : `<p><b>Fault-finding the series regulator</b> (Figure 1): the same regulator as Week 1 with a fixed 1 kΩ load and <b>M2</b> in series with it. A voltmeter sits on each test point, with its COM lead on 0 V: <b>TP1</b> (C1, the unregulated supply), <b>TP2</b> (Q1's base, the reference) and <b>TP3</b> (the output).</p>
          <p>Learn the healthy readings first, then put in a fault and see which readings change. <b>Mystery fault</b> hides which part has failed: measure, decide, then check your answer. Every fault you visit is added to the readings table.</p>`;
 
     // ═══════════════════ CONTROLS ═══════════════════
-    let setSeg, setTP, setScopeSeg;
+    let setSeg, setScopeSeg;
     function refresh() {
       S = simulate(key);
       if (!hidden) visited.add(key);
@@ -304,8 +303,8 @@
         M.dLead.style.display = isFinite(key) ? '' : 'none'; M.dLoose.style.display = isFinite(key) ? 'none' : '';
         M.M1.textContent = n2(S.voDC); M.M2.textContent = mA(S.ilDC); M.M3.textContent = n2(S.voRMS);
       } else {
-        setSeg(hidden ? '' : key); setTP(tp); placeProbe();
-        M.M1.textContent = n2(tpVolts(S, tp)); M.M2.textContent = mA(S.ilDC);
+        setSeg(hidden ? '' : key);
+        M.TP.forEach((t, k) => t.textContent = n2(tpVolts(S, k + 1))); M.M2.textContent = mA(S.ilDC);
         document.getElementById('mysteryRow').hidden = !hidden;
       }
       setScopeChans(); scopeSetup(); scopeText(); drawSchematic(); drawWorking(); drawTable();
@@ -313,7 +312,6 @@
     if (WK === 1) setSeg = segButtons('segLoad', SETTINGS.map(r => [r, isFinite(r) ? (r >= 1000 ? r / 1000 + ' kΩ' : r + ' Ω') : 'No load']), r => { key = r; refresh(); });
     else {
       setSeg = segButtons('segFault', SETTINGS.map(f => [f, FAULT_NAME[f]]), f => { key = f; hidden = false; document.getElementById('guessResult').innerHTML = ''; refresh(); });
-      setTP = segButtons('segTP', [1, 2, 3].map(n => [n, TP_NAME[n]]), n => { tp = n; refresh(); });
       const sel = document.getElementById('guess');
       SETTINGS.filter(f => f !== 'none').forEach(f => { const o = document.createElement('option'); o.value = f; o.textContent = FAULT_NAME[f]; sel.appendChild(o); });
       document.getElementById('mysteryBtn').addEventListener('click', () => {
