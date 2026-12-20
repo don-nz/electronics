@@ -219,7 +219,7 @@
         txt(660, l - 4, 'ckt-l-label', 'L1', 'start'); txt(660, l + 14, 'ckt-value', '8.2 mH', 'start');
         wire(`640,${se} 640,${dd - 25}`); shape('diode-up', 640, dd); wire(`640,${dd + 25} 640,${B}`); dot(640, B);
         txt(660, dd + 6, 'ckt-diode-label', 'D1', 'start');
-        chLabel(cx2 + 30, se - 8, 0); chLabel(632, l + 4, 2, 'end');        // CH1 on SE (pin 2), CH3 on L1's current
+        chLabel(cx2 + 30, se + 30, 0, 'middle', '', { box: true, at: [640, se] }); chLabel(612, l + 4, 2, 'end', '', { box: true });        // CH1 on SE (pin 2), CH3 on L1's current
       } else {
         // R2 180 Ω from the node to pin 8; pin 1 (SC) to the switch node after L1; SE to 0 V
         const r2 = (T + cy1) / 2, jy = cy1 - 20;
@@ -231,7 +231,7 @@
         wire(`560,${cy1} 560,${jy} 740,${jy} 740,${T}`); pinLab(560, cy1 + 16, '1');
         wire(`${cx2},${se} 610,${se} 610,${B}`); dot(610, B);
         shape('diode-right', 775, T); wire(`800,${T} 980,${T}`); txt(775, T - 18, 'ckt-diode-label', 'D1');
-        chLabel(566, jy - 8, 0, 'start'); chLabel(650, T + 24, 2);         // CH1 on SC (pin 1), CH3 on L1's current
+        chLabel(572, jy - 10, 0, 'start', '', { box: true, at: [560, jy] }); chLabel(650, T + 30, 2, 'middle', '', { box: true });         // CH1 on SC (pin 1), CH3 on L1's current
       }
       // divider, C3, meters, load
       const xd = buck ? 720 : 820, xc3 = xd + 60, xm1 = xc3 + 60, xm2 = xm1 + 70, xr = xm2 + 70;
@@ -248,7 +248,7 @@
       wire(`${xm1},${T} ${xr},${T}`); meterSym(xm2, T, 'A', 'M2', xm2, T - 28, 'middle');
       schLoad(xr, T, B, rl1, buck, buck ? 'RL1' : 'RL');
       txt(xm1 + 20, T - 14, 'ckt-block', 'Vout', 'start');
-      chLabel(xd + 8, T - 12, 1, 'start');                                  // CH2 on the output (AC: the ripple)
+      chLabel(xd + 12, T - 14, 1, 'start', '', { box: true, at: [xd, T] });                                  // CH2 on the output (AC: the ripple)
       tag(40, B + 34, `<span class="v">C1</span> = ${n2(S.vcDC)} V`, 'left', 170);
       tag(220, B + 34, `<span class="i">M3</span> = ${mA(S.iinDC)} mA`, 'left', 180);
       tag(410, B + 34, `<span class="v">M1</span> = ${n2(S.voDC)} V`, 'left', 170);

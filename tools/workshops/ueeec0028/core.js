@@ -389,7 +389,22 @@
       if (name) txt(lx, ly, 'ckt-pin', name, anchor, { style: `fill: ${letter === 'A' ? 'var(--colour-current)' : 'var(--colour-red)'}; font-size: 19px; font-weight: 800` });   // ammeter green, voltmeter red
     }
     // a scope channel's name on the diagram, in its trace colour (CH1 yellow, CH2 blue, CH3 orange)
-    const chLabel = (x, y, k, anchor = 'middle', text) => txt(x, y, 'ckt-tp', text || 'CH' + (k + 1), anchor, { style: `fill: ${CH_COL[k][1]}; font-size: 19px; font-weight: 800` });
+    // scope channel label; opt (trial, Week 7): box = rounded outline in the channel colour (as the mini scopes),
+    // at = [x, y] voltage-probe point (a dot); current channels get no marker, the label beside the part is enough
+    function chLabel(x, y, k, anchor = 'middle', text, opt = {}) {
+      const col = CH_COL[k][1];
+      if (opt.at) {
+        const [px, py] = opt.at;
+        el('circle', { cx: px, cy: py, r: 7, style: `fill: ${col}; stroke: var(--colour-panel)`, 'stroke-width': 2 }, sch);
+      }
+      const t = txt(x, y, 'ckt-tp', text || 'CH' + (k + 1), anchor, { style: `fill: ${col}; font-size: 19px; font-weight: 800` });
+      if (opt.box) {
+        const b = t.getBBox();
+        const r = el('rect', { x: b.x - 6, y: b.y - 2, width: b.width + 12, height: b.height + 4, rx: 7, style: `fill: var(--colour-panel); stroke: ${col}`, 'stroke-width': 2.5 }, sch);
+        sch.insertBefore(r, t);
+      }
+      return t;
+    }
     const vres = (x, y) => el('g', { transform: `translate(${x},${y})` }, sch).appendChild(el('use', { href: '#resistor-vertical' }));   // top at y, 80 long
     const hres = (x, y) => el('g', { transform: `translate(${x},${y})` }, sch).appendChild(el('use', { href: '#resistor-horizontal' })); // centre x, ±40
     const shape = (id, x, y, extra = '') => el('use', { href: '#' + id, transform: `translate(${x},${y}) ${extra}` }, sch);

@@ -145,7 +145,7 @@
         txt(x + dx, y + dy, 'ckt-tp', 'TP' + n + (n === tp ? ' · M1' : ''), an);
       });
       // scope probes: CH1 on C1, CH2 on the output
-      chLabel(XC - 8, T - 6, 0, 'end'); chLabel(625, T + 26, 1);
+      chLabel(XC - 10, T + 28, 0, 'end', '', { box: true, at: [XC, T] }); chLabel(xd - 8, T + 28, 1, 'end', '', { box: true, at: [xd, T] });   // on the divider's junction, so TP5's ring stays clear
       tag(60, B + 30, `<span class="v">M1</span> (TP${tp}) = ${n2(TPS[tp][1](S))} V`, 'left', 230);
       tag(330, B + 30, `<span class="i">I<sub>RL</sub></span> = ${mA(S.ilDC)} mA`, 'left', 200);
       fitSch();

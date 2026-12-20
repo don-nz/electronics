@@ -194,7 +194,7 @@
       meterSym(xm2, T, 'A', 'M2', xm2, T - 28, 'middle');
       schLoad(xr, T, B, rl1);
       // scope probes: CH1 on C1, CH2 on the output
-      chLabel(XC - 8, T - 6, 0, 'end'); chLabel(XD + 8, T - 12, 1, 'start');
+      chLabel(XC - 10, T + 28, 0, 'end', '', { box: true, at: [XC, T] }); chLabel(XD + 12, T - 14, 1, 'start', '', { box: true, at: [XD, T] });
       tag(60, B + 34, `<span class="v">C1</span> = ${n2(S.vcDC)} V`, 'left', 170);
       tag(250, B + 34, `<span class="v">M1</span> = ${n2(S.voDC)} V`, 'left', 170);
       tag(440, B + 34, `<span class="i">M2</span> = ${mA(S.ilDC)} mA`, 'left', 180);

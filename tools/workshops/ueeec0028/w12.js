@@ -161,7 +161,8 @@
       txt(QX - 20, YZ, 'ckt-diode-label', 'D1', 'end'); txt(QX - 20, YZ + 18, 'ckt-value', '15 V', 'end');
       wire(`${QX + 34},${T} ${xo},${T}`);
       // scope probes: CH1 on C1 (the unregulated supply), CH2 on the output
-      chLabel(XC - 8, T - 6, 0, 'end'); chLabel(xo + 8, WK === 1 ? T - 12 : T + 22, 1, 'start');   // Week 2: below the line, clear of TP3
+      chLabel(XC - 10, T + 28, 0, 'end', '', { box: true, at: [XC, T] }); if (WK === 1) chLabel(xo + 12, T - 14, 1, 'start', '', { box: true, at: [xo, T] });
+      else chLabel(510, T + 28, 1, 'middle', '', { box: true, at: [510, T] });   // Week 2: between TP3 and M2, so TP3's ring stays clear
       if (WK === 1) {
         wire(`${xo},${T} ${xo},${YM - 40}`); vres(xo, YM - 40); wire(`${xo},${YM + 40} ${xo},${B}`); dot(xo, T); dot(xo, B);
         txt(xo - 22, YM - 5, 'ckt-r-label', 'R2', 'end'); txt(xo - 22, YM + 15, 'ckt-value', '10 kΩ', 'end');

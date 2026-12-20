@@ -230,8 +230,8 @@
       wire(`${xr},${T} ${xr},${yrl - 40}`); vres(xr, yrl - 40); wire(`${xr},${yrl + 40} ${xr},${B}`);
       txt(xr + 22, yrl - 4, 'ckt-r-label', 'RL', 'start'); txt(xr + 22, yrl + 14, 'ckt-value', ohms(rl), 'start');
       txt(xm1 + 10, T - 14, 'ckt-block', 'Vout', 'start');
-      // scope probes: CH1 on pin 4, CH2 on Q1's collector, CH3 (current probe) on L1
-      chLabel(366, pr - 12, 0, 'start'); chLabel(XS, T - 14, 1); chLabel(680, T + 24, 2);
+      // scope probes: CH1 on pin 4, CH2 on Q1's collector (dots); CH3 is L1's current, so its label has no dot
+      chLabel(366, pr - 46, 0, 'start', '', { box: true, at: [372, pr] }); chLabel(XS - 14, T - 16, 1, 'end', '', { box: true, at: [XS, T] }); chLabel(680, T + 30, 2, 'middle', '', { box: true });
       tag(0, B + 40, `<span class="v">M2</span> = ${n2(S.vctrl)} V`, 'left', 170);
       tag(180, B + 40, `Duty = ${(S.D * 100).toFixed(0)} %`, 'left', 160);
       tag(350, B + 40, `<span class="v">M1</span> = ${n2(S.voDC)} V`, 'left', 170);
