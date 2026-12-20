@@ -136,17 +136,17 @@
       lab('D2', X(16.5), ROW.b - 15); partLabel(W, X(17) - 30, 'e', 'Q1', CY - ROW.e + 5, 'end');
 
       // meters: M2 on the control voltage (pin 5), M1 on the output rail
-      const m2 = meter(360, 22, 'M2', 'DC V', 'V', 'bottom'); M.M2 = m2.lcd;     // above the board, between the scopes
+      const m2 = meter(425, 22, 'M2', 'DC V', 'V', 'bottom'); M.M2 = m2.lcd;     // above the board, between the scopes
       lead(`M ${m2.red.x},${m2.red.y} C ${m2.red.x},${m2.red.y + 70} ${X(11)},${ROW.a - 90} ${pt(11, 'a')}`, RED, L, 4); tip(X(11), ROW.a, L);
       lead(`M ${m2.com.x},${m2.com.y} C ${m2.com.x},${m2.com.y + 60} ${X(13)},${ROW.tn - 70} ${pt(13, 'tn')}`, BLK, L, 4); tip(X(13), ROW.tn, L);
-      const m1 = meter(730, 22, 'M1', 'DC V', 'V', 'bottom'); M.M1 = m1.lcd;     // top right: red on the output strip (21a)
+      const m1 = meter(840, 22, 'M1', 'DC V', 'V', 'bottom'); M.M1 = m1.lcd;     // top right: red on the output strip (21a); top row spread evenly 10 → 990
       lead(`M ${m1.red.x},${m1.red.y} C ${m1.red.x},${m1.red.y + 110} ${X(21)},${ROW.a - 120} ${pt(21, 'a')}`, RED, L, 4); tip(X(21), ROW.a, L);
       lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},${m1.com.y + 50} ${X(20)},${ROW.tn - 60} ${pt(20, 'tn')}`, BLK, L, 4); tip(X(20), ROW.tn, L);
       M.gBb = makeGauge(bb, 115, ROW.i, 1.5, 15);                            // C1 charge gauge, bottom left, level with C1 (row i)
 
       const SG = el('g', {}, bb);
-      miniScope(SG, 185, 22, 0, X(11), ROW.h, 0);
-      miniScope(SG, 545, 22, 1, X(18), ROW.a, 40);
+      miniScope(SG, 218, 22, 0, X(11), ROW.h, 0);
+      miniScope(SG, 633, 22, 1, X(18), ROW.a, 40);
 
       // ── conventional current ──
       addFlow('in', [[redToM3, RED], [m3ToRail, RED], [`M ${pt(1, 'tp')} L ${pt(19, 'tp')}`, RED]], 0.02);
