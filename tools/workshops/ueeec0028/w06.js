@@ -142,7 +142,7 @@
       const m1 = meter(730, 22, 'M1', 'DC V', 'V', 'bottom'); M.M1 = m1.lcd;     // top right: red on the output strip (21a)
       lead(`M ${m1.red.x},${m1.red.y} C ${m1.red.x},${m1.red.y + 110} ${X(21)},${ROW.a - 120} ${pt(21, 'a')}`, RED, L, 4); tip(X(21), ROW.a, L);
       lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},${m1.com.y + 50} ${X(20)},${ROW.tn - 60} ${pt(20, 'tn')}`, BLK, L, 4); tip(X(20), ROW.tn, L);
-      M.gBb = makeGauge(bb, 940, 95, 1.5, 15);                               // C1 charge gauge, right of M1
+      M.gBb = makeGauge(bb, 115, ROW.i, 1.5, 15);                            // C1 charge gauge, bottom left, level with C1 (row i)
 
       const SG = el('g', {}, bb);
       miniScope(SG, 185, 22, 0, X(11), ROW.h, 0);
