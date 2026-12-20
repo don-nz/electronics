@@ -127,7 +127,8 @@
       addFlow('r1', [[`M ${pt(9, 'tp')} L ${pt(9, 'a')} L ${pt(9, 'd')} L ${pt(13, 'd')}`]], 0.01);
       addFlow('zener', [[`M ${pt(13, 'd')} L ${pt(13, 'c')} L ${pt(10, 'c')} L ${pt(10, 'a')} L ${pt(10, 'tn')}`]], 0.01);
       addFlow('base', [[`M ${pt(13, 'd')} L ${pt(13, 'e')}`]], 0.01);
-      addFlow('ce', [sw, [`M ${pt(15, 'b')} Q ${(X(15) + X(16)) / 2},${ROW.b - 22} ${pt(16, 'b')} L ${pt(16, 'e')} L ${pt(16, 'f')} L ${pt(16, 'j')} L ${pt(16, 'bp')}`]]);
+      addFlow('ce', [sw, [`M ${pt(15, 'b')} Q ${(X(15) + X(16)) / 2},${ROW.b - 22} ${pt(16, 'b')}`]]);
+      addFlow('out', [[`M ${pt(16, 'b')} L ${pt(16, 'e')} L ${pt(16, 'f')} L ${pt(16, 'j')} L ${pt(16, 'bp')}`]]);   // the load's share: R2 (Week 1) leaves at 16b
       addFlow('load', [[`M ${pt(16, 'bp')} L ${pt(2, 'bp')}`, RED], [`M ${pt(2, 'bp')} C ${X(2)},850 ${m2.red.x},850 ${m2.red.x},${m2.red.y}`], ...toLoad,
         [`M ${pt(17, 'j')} L ${pt(17, 'h')} L ${pt(21, 'h')} L ${pt(21, 'j')} L ${pt(21, 'bn')}`], [`M ${pt(21, 'bn')} L ${pt(22, 'bn')}`, NEG], [edgePathUp()]]);
       if (WK === 1) addFlow('r2', [[`M ${pt(16, 'b')} L ${pt(16, 'd')} L ${pt(19, 'd')} L ${pt(19, 'a')} L ${pt(19, 'tn')}`]], 0.01);
@@ -336,6 +337,6 @@
     setScopeChans();
     buildBoard();
     buildScope();
-    ANIM.show = t => ({ in: at(S.iin, t), r1: at(S.ir1, t), zener: at(S.iz, t), base: at(S.ie, t) / (BETA + 1), ce: at(S.ie, t), load: at(S.il, t), r2: at(S.ir2, t), ret: at(S.iin, t) });
+    ANIM.show = t => ({ in: at(S.iin, t), r1: at(S.ir1, t), zener: at(S.iz, t), base: at(S.ie, t) / (BETA + 1), ce: at(S.ie, t), out: at(S.il, t), load: at(S.il, t), r2: at(S.ir2, t), ret: at(S.iin, t) });
     refresh();
     startAnim();

@@ -743,6 +743,7 @@
     // WEEK 7 — MC34063 buck (Figure 1) and boost (Figure 2) converters (tools/workshops/ueeec0028/w07.js)
     // ════════════════════════════════════════════════════════════════════
     const TC = 25e-6, TD = 4.2e-6, TOSC = TC + TD;                       // oscillator with Ct 1 nF: charge 25 µs, discharge 4.2 µs
+    const VCL = 0.75, VCH = 1.25, CT = 1e-9;                                          // assumed Ct (C2) sawtooth: 0.75 V → 1.25 V
     const RSC = 0.22, VREF = 1.25, IQ = 0.0025, RMETER = 1e7, COUT = 100e-6, RL2 = 100;
     const CFG = {
       buck: { L: 8.2e-3, Rtop: 15000, Rbot: 1500, Cin: 1000e-6, loads: [Infinity, 2000, 1000, 500, 200, 100, 0], def: 500, rl2: true },
@@ -760,10 +761,11 @@
       const G = (isFinite(RL) ? 1 / RL : 0) + 1 / Rdiv + 1 / RMETER, vt = vTarget(m);
       let vo = vt, iL = m === 'buck' ? vt * G : vt * vt * G / vin * 1.2, tO = 0, charging = true, latch = false;
       const nSteps = Math.round(TSIM / DT), nRec = Math.round(REC / DT / SUB), recStart = nSteps - nRec * SUB, avgStart = nSteps - Math.round(0.01 / DT);
-      const rec = { vsw: new Float32Array(nRec), iL: new Float32Array(nRec), vo: new Float32Array(nRec), on: new Uint8Array(nRec), ic: new Float32Array(nRec), iin: new Float32Array(nRec), idr: new Float32Array(nRec) };
+      const rec = { vsw: new Float32Array(nRec), iL: new Float32Array(nRec), vo: new Float32Array(nRec), on: new Uint8Array(nRec), ic: new Float32Array(nRec), iin: new Float32Array(nRec), idr: new Float32Array(nRec), vct: new Float32Array(nRec), ch: new Uint8Array(nRec) };
       const acc = { vo: 0, iL: 0, iin: 0, il: 0, on: 0, n: 0, iLmax: 0, limited: 0, cycles: 0, pulses: 0 };
-      let pulsedThisCycle = false;
+      let pulsedThisCycle = false, vct = VCL, vct0 = VCH;
       for (let k = 0; k < nSteps; k++) {
+        const wasCh = charging;
         tO += DT;
         if (charging && tO >= TC) { charging = false; tO = 0; latch = false; }
         else if (!charging && tO >= TD) { charging = true; tO = 0; if (k >= avgStart) { acc.cycles++; if (pulsedThisCycle) acc.pulses++; } pulsedThisCycle = false; }
@@ -771,6 +773,8 @@
         let on = charging && latch, idr = 0;
         if (on) { const isw = m === 'buck' ? iL : iL + Math.max(0, (vin - 1) / 180); if (isw * RSC >= 0.3) { charging = false; tO = 0; latch = false; on = false; if (k >= avgStart) acc.limited++; } }
         if (on) pulsedThisCycle = true;
+        if (wasCh && !charging) vct0 = vct;                                 // discharge from wherever the ramp reached
+        vct = charging ? VCL + (VCH - VCL) * Math.min(1, tO / TC) : vct0 + (VCL - vct0) * Math.min(1, tO / TD);
         let vsw, iout, iin;
         if (m === 'buck') {
           if (on) vsw = vin - RSC * iL - (0.9 + 0.3 * iL);
@@ -793,7 +797,7 @@
         if (k >= avgStart) { acc.vo += vo; acc.iL += iL; acc.iin += iin; acc.on += on ? 1 : 0; acc.n++; acc.iLmax = Math.max(acc.iLmax, iL); }
         if (k >= recStart && (k - recStart) % SUB === 0) {
           const j = (k - recStart) / SUB;
-          rec.vsw[j] = vsw; rec.iL[j] = iL; rec.vo[j] = vo; rec.on[j] = on ? 1 : 0; rec.ic[j] = ic; rec.iin[j] = iin; rec.idr[j] = idr;
+          rec.vsw[j] = vsw; rec.iL[j] = iL; rec.vo[j] = vo; rec.on[j] = on ? 1 : 0; rec.ic[j] = ic; rec.iin[j] = iin; rec.idr[j] = idr; rec.vct[j] = vct; rec.ch[j] = charging ? 1 : 0;
         }
       }
       const voDC = acc.vo / acc.n;
@@ -822,9 +826,9 @@
     // 6 Vcc (9), 5 FB (10) along row e. Module RED → M3 (input current) → + rail. R1 0R22 row c 2 → 4: the node after it is col 4.
     // Pin 6 → + rail. Ct: C2 1 nF disc. Output strip = col 14 (both halves, onto the output rail); C3 100 µF row i 14/15.
     // BUCK: pin 8 and pin 7 hop to col 4; col 4 crosses the channel and hops to pin 1; D1 row i anode 5 (→ 0 V), cathode 8 (SE);
-    //   L1 row g 8 → 14. R2 15k row c 14 → 10, R3 1k5 row d 10 → 13 (→ 0 V). Disc 9i/10i, pin 4 10j → 0 V.
+    //   L1 row g 8 → 14. R2 15k row d 14 → 10, R3 1k5 row c 10 → 13 (→ 0 V), so neither current crosses the other resistor. Disc 9i/10i, pin 4 10j → 0 V.
     // BOOST: R2 180 Ω row d 4 → 7 (pin 8); pin 7 hops to col 4; col 4 crosses; L1 row g 4 → 7 (pin 1); D1 row h anode 7,
-    //   cathode 14; SE 8j → 0 V; disc 9j/10j; pin 4 hops 10g → 11g, 11j → 0 V. R3 47k row c 14 → 10, R4 1k5 row d 10 → 13.
+    //   cathode 14; SE 8j → 0 V; disc 9j/10j; pin 4 hops 10g → 11g, 11j → 0 V. R3 47k row d 14 → 10, R4 1k5 row c 10 → 13.
     const M = {};
     function buildBoard() {
       bb.replaceChildren(); SCOPE.minis = []; clearFlows(); cementDefs = false;
@@ -851,8 +855,8 @@
         hop(4, 7, 'b', RED, W); hop(4, 8, 'a', RED, W); hop(4, 7, 'h', RED, W);
         plasticDiode(W, 5, 8, 'i', 8, '5819'); jumper(5, 'j', 5, 'bn', BLK, W);
         inductor(W, 8, 14, 'g', 'L1 8.2 mH');
-        resistor(W, 14, 10, 'c', bands('1 5 3 gold'));                    // R2 15k
-        resistor(W, 10, 13, 'd', bands('1 5 2 gold'));                    // R3 1k5
+        resistor(W, 14, 10, 'd', bands('1 5 3 gold'));                    // R2 15k
+        resistor(W, 10, 13, 'c', bands('1 5 2 gold'));                    // R3 1k5
         discCap(W, 9, 10, 'i', '102'); jumper(10, 'j', 10, 'bn', BLK, W);
       } else {
         resistor(W, 4, 7, 'd', bands('1 8 1 gold'));                      // R2 180 Ω
@@ -861,13 +865,13 @@
         plasticDiode(W, 7, 14, 'h', 14, '5819');
         jumper(8, 'j', 8, 'bn', BLK, W);
         discCap(W, 9, 10, 'j', '102'); hop(10, 11, 'g', BLK, W); jumper(11, 'j', 11, 'bn', BLK, W);
-        resistor(W, 14, 10, 'c', bands('4 7 3 gold'));                    // R3 47k
-        resistor(W, 10, 13, 'd', bands('1 5 2 gold'));                    // R4 1k5
+        resistor(W, 14, 10, 'd', bands('4 7 3 gold'));                    // R3 47k
+        resistor(W, 10, 13, 'c', bands('1 5 2 gold'));                    // R4 1k5
       }
       dip8(W, 7, 'MC34063', { 1: 'SC', 2: 'SE', 3: 'Ct', 4: 'GND', 5: 'FB', 6: 'Vcc', 7: 'Ipk', 8: 'DC' });
       edgeLink(W);
       if (buck) { cementResistor(W, 17, 21, 'h', '5W 100ΩJ'); jumper(21, 'j', 21, 'bn', BLK, W); }
-      [['R1 0R22', 3, 'c'], [buck ? 'R2 15k' : 'R3 47k', 12, 'c', -15], [buck ? 'R3 1k5' : 'R4 1k5', 11.5, 'd']]
+      [['R1 0R22', 3, 'c'], [buck ? 'R3 1k5' : 'R4 1k5', 11.5, 'c', -15], [buck ? 'R2 15k' : 'R3 47k', 12, 'd']]
         .concat(buck ? [['D1 1N5819', 6.5, 'i'], ['C2 1 nF', 9.5, 'i'], ['RL2 100 Ω', 19, 'h', 29]] : [['R2 180', 5.5, 'd'], ['D1 1N5819', 12, 'h'], ['C2 1 nF', 9.5, 'j']])
         .forEach(([s, c, r, dy]) => partLabel(W, X(c), r, s, dy));
 
@@ -885,6 +889,7 @@
       lead(`M ${m1.red.x},${m1.red.y} C ${m1.red.x},${m1.red.y + 110} ${X(14)},${ROW.b - 140} ${pt(14, 'b')}`, RED, L, 4); tip(X(14), ROW.b, L);
       lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},${m1.com.y + 50} ${X(16)},${ROW.tn - 60} ${pt(16, 'tn')}`, BLK, L, 4); tip(X(16), ROW.tn, L);
       M.gBb = makeGauge(bb, 940, 95, 1.5, 15);                               // C3 charge gauge, right of M1
+      M.gCtBb = makeGauge(bb, 80, 960, 1.5, 15);                             // C2 (Ct) charge gauge, bottom left
 
       const SG = el('g', {}, bb);
       miniScope(SG, buck ? 190 : 360, 880, 0, X(buck ? 8 : 7), ROW.j, 0);                 // CH1 on the switch pin
@@ -898,6 +903,12 @@
         [`M ${m2.com.x},${m2.com.y} C ${m2.com.x},862 ${D.t1.x},862 ${D.t1.x},${D.t1.y}`], [dPath],
         ...(buck ? [[`M ${pt(17, 'j')} L ${pt(17, 'h')} L ${pt(21, 'h')} L ${pt(21, 'j')} L ${pt(21, 'bn')}`]] : []), [`M ${pt(buck ? 21 : 17, 'bn')} L ${pt(22, 'bn')}`, NEG], [edgePathUp()]], 0.1);
       addFlow('cap', [[`M ${pt(14, 'h')} L ${pt(14, 'i')} L ${pt(15, 'i')} L ${pt(15, 'j')} L ${pt(15, 'bn')}`]], 0.1);
+      // feedback divider (R2/R3 buck, R3/R4 boost): output strip 14 → row d → 10 (FB) → row c → 13 → 13tn
+      addFlow('div', [[`M ${pt(14, 'f')} L ${pt(14, 'e')} L ${pt(14, 'd')} L ${pt(10, 'd')} L ${pt(10, 'c')} L ${pt(13, 'c')} L ${pt(13, 'a')} L ${pt(13, 'tn')}`]], 0.02);
+      // C2 (Ct): pin 3 (9f) → C2 → col 10, which is pin 4's strip, so the loop closes inside the chip; it reverses on the discharge
+      const cr = buck ? 'i' : 'j', cxm = (X(9) + X(10)) / 2;
+      addFlow('ct', [[`M ${pt(9, 'f')} L ${pt(9, cr)} L ${cxm - 6},${ROW[cr] - 22} L ${cxm + 6},${ROW[cr] - 22} L ${pt(10, cr)} L ${pt(10, 'f')}`]], 4e-5);
+      FLOWS.ct.minI = 1e-6;
       addFlow('ret', [[`M ${pt(22, 'tn')} L ${pt(1, 'tn')}`, NEG], [`M ${pt(1, 'tn')} C ${X(1) - 30},${ROW.tn} ${mod.blk.x + 30},${mod.blk.y} ${mod.blk.x},${mod.blk.y}`, NEG]], 0.1);
       if (buck) {
         addFlow('on', [...rail, [`M ${pt(4, 'c')} L ${pt(4, 'e')} L ${pt(4, 'f')} L ${pt(4, 'h')} Q ${X(5.5)},${ROW.h - 22} ${pt(7, 'h')} L ${pt(7, 'f')} L ${X(7.5)},${CY} L ${pt(8, 'f')} L ${pt(8, 'g')}`]], 0.1);
@@ -935,6 +946,7 @@
       const nc = (cy2 + B) / 2;
       wire(`540,${cy2} 540,${nc - 4}`); ncap(540, nc); wire(`540,${nc + 4} 540,${B}`); dot(540, B); pinLab(540, cy2 - 6, '3');
       txt(556, nc + 8, 'ckt-cap-label', 'C2', 'start'); txt(556, nc + 26, 'ckt-value', '1 nF', 'start');
+      M.gCtSch = makeGauge(sch, 400, nc, 1, 13);                              // C2 (Ct) charge gauge, below the chip
       const fb = cy1 + 60, se = cy1 + 100;
       pinLab(cx2 - 6, fb + 4, '5 FB', 'end'); pinLab(cx2 - 6, se + 4, '2 SE', 'end');
       if (buck) {
@@ -967,11 +979,11 @@
       const ra = Y(110), rb = Y(215), tap = (ra + rb) / 2, yc3 = Y(180), ym1 = Y(110);
       dot(xd, T); wire(`${xd},${T} ${xd},${ra - 40}`); vres(xd, ra - 40); wire(`${xd},${ra + 40} ${xd},${rb - 40}`); vres(xd, rb - 40); wire(`${xd},${rb + 40} ${xd},${B}`); dot(xd, B); dot(xd, tap);
       txt(xd + 20, ra - 4, 'ckt-r-label', buck ? 'R2' : 'R3', 'start'); txt(xd + 20, ra + 14, 'ckt-value', buck ? '15 kΩ' : '47 kΩ', 'start');
-      txt(xd + 20, rb - 3, 'ckt-r-label', buck ? 'R3' : 'R4', 'start'); txt(xd + 20, rb + 15, 'ckt-value', '1.5 kΩ', 'start');
+      txt(xd - 20, rb - 3, 'ckt-r-label', buck ? 'R3' : 'R4', 'end'); txt(xd - 20, rb + 15, 'ckt-value', '1.5 kΩ', 'end');
       wire(`${cx2},${fb} ${xd - 30},${fb} ${xd - 30},${tap} ${xd},${tap}`);
       dot(xc3, T); wire(`${xc3},${T} ${xc3},${yc3 - 4}`); ecap(xc3, yc3); wire(`${xc3},${yc3 + 8} ${xc3},${B}`); dot(xc3, B);
-      txt(xc3 + 18, yc3 + 16, 'ckt-cap-label', 'C3', 'start'); txt(xc3 + 18, yc3 + 34, 'ckt-value', '100 µF', 'start');
-      M.gSch = makeGauge(sch, xc3 + 30, Y(290), 1, 13);                         // C3 charge gauge, beside C3
+      txt(xc3 + 18, yc3 + 16, 'ckt-cap-label', 'C3', 'start'); txt(xc3 + 10, yc3 + 34, 'ckt-value', '100 µF', 'start');
+      M.gSch = makeGauge(sch, xc3 + 110, Y(180), 1, 13);                         // C3 charge gauge, beside C3
       wire(`${xm1},${T} ${xm1},${ym1 - 20}`); wire(`${xm1},${ym1 + 20} ${xm1},${B}`); dot(xm1, T); dot(xm1, B);
       meterSym(xm1, ym1, 'V', 'M1', xm1 - 4, ym1 + 47, 'end');
       wire(`${xm1},${T} ${xr},${T}`); meterSym(xm2, T, 'A', 'M2', xm2, T - 28, 'middle');
@@ -1045,7 +1057,7 @@
           Compare M3 with M2: the input current is <i>less</i> than the output current, because the output voltage is lower. A linear regulator (Weeks 1–4) can never do that: its input current is always at least its output current.`)
         : note(`<b>Boost:</b> when the switch is on, pin 1 is pulled to 0 V and current builds up in L1 straight from C1. When it switches off, L1's voltage adds to C1's and drives current through D1 into C3, so C3 charges above the input: here to about 40 V from about ${n1(vin)} V.
           The input current (M3) is now far more than the output current (M2). Note R2 (180 Ω): it sets the drive for the switch, and its current (about ${mA((vin - 1) / 180)} mA while the switch is on) is a big part of the losses at light loads.`);
-      h += note(`Assumed: Ct = 1 nF gives about ${(1 / TOSC / 1000).toFixed(0)} kHz (25 µs charge, 4.2 µs discharge); D1 a 1N5819 in both circuits; ${buck ? 'the module’s C1 1000 µF; the output capacitor is called C3 here (Figure 1 labels both this and the 1 nF timing capacitor “C2”).' : 'C1 100 µF, as drawn; R_L is a decade box (Figure 2 shows no load).'}`);
+      h += note(`Assumed: Ct = 1 nF gives about ${(1 / TOSC / 1000).toFixed(0)} kHz (25 µs charge, 4.2 µs discharge), its voltage ramping between ${VCL} V and ${VCH} V; D1 a 1N5819 in both circuits; ${buck ? 'the module’s C1 1000 µF; the output capacitor is called C3 here (Figure 1 labels both this and the 1 nF timing capacitor “C2”).' : 'C1 100 µF, as drawn; R_L is a decade box (Figure 2 shows no load).'}`);
       document.getElementById('working').innerHTML = h;
     }
 
@@ -1083,9 +1095,12 @@
       const s = S, on = rat(s.rec.on, t) > 0.5, iL = rat(s.rec.iL, t), il = s.ilDC, iin = rat(s.rec.iin, t);
       const vo = rat(s.rec.vo, t), full = mode === 'buck' ? 17.5 : 50;     // gauge full scale: about 1.25 × the set output
       [M.gSch, M.gBb].forEach(g => g && g.set(vo / full, rat(s.rec.ic, t) > 0, 'C3 ' + vo.toFixed(2) + ' V'));
+      const vct = rat(s.rec.vct, t), chg = rat(s.rec.ch, t) > 0.5;              // C2 gauge: full = 1.25 V, the top of the ramp
+      [M.gCtSch, M.gCtBb].forEach(g => g && g.set(vct / VCH, chg, 'C2 ' + vct.toFixed(2) + ' V'));
+      const ict = chg ? CT * (VCH - VCL) / TC : -CT * (VCH - VCL) / TD;      // about +20 µA charging, −120 µA discharging
       return mode === 'buck'
-        ? { in: s.iinDC, on: on ? iL : 0, diode: on ? 0 : iL, coil: iL, cap: rat(s.rec.ic, t), load: il, ret: s.iinDC }
-        : { in: s.iinDC, coil: iL, on: on ? iL : 0, diode: on ? 0 : iL, cap: rat(s.rec.ic, t), load: il, ret: s.iinDC };
+        ? { div: s.idivDC, ct: ict, in: s.iinDC, on: on ? iL : 0, diode: on ? 0 : iL, coil: iL, cap: rat(s.rec.ic, t), load: il, ret: s.iinDC }
+        : { div: s.idivDC, ct: ict, in: s.iinDC, coil: iL, on: on ? iL : 0, diode: on ? 0 : iL, cap: rat(s.rec.ic, t), load: il, ret: s.iinDC };
     };
     refresh(true);
     startAnim();

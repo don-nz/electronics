@@ -866,10 +866,20 @@
 
       addFlow('in', [[M.redPath, RED], [`M ${pt(1, 'tp')} L ${pt(14, 'tp')}`, RED]]);
       addFlow('ce', [[`M ${pt(14, 'tp')} L ${pt(14, 'a')} L ${pt(14, 'e')} L ${X(14.5)},${ROW.e + 40} L ${pt(15, 'e')} L ${pt(15, 'b')} L ${pt(16, 'a')} L ${pt(16, 'e')} L ${pt(16, 'f')} L ${pt(16, 'j')} L ${pt(16, 'bp')}`]]);
-      addFlow('feed', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'c')} L ${pt(7, 'c')} L ${pt(7, 'b')} L ${pt(13, 'b')} L ${pt(13, 'd')}`]], 0.01);
+      // R1 → col 7, then R2 on to Q1's base strip (13); C2 (7 → 8 → 0 V) takes or gives the difference as C1's ripple rises and falls
+      addFlow('feed', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'c')} L ${pt(7, 'c')}`]], 0.01);
+      addFlow('r2', [[`M ${pt(7, 'c')} L ${pt(7, 'b')} L ${pt(13, 'b')} L ${pt(13, 'd')}`]], 0.01);
+      addFlow('c2', [[`M ${pt(7, 'c')} L ${pt(7, 'e')} L ${pt(8, 'e')} L ${pt(8, 'a')} L ${pt(8, 'tn')}`]], 0.01);
+      FLOWS.c2.minI = 1e-5;                                                  // ripple current: small, so keep it showing as it reverses
+      addFlow('b1', [[`M ${pt(13, 'd')} L ${pt(13, 'e')}`]], 0.005);           // what's left after Q2 is Q1's base current
       addFlow('q2', [[`M ${pt(13, 'd')} L ${pt(11, 'e')} L ${pt(11, 'd')} L ${X(10)},${ROW.d - 30} L ${pt(9, 'd')} L ${pt(9, 'e')} L ${pt(9, 'f')} L ${pt(9, 'i')}`]], 0.005);
       addFlow('r8', [[`M ${pt(2, 'b')} L ${pt(5, 'b')} L ${pt(5, 'a')} L ${pt(5, 'tn')}`]], 0.01);   // R8 bleeder
-      addFlow('zfeed', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'e')} L ${pt(2, 'f')} L ${pt(2, 'g')} L ${pt(5, 'g')} L ${pt(5, 'h')} L ${pt(9, 'h')} L ${pt(9, 'i')} L ${pt(7, 'i')} L ${pt(7, 'j')} L ${pt(7, 'bn')}`]], 0.01);
+      // R4 → col 5, then R5 to the zener (col 9); C3 (5 → 4 → 0 V) takes the ripple; ZD carries R5's current plus Q2's emitter current
+      addFlow('zfeed', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'e')} L ${pt(2, 'f')} L ${pt(2, 'g')} L ${pt(5, 'g')} L ${pt(5, 'h')}`]], 0.01);
+      addFlow('r5', [[`M ${pt(5, 'h')} L ${pt(9, 'h')} L ${pt(9, 'i')}`]], 0.01);
+      addFlow('c3', [[`M ${pt(5, 'h')} L ${pt(5, 'i')} L ${pt(4, 'i')} L ${pt(4, 'j')} L ${pt(4, 'bn')}`]], 0.01);
+      FLOWS.c3.minI = 1e-5;
+      addFlow('zd', [[`M ${pt(9, 'i')} L ${pt(7, 'i')} L ${pt(7, 'j')} L ${pt(7, 'bn')}`]], 0.01);
       addFlow('div', [[`M ${pt(16, 'a')} L ${pt(16, 'b')} L ${pt(19, 'b')} L ${pt(19, 'e')} L ${pt(21, 'e')} L ${pt(21, 'c')} L ${pt(17, 'c')} L ${pt(17, 'a')} L ${pt(17, 'tn')}`]], 0.01);
       addFlow('load', [[`M ${pt(16, 'bp')} L ${pt(2, 'bp')}`, RED], [`M ${pt(2, 'bp')} C ${X(2)},850 ${m2.red.x},850 ${m2.red.x},${m2.red.y}`],
         [`M ${m2.com.x},${m2.com.y} C ${m2.com.x},862 ${D.t1.x},862 ${D.t1.x},${D.t1.y}`], [`M ${D.t2.x},${D.t2.y} C ${D.t2.x},800 ${X(17)},790 ${pt(17, 'j')} L ${pt(17, 'h')} L ${pt(21, 'h')} L ${pt(21, 'j')} L ${pt(21, 'bn')}`],
@@ -1010,7 +1020,11 @@
     setScopeChans();
     buildBoard();
     buildScope();
-    ANIM.show = t => ({ in: at(S.iin, t), ce: at(S.ie1, t), feed: at(S.ir2, t), q2: at(S.ic2, t), zfeed: at(S.ir5, t), r8: at(S.vc, t) / R8, div: at(S.vo, t) / RTOT, load: at(S.il, t), ret: at(S.iin, t) });
+    ANIM.show = t => {
+      const vc = at(S.vc, t), ir1 = (vc - S.ctx.vm) / R1, ir4 = (vc - S.ctx.vx) / R4, ir2 = at(S.ir2, t), ir5 = at(S.ir5, t), ic2 = at(S.ic2, t);
+      return { in: at(S.iin, t), ce: at(S.ie1, t), feed: ir1, r2: ir2, c2: ir1 - ir2, b1: ir2 - ic2, q2: ic2,
+        zfeed: ir4, r5: ir5, c3: ir4 - ir5, zd: ir5 + ic2, r8: vc / R8, div: at(S.vo, t) / RTOT, load: at(S.il, t), ret: at(S.iin, t) };
+    };
     refresh();
     startAnim();
   </script>

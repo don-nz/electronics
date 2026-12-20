@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build the UEEEC0028 Workshops pages: core.html + core.js + one week script each.
 
-Edit core.html / core.js / wNN.js here, then run:  python3 tools/workshops/ueeec0028/build.py
+Edit core.html / core.js / wNN.js here, then run:  python3 tools/workshops/ueeec0028/build.py  [week numbers, e.g. 6 7]
 """
 import re
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -78,7 +79,7 @@ WEEKS = [
   ASSUMED: module C1 1000 µF; op amp a 741 (DIP-8; output within 1.5 V of its supply, 1.7 mA supply current, gain 2 × 10⁵);
   Q1 a TIP31C (β 80); D1 6.2 V with 2 Ω slope. Added: M1 as a roving DC voltmeter at five test points, and other loads
   (1 kΩ … 100 Ω, removed) to show load regulation and the op amp's headroom (it runs out at 100 Ω).'''),
-    dict(WEEK='6', NAME='PWM Buck Converter', file='week_06_pwm_buck.html', SRC='w06.js',
+    dict(WEEK='6', NAME='PWM Buck Converter', file='week_06_pwm_buck.html', SRC='w06.js', LAYOUT='wide',
          SUBTITLE='+10 V Supply · PWM Block Set by RV1 · Q2 BC548 Drives Q1 TIP32C · L1, D2 &amp; C1 Filter · V<sub>out</sub> = D × V<sub>in</sub>',
          CONTROLS=seg_row('R<sub>L</sub>', 'segLoad') + '''
       <div class="ctl-row">
@@ -150,7 +151,10 @@ def main():
     tpl = (HERE / 'core.html').read_text()
     core = (HERE / 'core.js').read_text()
     OUT.mkdir(exist_ok=True)
+    only = sys.argv[1:]                                                 # e.g. build.py 6  → just Week 6
     for w in WEEKS:
+        if only and w['WEEK'] not in only:
+            continue
         script = (HERE / w['SRC']).read_text()
         page = tpl.replace('{{MIDDLE}}', MIDDLE[w.get('LAYOUT', 'normal')].rstrip('\n'))
         page = page.replace('{{CORE}}', core.rstrip()).replace('{{SCRIPT}}', script.rstrip())
