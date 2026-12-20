@@ -130,9 +130,10 @@
         .concat(buck ? [['D1 1N5819', 6.5, 'i'], ['C2 1 nF', 9.5, 'i'], ['RL2 100 Ω', 19, 'h', 29]] : [['R2 180', 5.5, 'd'], ['D1 1N5819', 12, 'h'], ['C2 1 nF', 9.5, 'j']])
         .forEach(([s, c, r, dy]) => partLabel(W, X(c), r, s, dy));
 
-      const m2 = meter(200, 880, 'M2', 'DC mA', 'A', 'top'); M.M2 = m2.lcd;
-      lead(`M ${m2.red.x},${m2.red.y} C ${m2.red.x},850 ${X(2)},850 ${pt(2, 'bp')}`, RED, L, 4); tip(X(2), ROW.bp, L);
-      const D = decadeBox(380, 880, buck ? 'RL1 decade box' : 'RL decade box'); M.dials = D.setDials;
+      // bottom row: CH1 and CH3 mini scopes (placed below), then M2 and the decade box on the right
+      const m2 = meter(560, 880, 'M2', 'DC mA', 'A', 'top'); M.M2 = m2.lcd;
+      lead(`M ${m2.red.x},${m2.red.y} C ${m2.red.x},850 ${X(13)},850 ${pt(13, 'bp')}`, RED, L, 4); tip(X(13), ROW.bp, L);
+      const D = decadeBox(730, 880, buck ? 'RL1 decade box' : 'RL decade box'); M.dials = D.setDials;
       lead(`M ${m2.com.x},${m2.com.y} C ${m2.com.x},862 ${D.t1.x},862 ${D.t1.x},${D.t1.y}`, BLK, L, 4);
       const dEnd = buck ? pt(17, 'j') : pt(17, 'bn'), dPath = `M ${D.t2.x},${D.t2.y} C ${D.t2.x},800 ${X(17)},${buck ? 790 : 860} ${dEnd}`;
       M.dLead = el('g', {}, bb); lead(dPath, BLK, M.dLead, 4); tip(X(17), buck ? ROW.j : ROW.bn, M.dLead);
@@ -145,13 +146,14 @@
       M.gBb = makeGauge(bb, 940, 95, 1.5, 15);                               // C3 charge gauge, right of M1
 
       const SG = el('g', {}, bb);
-      miniScope(SG, 365, 22, 0, X(buck ? 8 : 7), ROW.j, 0);
+      miniScope(SG, buck ? 190 : 360, 880, 0, X(buck ? 8 : 7), ROW.j, 0);                 // CH1 on the switch pin
+      miniScope(SG, buck ? 360 : 190, 880, 2, (buck ? X(11) : X(5.5)) + (buck ? 45 : 30), ROW.g, 0, true);   // CH3: a current probe round L1, clear of its label
       miniScope(SG, 545, 22, 1, X(14), ROW.a, -30);
 
       // ── conventional current ──
       const rail = [[m3ToRail, RED], [`M ${pt(1, 'tp')} L ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'c')} L ${pt(4, 'c')}`]];
       addFlow('in', [[redToM3, RED]], 0.1);
-      addFlow('load', [[`M ${pt(14, 'j')} L ${pt(14, 'bp')} L ${pt(2, 'bp')}`, RED], [`M ${pt(2, 'bp')} C ${X(2)},850 ${m2.red.x},850 ${m2.red.x},${m2.red.y}`],
+      addFlow('load', [[`M ${pt(14, 'j')} L ${pt(14, 'bp')} L ${pt(13, 'bp')}`, RED], [`M ${pt(13, 'bp')} C ${X(13)},850 ${m2.red.x},850 ${m2.red.x},${m2.red.y}`],
         [`M ${m2.com.x},${m2.com.y} C ${m2.com.x},862 ${D.t1.x},862 ${D.t1.x},${D.t1.y}`], [dPath],
         ...(buck ? [[`M ${pt(17, 'j')} L ${pt(17, 'h')} L ${pt(21, 'h')} L ${pt(21, 'j')} L ${pt(21, 'bn')}`]] : []), [`M ${pt(buck ? 21 : 17, 'bn')} L ${pt(22, 'bn')}`, NEG], [edgePathUp()]], 0.1);
       addFlow('cap', [[`M ${pt(14, 'h')} L ${pt(14, 'i')} L ${pt(15, 'i')} L ${pt(15, 'j')} L ${pt(15, 'bn')}`]], 0.1);
@@ -254,7 +256,7 @@
         { name: 'CH2', short: 'Vout ripple', col: CH_COL[1][0], lc: CH_COL[1][1], label: 'Vout, AC', vdiv: v2, zero: 4, mark: 'avg', vtext: fmtV(v2) + ' AC', f: t => rat(s.rec.vo, t) - s.voRecAvg },
         { name: 'CH3', short: 'L1 current', col: CH_COL[2][0], lc: CH_COL[2][1], label: 'L1 current (probe)', vdiv: i3, zero: 7, mark: '0', vtext: fmtI(i3), f: t => rat(s.rec.iL, t) }
       ];
-      SCOPE.minis.forEach((m, k) => m.ch = SCOPE.chans[k]);
+      SCOPE.minis.forEach(m => m.ch = SCOPE.chans[m.k]);                 // each mini keeps its own channel
     }
     function scopeText() {
       const s = S, buck = mode === 'buck', skip = s.cycles ? (1 - s.pulses / s.cycles) * 100 : 0;

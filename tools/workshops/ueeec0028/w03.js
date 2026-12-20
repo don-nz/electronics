@@ -200,7 +200,7 @@
         { name: 'CH1', short: 'C1', col: CH_COL[0][0], lc: CH_COL[0][1], label: 'C1 (unregulated)', ...base, vtext: `${base.vdiv} V/div ${cpl.toUpperCase()}`, f: t => at(S.vc, t) - (ac ? S.vcDC : 0) },
         { name: 'CH2', short: 'output', col: CH_COL[1][0], lc: CH_COL[1][1], label: 'output', ...base, vtext: `${base.vdiv} V/div ${cpl.toUpperCase()}`, f: t => at(S.vo, t) - (ac ? S.voDC : 0) }
       ];
-      SCOPE.minis.forEach((m, k) => m.ch = SCOPE.chans[k]);
+      SCOPE.minis.forEach(m => m.ch = SCOPE.chans[m.k]);                 // each mini keeps its own channel
     }
     function scopeText() {
       const s = S;

@@ -660,25 +660,29 @@
         b.line.setAttribute('points', scopePts(b.ch, w0, ts, SX, NX * DIV, SY, 8 * DIV, 40 * NX));
         b.dot.setAttribute('cx', SX + ts / sweep * NX * DIV); b.dot.setAttribute('cy', clampY(yOfCh(b.ch, b.ch.f(t)), SY, 8 * DIV));
       });
-      // the mini scopes keep 10 divisions (their own sweep)
-      const ms = 10 * SCOPE.tdiv, mw0 = Math.floor(t / ms) * ms, mts = t - mw0, mNew = mw0 !== SCOPE.mw0; SCOPE.mw0 = mw0;
+      // the mini scopes show the same sweep as the big one (the same number of divisions)
       SCOPE.minis.forEach(m => {
-        if (mNew) m.ghost.setAttribute('points', scopePts(m.ch, mw0, ms, m.sx, m.sw, m.sy, m.sh, 200, ms));
-        m.line.setAttribute('points', scopePts(m.ch, mw0, mts, m.sx, m.sw, m.sy, m.sh, 200, ms));
-        m.dot.setAttribute('cx', m.sx + mts / ms * m.sw); m.dot.setAttribute('cy', clampY(yOfCh(m.ch, m.ch.f(t), m.sy, m.sh), m.sy, m.sh));
+        if (newSweep) m.ghost.setAttribute('points', scopePts(m.ch, w0, sweep, m.sx, m.sw, m.sy, m.sh, 20 * NX));
+        m.line.setAttribute('points', scopePts(m.ch, w0, ts, m.sx, m.sw, m.sy, m.sh, 20 * NX));
+        m.dot.setAttribute('cx', m.sx + ts / sweep * m.sw); m.dot.setAttribute('cy', clampY(yOfCh(m.ch, m.ch.f(t), m.sy, m.sh), m.sy, m.sh));
       });
     }
     // a mini scope on the board, wired by its probe lead to (px, py); shows channel k
-    function miniScope(parent, mx, my, k, px, py, kick = 0) {
+    // (above or below the board: the lead goes to whichever edge faces it). clamp: a current probe clipped round a part
+    function miniScope(parent, mx, my, k, px, py, kick = 0, clamp = false) {
       const ch = SCOPE.chans[k], MW = 150, MH = 140, sx = mx + 10, sy = my + 28, sw = 130, sh = 92, cx = mx + MW / 2;
-      lead(`M ${px},${py} C ${px + kick},${py - 60} ${cx},${my + MH + 40} ${cx},${my + MH}`, ch.lc, parent, 4);
-      tip(px, py, parent);
+      const below = my > py, ey = below ? my : my + MH;
+      lead(`M ${px},${py} C ${px + kick},${py + (below ? 60 : -60)} ${cx},${ey + (below ? -40 : 40)} ${cx},${ey}`, ch.lc, parent, 4);
+      if (clamp) {                                                        // a clip-on current probe: jaws round the part
+        el('rect', { x: px - 13, y: py - 26, width: 26, height: 52, rx: 9, fill: 'none', stroke: ch.lc, 'stroke-width': 5 }, parent);
+        el('rect', { x: px - 13, y: py - 26, width: 26, height: 52, rx: 9, fill: 'none', stroke: '#1d2430', 'stroke-width': 1.5 }, parent);
+      } else tip(px, py, parent);
       el('rect', { x: mx, y: my, width: MW, height: MH, rx: 10, fill: '#1d2430', stroke: ch.col, 'stroke-width': 3 }, parent);
       el('text', { x: cx, y: my + 19, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 'bold', fill: ch.col }, parent, ch.name + ' · ' + ch.short);
       el('rect', { x: sx, y: sy, width: sw, height: sh, fill: '#0c1a14' }, parent);
-      for (let j = 1; j < 10; j++) el('line', { x1: sx + j * sw / 10, y1: sy, x2: sx + j * sw / 10, y2: sy + sh, stroke: '#24493a', 'stroke-width': 1 }, parent);
+      for (let j = 1; j < SCOPE.nx; j++) el('line', { x1: sx + j * sw / SCOPE.nx, y1: sy, x2: sx + j * sw / SCOPE.nx, y2: sy + sh, stroke: '#24493a', 'stroke-width': 1 }, parent);
       for (let j = 1; j < 8; j++) el('line', { x1: sx, y1: sy + j * sh / 8, x2: sx + sw, y2: sy + j * sh / 8, stroke: '#24493a', 'stroke-width': 1 }, parent);
-      const m = { ch, sx, sy, sw, sh };
+      const m = { ch, k, sx, sy, sw, sh };
       m.cap = el('text', { x: cx, y: my + MH - 6, 'text-anchor': 'middle', 'font-size': 10, fill: '#c8ccd2' }, parent, '');
       m.ghost = el('polyline', { points: '', fill: 'none', stroke: ch.col, 'stroke-width': 1.5, opacity: .25 }, parent);
       m.line = el('polyline', { points: '', fill: 'none', stroke: ch.col, 'stroke-width': 2, 'stroke-linejoin': 'round' }, parent);
@@ -867,9 +871,10 @@
         .concat(buck ? [['D1 1N5819', 6.5, 'i'], ['C2 1 nF', 9.5, 'i'], ['RL2 100 Ω', 19, 'h', 29]] : [['R2 180', 5.5, 'd'], ['D1 1N5819', 12, 'h'], ['C2 1 nF', 9.5, 'j']])
         .forEach(([s, c, r, dy]) => partLabel(W, X(c), r, s, dy));
 
-      const m2 = meter(200, 880, 'M2', 'DC mA', 'A', 'top'); M.M2 = m2.lcd;
-      lead(`M ${m2.red.x},${m2.red.y} C ${m2.red.x},850 ${X(2)},850 ${pt(2, 'bp')}`, RED, L, 4); tip(X(2), ROW.bp, L);
-      const D = decadeBox(380, 880, buck ? 'RL1 decade box' : 'RL decade box'); M.dials = D.setDials;
+      // bottom row: CH1 and CH3 mini scopes (placed below), then M2 and the decade box on the right
+      const m2 = meter(560, 880, 'M2', 'DC mA', 'A', 'top'); M.M2 = m2.lcd;
+      lead(`M ${m2.red.x},${m2.red.y} C ${m2.red.x},850 ${X(13)},850 ${pt(13, 'bp')}`, RED, L, 4); tip(X(13), ROW.bp, L);
+      const D = decadeBox(730, 880, buck ? 'RL1 decade box' : 'RL decade box'); M.dials = D.setDials;
       lead(`M ${m2.com.x},${m2.com.y} C ${m2.com.x},862 ${D.t1.x},862 ${D.t1.x},${D.t1.y}`, BLK, L, 4);
       const dEnd = buck ? pt(17, 'j') : pt(17, 'bn'), dPath = `M ${D.t2.x},${D.t2.y} C ${D.t2.x},800 ${X(17)},${buck ? 790 : 860} ${dEnd}`;
       M.dLead = el('g', {}, bb); lead(dPath, BLK, M.dLead, 4); tip(X(17), buck ? ROW.j : ROW.bn, M.dLead);
@@ -882,13 +887,14 @@
       M.gBb = makeGauge(bb, 940, 95, 1.5, 15);                               // C3 charge gauge, right of M1
 
       const SG = el('g', {}, bb);
-      miniScope(SG, 365, 22, 0, X(buck ? 8 : 7), ROW.j, 0);
+      miniScope(SG, buck ? 190 : 360, 880, 0, X(buck ? 8 : 7), ROW.j, 0);                 // CH1 on the switch pin
+      miniScope(SG, buck ? 360 : 190, 880, 2, (buck ? X(11) : X(5.5)) + (buck ? 45 : 30), ROW.g, 0, true);   // CH3: a current probe round L1, clear of its label
       miniScope(SG, 545, 22, 1, X(14), ROW.a, -30);
 
       // ── conventional current ──
       const rail = [[m3ToRail, RED], [`M ${pt(1, 'tp')} L ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'c')} L ${pt(4, 'c')}`]];
       addFlow('in', [[redToM3, RED]], 0.1);
-      addFlow('load', [[`M ${pt(14, 'j')} L ${pt(14, 'bp')} L ${pt(2, 'bp')}`, RED], [`M ${pt(2, 'bp')} C ${X(2)},850 ${m2.red.x},850 ${m2.red.x},${m2.red.y}`],
+      addFlow('load', [[`M ${pt(14, 'j')} L ${pt(14, 'bp')} L ${pt(13, 'bp')}`, RED], [`M ${pt(13, 'bp')} C ${X(13)},850 ${m2.red.x},850 ${m2.red.x},${m2.red.y}`],
         [`M ${m2.com.x},${m2.com.y} C ${m2.com.x},862 ${D.t1.x},862 ${D.t1.x},${D.t1.y}`], [dPath],
         ...(buck ? [[`M ${pt(17, 'j')} L ${pt(17, 'h')} L ${pt(21, 'h')} L ${pt(21, 'j')} L ${pt(21, 'bn')}`]] : []), [`M ${pt(buck ? 21 : 17, 'bn')} L ${pt(22, 'bn')}`, NEG], [edgePathUp()]], 0.1);
       addFlow('cap', [[`M ${pt(14, 'h')} L ${pt(14, 'i')} L ${pt(15, 'i')} L ${pt(15, 'j')} L ${pt(15, 'bn')}`]], 0.1);
@@ -991,7 +997,7 @@
         { name: 'CH2', short: 'Vout ripple', col: CH_COL[1][0], lc: CH_COL[1][1], label: 'Vout, AC', vdiv: v2, zero: 4, mark: 'avg', vtext: fmtV(v2) + ' AC', f: t => rat(s.rec.vo, t) - s.voRecAvg },
         { name: 'CH3', short: 'L1 current', col: CH_COL[2][0], lc: CH_COL[2][1], label: 'L1 current (probe)', vdiv: i3, zero: 7, mark: '0', vtext: fmtI(i3), f: t => rat(s.rec.iL, t) }
       ];
-      SCOPE.minis.forEach((m, k) => m.ch = SCOPE.chans[k]);
+      SCOPE.minis.forEach(m => m.ch = SCOPE.chans[m.k]);                 // each mini keeps its own channel
     }
     function scopeText() {
       const s = S, buck = mode === 'buck', skip = s.cycles ? (1 - s.pulses / s.cycles) * 100 : 0;

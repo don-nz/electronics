@@ -247,7 +247,7 @@
         { name: 'CH2', short: 'Q1 collector', col: CH_COL[1][0], lc: CH_COL[1][1], label: 'Q1 collector', vdiv: 5, zero: 5.5, mark: '0', vtext: '5 V/div DC', f: t => rat(s.rec.vsw, t) },
         { name: 'CH3', short: 'L1 current', col: CH_COL[2][0], lc: CH_COL[2][1], label: 'L1 current (probe)', vdiv: i3, zero: 8, mark: '0', vtext: (i3 * 1000) + ' mA/div', f: t => rat(s.rec.iL, t) }
       ];
-      SCOPE.minis.forEach((m, k) => m.ch = SCOPE.chans[k]);
+      SCOPE.minis.forEach(m => m.ch = SCOPE.chans[m.k]);                 // each mini keeps its own channel
     }
     function scopeText() {
       const s = S, ton = s.D * TSW * 1e6;
