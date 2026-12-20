@@ -194,16 +194,16 @@
       tip(x1, y, g); tip(x2, y, g);
     }
     // a TO-220 lying flat: legs in row `row` at the given columns, body (and metal tab) towards dir ('down' or 'up')
-    function to220(g, cols, row, name, pins, dir = 'down') {
-      const s = dir === 'down' ? 1 : -1, y = ROW[row], bx = X(cols[0]) - 24, bw = X(cols[cols.length - 1]) - X(cols[0]) + 48;
-      cols.forEach(c => { el('path', { d: `M ${X(c)},${y} L ${X(c)},${y + s * 18}`, stroke: '#b0b0b0', 'stroke-width': 4 }, g); tip(X(c), y, g); });
-      const by = s > 0 ? y + 14 : y - 14 - 60;
-      el('rect', { x: bx, y: by, width: bw, height: 60, rx: 3, fill: '#1c1c1c', stroke: '#000' }, g);
-      const ty = s > 0 ? by + 60 : by - 34;
-      el('rect', { x: bx, y: ty, width: bw, height: 34, rx: 3, fill: '#b7bcc4', stroke: '#7d838c' }, g);
-      el('circle', { cx: bx + bw / 2, cy: ty + 17, r: 8, fill: '#e2ddd0', stroke: '#7d838c' }, g);
-      el('text', { x: bx + bw / 2, y: by + (s > 0 ? 38 : 30), 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 'bold', fill: '#e8e8e8' }, g, name);
-      pins.forEach((p, k) => el('text', { x: X(cols[k]), y: by + (s > 0 ? 14 : 54), 'text-anchor': 'middle', 'font-size': 11, fill: '#c8ccd2' }, g, p));
+    function to220(g, cols, row, name, pins, dir = 'down') {     // compact (like the TO-92): smaller body and tab, shorter legs
+      const s = dir === 'down' ? 1 : -1, y = ROW[row], BH = 42, TH = 24, bx = X(cols[0]) - 14, bw = X(cols[cols.length - 1]) - X(cols[0]) + 28;
+      cols.forEach(c => { el('path', { d: `M ${X(c)},${y} L ${X(c)},${y + s * 14}`, stroke: '#b0b0b0', 'stroke-width': 4 }, g); tip(X(c), y, g); });
+      const by = s > 0 ? y + 11 : y - 11 - BH;
+      el('rect', { x: bx, y: by, width: bw, height: BH, rx: 3, fill: '#1c1c1c', stroke: '#000' }, g);
+      const ty = s > 0 ? by + BH : by - TH;
+      el('rect', { x: bx, y: ty, width: bw, height: TH, rx: 3, fill: '#b7bcc4', stroke: '#7d838c' }, g);
+      el('circle', { cx: bx + bw / 2, cy: ty + TH / 2, r: 6, fill: '#e2ddd0', stroke: '#7d838c' }, g);
+      el('text', { x: bx + bw / 2, y: by + (s > 0 ? 31 : 24), 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 'bold', fill: '#e8e8e8' }, g, name);
+      pins.forEach((p, k) => el('text', { x: X(cols[k]), y: by + (s > 0 ? 12 : BH - 4), 'text-anchor': 'middle', 'font-size': 10, fill: '#c8ccd2' }, g, p));
     }
     // a TO-92 (flat face towards the viewer) standing in row `row`, legs at three adjacent columns
     function to92(g, cols, row, name, pins) {

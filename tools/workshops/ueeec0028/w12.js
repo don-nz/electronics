@@ -127,7 +127,7 @@
       miniScope(SG, WK === 2 ? 820 : 640, 22, 1, X(16), ROW.a, 60);
 
       // ── conventional current ──
-      const sw = [`M ${pt(14, 'tp')} L ${pt(14, 'a')} L ${pt(14, 'e')} L ${X(14.5)},${ROW.e + 40} L ${pt(15, 'e')} L ${pt(15, 'b')}`];
+      const sw = [`M ${pt(14, 'tp')} L ${pt(14, 'a')} L ${pt(14, 'e')} L ${X(14.5)},${ROW.e + 18} L ${pt(15, 'e')} L ${pt(15, 'b')}`];
       addFlow('in', [[M.redPath, RED], [`M ${pt(1, 'tp')} L ${pt(14, 'tp')}`, RED]]);
       addFlow('r1', [[`M ${pt(9, 'tp')} L ${pt(9, 'a')} L ${pt(9, 'd')} L ${pt(13, 'd')}`]], 0.01);
       addFlow('zener', [[`M ${pt(13, 'd')} L ${pt(13, 'c')} L ${pt(10, 'c')} L ${pt(10, 'a')} L ${pt(10, 'tn')}`]], 0.01);

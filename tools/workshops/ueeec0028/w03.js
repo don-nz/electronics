@@ -138,7 +138,7 @@
       miniScope(SG, 640, 22, 1, X(16), ROW.b, 60);
 
       addFlow('in', [[M.redPath, RED], [`M ${pt(1, 'tp')} L ${pt(14, 'tp')}`, RED]]);
-      addFlow('ce', [[`M ${pt(14, 'tp')} L ${pt(14, 'a')} L ${pt(14, 'e')} L ${X(14.5)},${ROW.e + 40} L ${pt(15, 'e')} L ${pt(15, 'b')} L ${pt(16, 'a')} L ${pt(16, 'e')} L ${pt(16, 'f')} L ${pt(16, 'j')} L ${pt(16, 'bp')}`]]);
+      addFlow('ce', [[`M ${pt(14, 'tp')} L ${pt(14, 'a')} L ${pt(14, 'e')} L ${X(14.5)},${ROW.e + 18} L ${pt(15, 'e')} L ${pt(15, 'b')} L ${pt(16, 'a')} L ${pt(16, 'e')} L ${pt(16, 'f')} L ${pt(16, 'j')} L ${pt(16, 'bp')}`]]);
       // R1 → col 7, then R2 on to Q1's base strip (13); C2 (7 → 8 → 0 V) takes or gives the difference as C1's ripple rises and falls
       addFlow('feed', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'c')} L ${pt(7, 'c')}`]], 0.01);
       addFlow('r2', [[`M ${pt(7, 'c')} L ${pt(7, 'b')} L ${pt(13, 'b')} L ${pt(13, 'd')}`]], 0.01);

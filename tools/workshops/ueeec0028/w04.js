@@ -90,7 +90,7 @@
 
       addFlow('in', [[M.redPath, RED], [`M ${pt(1, 'tp')} L ${pt(15, 'tp')}`, RED]]);
       addFlow('ref', [[`M ${pt(2, 'tp')} L ${pt(2, 'a')} L ${pt(2, 'd')} L ${pt(6, 'd')} L ${pt(6, 'c')} L ${pt(3, 'c')} L ${pt(3, 'a')} L ${pt(3, 'tn')}`]], 0.01);
-      addFlow('ce', [[`M ${pt(15, 'tp')} L ${pt(15, 'a')} L ${pt(15, 'e')} L ${X(15.5)},${ROW.e + 40} L ${pt(16, 'e')} L ${pt(16, 'b')} Q ${X(16.5)},${ROW.b - 22} ${pt(17, 'b')} L ${pt(17, 'e')} L ${pt(17, 'f')} L ${pt(17, 'h')}`]]);
+      addFlow('ce', [[`M ${pt(15, 'tp')} L ${pt(15, 'a')} L ${pt(15, 'e')} L ${X(15.5)},${ROW.e + 18} L ${pt(16, 'e')} L ${pt(16, 'b')} Q ${X(16.5)},${ROW.b - 22} ${pt(17, 'b')} L ${pt(17, 'e')} L ${pt(17, 'f')} L ${pt(17, 'h')}`]]);
       // the 741: in at pin 7 (V+); its own supply current out of pin 4 to 0 V, and Q1's base current out of pin 6
       addFlow('opsup', [[`M ${pt(9, 'tp')} L ${pt(9, 'a')} L ${pt(9, 'e')}`]], 0.002);
       addFlow('opq', [[`M ${pt(9, 'e')} L ${X(9)},${ROW.e + 16} L ${X(11)},${ROW.f - 16} L ${pt(11, 'f')} L ${pt(11, 'j')} L ${pt(11, 'bn')}`]], 0.002);
