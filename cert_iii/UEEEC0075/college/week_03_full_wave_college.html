@@ -1,0 +1,3402 @@
+<!--
+  UEEEC0075 — Workshop, Week 3: full-wave rectifiers (built 2026-12-19). A switch changes the board between the
+  two circuits of the workshop:
+
+  CENTRE-TAP: T1 240 V : 15-0-15 V. X → D1 and Y → D2 (1N4004s), cathodes joined → ammeter A1 (DC mA, + to the
+  diodes) → R_L 150 Ω → back to the centre tap (CT).
+    Top rail = X, − rail = CT. Orange jumper tp col 4 → D1 (row c, col 4 to 10). Y → col 4 row f → D2 (row h, col 4
+    to 10). Red jumper col 10 row e–f joins the cathodes.
+  BRIDGE: the same transformer rewired for 15 V: X and CT feed the bridge, Y is not used. D1–D4 (1N4004s);
+  + output → A1 → R_L → − output (the earthed 0 V).
+    Top rail = X; jumper tp col 7 → col 7 (upper) = bridge input A. CT → col 7 row j (lead runs under the board) = input B.
+    Row c: D4 (col 4 → 7), D1 (col 7 → 10). Row h: D3 (col 4 → 7), D2 (col 7 → 10). Every diode points right:
+    col 4 is the − output, col 10 the + output. Jumpers col 4 and col 10 row e–f join the two halves;
+    jumper − rail col 4 → col 4 row a puts the − output on the − rail.
+  SHARED: A1 (mA jack col 10 row a, COM col 13 row a) → R_L (row d, col 13 to 19) → black jumper (col 19) → − rail.
+    V1 (AC V) across X–CT: red on the top rail (col 2), COM clipped to T1's CT terminal.
+    V2 (DC V, above the board) across R_L: red col 13 row c, COM col 19 row c.
+    Scope (ground on the − rail): CH1 at TP1 (top rail, X), CH2 at TP2 (col 13 row b, top of R_L), CH3 (orange) at TP3,
+    the other transformer end: Y (col 4 row i) or, in the bridge, CT (col 7 row i). Each is drawn as a mini scope on
+    the board. In the bridge the scope's 0 V is the output's −, so CH1 and CH3 can't show the whole secondary.
+
+  MODEL: ideal 15 V RMS 50 Hz windings (peak 15 × 1.414 = 21.21 V), 1N4004 as a diode equation (SPICE values
+  Is 14.11 nA, n 1.984, Rs 0.034 Ω) solved by bisection at each instant, one diode in the path (centre-tap) or two
+  (bridge); leakage ignored. Meters show what a DMM shows: V1 RMS, V2 and A1 the average of the pulses. Slow motion
+  (one 50 Hz cycle every 2 s); the current-flow dots run through whichever diodes conduct.
+  Worked calculations use the exam equation sheet (×1.414, −0.6 V / −1.2 V, ×0.636) and the lesson's PIV = Vs(pk)
+  (whole secondary, 30 V, for the centre-tap; the 15 V winding for the bridge).
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+/* ══════════════════════════════════════════════════════════════════════
+   Cert III — shared light/dark theme toggle.
+
+   Runs INLINE (not defer) and as early in <head> as possible — the first
+   part below reads the saved preference and sets data-theme on <html>
+   before the page paints, so there is no flash of the wrong theme.
+
+   The toggle button itself is injected at runtime — normally inline at
+   the end of the page's own #crumb row (right next to the breadcrumb
+   text, so it sits near the actual content instead of drifting off to
+   the edge of a much wider row/viewport); .theme-toggle-fixed is only a
+   fallback for pages with no #crumb at all. Adding the toggle to a page
+   is just one <script src="…/assets/theme-init.js"><\/script> tag — no
+   HTML changes needed. The same script appends the copyright line
+   (.site-copyright) to the end of <body>. Every page already loads quiz-common.css or
+   nav-common.css, both of which define the .theme-toggle/.theme-toggle-state-*
+   rules this button uses — it shows the mode you'd SWITCH TO (sun +
+   "Light Mode" while in dark theme, moon + "Dark Mode" while in light).
+   ══════════════════════════════════════════════════════════════════════ */
+
+(function () {
+    var KEY = 'cert3-theme';
+
+    // Light is the default theme — it applies unless the visitor has
+    // explicitly chosen dark (stored 'dark' below via toggleTheme()).
+    if (localStorage.getItem(KEY) !== 'dark') {
+        document.documentElement.setAttribute('data-theme', 'light');
+    }
+
+    // Always land at the top of the page — mobile browsers in particular
+    // restore the previous scroll position on history back/forward and on
+    // bfcache restores, which can leave a freshly-opened quiz or menu page
+    // scrolled part-way down. 'manual' stops the browser doing that itself;
+    // the pageshow listener forces it back to the top on every kind of
+    // navigation, including the bfcache-restore case that 'load' misses.
+    if (window.history && 'scrollRestoration' in window.history) {
+        window.history.scrollRestoration = 'manual';
+    }
+    window.addEventListener('pageshow', function () { window.scrollTo(0, 0); });
+
+    window.toggleTheme = function () {
+        var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        if (isLight) {
+            document.documentElement.removeAttribute('data-theme');
+            localStorage.setItem(KEY, 'dark');
+        } else {
+            document.documentElement.setAttribute('data-theme', 'light');
+            localStorage.setItem(KEY, 'light');
+        }
+    };
+
+    function injectButton() {
+        if (document.querySelector('.theme-toggle')) return;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'theme-toggle';
+        btn.title = 'Toggle light/dark theme';
+        btn.setAttribute('aria-label', 'Toggle light/dark theme');
+        btn.onclick = window.toggleTheme;
+        btn.innerHTML =
+            '<span class="theme-toggle-state theme-toggle-state-sun"><span class="theme-toggle-icon">☀️</span>Light Mode</span>' +
+            '<span class="theme-toggle-state theme-toggle-state-moon"><span class="theme-toggle-icon">🌙</span>Dark Mode</span>';
+
+        // Sit inline at the end of the breadcrumb row, matching the page's own
+        // content width — not pinned to the viewport corner, which drifts far
+        // from the breadcrumb text on wide screens.
+        var crumb = document.getElementById('crumb');
+        if (crumb && crumb.parentNode) {
+            var row = document.createElement('div');
+            row.className = 'crumb-row';
+            crumb.parentNode.insertBefore(row, crumb);
+            row.appendChild(crumb);
+            row.appendChild(btn);
+        } else {
+            btn.classList.add('theme-toggle-fixed');
+            document.body.appendChild(btn);
+        }
+    }
+
+    // Copyright line at the foot of every page — one string, one place.
+    // Styled by .site-copyright in nav-common.css / quiz-common.css (same
+    // two-file arrangement as .theme-toggle). Keep in step with LICENSE.txt.
+    var COPYRIGHT = '\u00A9 2026 Anderson Home Technology. All rights reserved.';
+    // Set to the licence page's URL once the site is hosted somewhere stable
+    // (e.g. '/license'); while empty the line stays plain text. A relative
+    // path to LICENSE.txt isn't used because it only resolves inside a full
+    // clone of the repo.
+    var COPYRIGHT_URL = '';
+
+    function injectCopyright() {
+        if (document.querySelector('.site-copyright')) return;
+        var p = document.createElement('p');
+        p.className = 'site-copyright';
+        if (COPYRIGHT_URL) {
+            var a = document.createElement('a');
+            a.href = COPYRIGHT_URL;
+            a.textContent = COPYRIGHT;
+            p.appendChild(a);
+        } else {
+            p.textContent = COPYRIGHT;
+        }
+        document.body.appendChild(p);
+    }
+
+    function injectChrome() {
+        injectButton();
+        injectCopyright();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', injectChrome);
+    } else {
+        injectChrome();
+    }
+})();
+
+</script>
+  <script>
+/* GENERATED by tools/build_shapes.py from assets/shapes/*.html — do not edit by hand.
+
+   Shared SVG shape library. Cross-file <use> and fetch() are blocked on
+   file://, so shapes are carried as strings here and injected into a hidden
+   <svg> on the page itself — after that, <use href="#gate-nor-trad"> etc.
+   work exactly as if the defs had been pasted into the page.
+
+   Usage (plain script, same load pattern as theme-init.js):
+     <script src="…/assets/shapes.js"><\/script>
+     <script>Shapes.use("logic-gates", "flip-flops");<\/script>
+
+   Per-page scaling — the masters are drawn at 1:1; a page that wants them
+   bigger passes a trailing options object (id globs -> SVG transform):
+     Shapes.use("logic-gates", { transform: { "*-trad": "scale(1.5)", "*-iec": "scale(1.3)" } });
+   Only top-level shapes without a transform of their own are touched.
+
+   Shapes.sets()       -> array of set names
+   Shapes.ids(name)    -> ids a set defines
+   Ids already present in the document (e.g. a page's own pasted copy) are
+   skipped, so pages can migrate one at a time. Edit the masters in
+   assets/shapes/, then run:  python3 tools/build_shapes.py
+*/
+(function () {
+  var SETS = {
+    "circuit-components": "<filter id=\"glow\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\">\n      <feGaussianBlur stdDeviation=\"2\" result=\"b\" />\n      <feMerge><feMergeNode in=\"b\" /><feMergeNode in=\"SourceGraphic\" /></feMerge>\n    </filter>\n    <g id=\"cap-shape\">\n      <rect x=\"-4\" y=\"-12\" width=\"8\" height=\"24\" style=\"fill: var(--colour-component-fill)\" />\n      <line x1=\"-4\" y1=\"-12\" x2=\"-4\" y2=\"12\" style=\"stroke: var(--colour-capacitor)\" stroke-width=\"2.5\" />\n      <line x1=\"4\" y1=\"-12\" x2=\"4\" y2=\"12\" style=\"stroke: var(--colour-capacitor)\" stroke-width=\"2.5\" />\n    </g>\n    <g id=\"ac-source-shape\">\n      <circle cx=\"0\" cy=\"0\" r=\"24\" style=\"fill: var(--colour-component-fill); stroke: var(--colour-signal)\" stroke-width=\"2\" filter=\"url(#glow)\" />\n      <path d=\"M -16,0 C -11,-14 -5,-14 0,0 C 5,14 11,14 16,0\" fill=\"none\" style=\"stroke: var(--colour-signal)\" stroke-width=\"2.5\" stroke-linecap=\"round\" />\n    </g>\n    <g id=\"battery-shape\">\n      <line x1=\"-12\" y1=\"0\" x2=\"12\" y2=\"0\" style=\"stroke: var(--colour-supply)\" stroke-width=\"3\" />\n      <line x1=\"-6\" y1=\"10\" x2=\"6\" y2=\"10\" style=\"stroke: var(--colour-supply)\" stroke-width=\"1.5\" />\n    </g>\n    <g id=\"resistor-box-shape\">\n      <rect x=\"-15\" y=\"-40\" width=\"30\" height=\"80\" rx=\"3\" style=\"fill: var(--colour-component-fill)\" stroke=\"var(--colour-resistor)\" stroke-width=\"2\" filter=\"url(#glow)\" />\n    </g>\n    <g id=\"resistor-vertical\">\n      <rect x=\"-15\" y=\"0\" width=\"30\" height=\"80\" rx=\"3\" style=\"fill: var(--colour-component-fill)\" stroke=\"var(--colour-resistor)\" stroke-width=\"2\" filter=\"url(#glow)\" />\n    </g>\n    <g id=\"resistor-vertical-tl\">\n      <rect x=\"0\" y=\"0\" width=\"30\" height=\"80\" rx=\"3\" style=\"fill: var(--colour-component-fill)\" stroke=\"var(--colour-resistor)\" stroke-width=\"2\" filter=\"url(#glow)\" />\n    </g>\n    <g id=\"resistor-horizontal\">\n      <rect x=\"-40\" y=\"-15\" width=\"80\" height=\"30\" rx=\"3\" style=\"fill: var(--colour-component-fill)\" stroke=\"var(--colour-resistor)\" stroke-width=\"2\" filter=\"url(#glow)\" />\n    </g>\n    <g id=\"resistor-box-shape-small\">\n      <rect x=\"-7\" y=\"-15\" width=\"14\" height=\"30\" rx=\"2\" style=\"fill: var(--colour-component-fill)\" stroke=\"var(--colour-resistor)\" stroke-width=\"1.5\" />\n    </g>\n    <g id=\"inductor-shape\">\n      <g transform=\"scale(0.5) translate(-130,-85)\">\n        <line x1=\"30\" y1=\"85\" x2=\"70\" y2=\"85\" style=\"stroke: var(--colour-inductor)\" stroke-width=\"4\" stroke-linecap=\"round\" />\n        <path d=\"M 70,85 A 15,15 0 0,1 100,85 A 15,15 0 0,1 130,85 A 15,15 0 0,1 160,85 A 15,15 0 0,1 190,85\" fill=\"none\" style=\"stroke: var(--colour-inductor)\" stroke-width=\"4\" stroke-linecap=\"round\" />\n        <line x1=\"190\" y1=\"85\" x2=\"230\" y2=\"85\" style=\"stroke: var(--colour-inductor)\" stroke-width=\"4\" stroke-linecap=\"round\" />\n      </g>\n    </g>\n    <g id=\"ground-shape\">\n      <line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"15\" style=\"stroke: var(--colour-gnd)\" stroke-width=\"2\" />\n      <line x1=\"-14\" y1=\"15\" x2=\"14\" y2=\"15\" style=\"stroke: var(--colour-gnd)\" stroke-width=\"2\" />\n      <line x1=\"-9\" y1=\"20\" x2=\"9\" y2=\"20\" style=\"stroke: var(--colour-gnd)\" stroke-width=\"1.5\" />\n      <line x1=\"-4\" y1=\"25\" x2=\"4\" y2=\"25\" style=\"stroke: var(--colour-gnd)\" stroke-width=\"1.5\" />\n    </g>\n    <g id=\"ground-shape-small\">\n      <line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"6\" style=\"stroke: var(--colour-gnd)\" stroke-width=\"1.5\" />\n      <line x1=\"-9\" y1=\"6\" x2=\"9\" y2=\"6\" style=\"stroke: var(--colour-gnd)\" stroke-width=\"1.5\" />\n      <line x1=\"-5.5\" y1=\"10\" x2=\"5.5\" y2=\"10\" style=\"stroke: var(--colour-gnd)\" stroke-width=\"1.2\" />\n      <line x1=\"-2.5\" y1=\"14\" x2=\"2.5\" y2=\"14\" style=\"stroke: var(--colour-gnd)\" stroke-width=\"1.2\" />\n    </g>\n    <g id=\"cap-shape-vertical\">\n      <rect x=\"-12\" y=\"-4\" width=\"24\" height=\"8\" style=\"fill: var(--colour-component-fill)\" />\n      <line x1=\"-12\" y1=\"-4\" x2=\"12\" y2=\"-4\" style=\"stroke: var(--colour-capacitor)\" stroke-width=\"2.5\" />\n      <line x1=\"-12\" y1=\"4\" x2=\"12\" y2=\"4\" style=\"stroke: var(--colour-capacitor)\" stroke-width=\"2.5\" />\n    </g>\n    <g id=\"junction-dot-shape\">\n      <circle cx=\"0\" cy=\"0\" r=\"3\" style=\"fill: var(--colour-series)\" />\n    </g>\n    <g id=\"lamp-shape\">\n      <circle cx=\"0\" cy=\"0\" r=\"18\" style=\"fill: var(--colour-component-fill); stroke: var(--colour-signal)\" stroke-width=\"2\" filter=\"url(#glow)\" />\n      <line x1=\"-13\" y1=\"-13\" x2=\"13\" y2=\"13\" style=\"stroke: var(--colour-signal)\" stroke-width=\"1.5\" />\n      <line x1=\"-13\" y1=\"13\" x2=\"13\" y2=\"-13\" style=\"stroke: var(--colour-signal)\" stroke-width=\"1.5\" />\n    </g>\n    <g id=\"switch-spst-shape\">\n      <circle cx=\"-18\" cy=\"0\" r=\"2.5\" style=\"fill: var(--colour-switch)\" />\n      <circle cx=\"18\" cy=\"0\" r=\"2.5\" style=\"fill: var(--colour-switch)\" />\n      <line x1=\"-18\" y1=\"0\" x2=\"13\" y2=\"-9\" style=\"stroke: var(--colour-switch)\" stroke-width=\"2\" stroke-linecap=\"round\" />\n    </g>\n    <g id=\"not-dot\">\n      <circle cx=\"0\" cy=\"0\" r=\"8\" fill=\"var(--colour-component-fill)\" style=\"stroke: var(--colour-dff)\" stroke-width=\"2\" filter=\"url(#glow)\" />\n    </g>\n    <g id=\"squarewave-icon\">\n      <polyline points=\"0,0 10,0 10,-25 30,-25 30,0 50,0 50,-25 60,-25\" fill=\"none\" style=\"stroke: var(--colour-output-z)\" stroke-width=\"2\" />\n    </g>\n    <g id=\"squarewave-tile\">\n      <polyline points=\"0,0 5,0 5,-10 10,-10 10,0 15\" fill=\"none\" style=\"stroke: var(--colour-signal)\" stroke-width=\"2\" />\n    </g>\n    <g id=\"charge-gauge-shape\">\n      <rect x=\"-6\" y=\"-33\" width=\"12\" height=\"5\" rx=\"1.5\" style=\"fill: var(--colour-capacitor)\" />\n      <rect x=\"-14\" y=\"-28\" width=\"28\" height=\"56\" rx=\"4\" style=\"fill: var(--colour-component-fill); stroke: var(--colour-capacitor)\" stroke-width=\"1.5\" />\n    </g>\n    <g id=\"transformer-shape\">\n      <path d=\"M -40,-36 L -16,-36 A 9,9 0 0,1 -16,-18 A 9,9 0 0,1 -16,0 A 9,9 0 0,1 -16,18 A 9,9 0 0,1 -16,36 L -40,36\" fill=\"none\" style=\"stroke: var(--colour-inductor)\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />\n      <line x1=\"-3\" y1=\"-38\" x2=\"-3\" y2=\"38\" style=\"stroke: var(--colour-label)\" stroke-width=\"2\" />\n      <line x1=\"3\" y1=\"-38\" x2=\"3\" y2=\"38\" style=\"stroke: var(--colour-label)\" stroke-width=\"2\" />\n      <path d=\"M 40,-36 L 16,-36 A 9,9 0 0,0 16,-18 A 9,9 0 0,0 16,0 A 9,9 0 0,0 16,18 A 9,9 0 0,0 16,36 L 40,36\" fill=\"none\" style=\"stroke: var(--colour-inductor)\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />\n    </g>\n    <g id=\"transformer-ct-shape\">\n      <use href=\"#transformer-shape\" />\n      <line x1=\"16\" y1=\"0\" x2=\"40\" y2=\"0\" style=\"stroke: var(--colour-inductor)\" stroke-width=\"2.5\" stroke-linecap=\"round\" />\n    </g>",
+    "diodes-led": "<filter id=\"glow\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\">\n      <feGaussianBlur stdDeviation=\"2\" result=\"b\" />\n      <feMerge><feMergeNode in=\"b\" /><feMergeNode in=\"SourceGraphic\" /></feMerge>\n    </filter>\n    <g id=\"diode-right\">\n      <line x1=\"-25\" y1=\"0\" x2=\"-10\" y2=\"0\" style=\"stroke: var(--colour-diode)\" stroke-width=\"2\" stroke-linecap=\"round\" />\n      <polygon points=\"-10,-12 -10,12 10,0\" style=\"fill: var(--colour-diode)\" filter=\"url(#glow)\" />\n      <line x1=\"10\" y1=\"-12\" x2=\"10\" y2=\"12\" style=\"stroke: var(--colour-diode)\" stroke-width=\"2.5\" />\n      <line x1=\"10\" y1=\"0\" x2=\"25\" y2=\"0\" style=\"stroke: var(--colour-diode)\" stroke-width=\"2\" stroke-linecap=\"round\" />\n    </g>\n    <g id=\"diode-down\" transform=\"rotate(90)\"><use href=\"#diode-right\" /></g>\n    <g id=\"diode-left\" transform=\"rotate(180)\"><use href=\"#diode-right\" /></g>\n    <g id=\"diode-up\" transform=\"rotate(-90)\"><use href=\"#diode-right\" /></g>\n    <g id=\"zener-right\">\n      <line x1=\"-25\" y1=\"0\" x2=\"-10\" y2=\"0\" style=\"stroke: var(--colour-diode)\" stroke-width=\"2\" stroke-linecap=\"round\" />\n      <polygon points=\"-10,-12 -10,12 10,0\" style=\"fill: var(--colour-diode)\" filter=\"url(#glow)\" />\n      <polyline points=\"14,-16 10,-12 10,12 6,16\" style=\"stroke: var(--colour-diode)\" stroke-width=\"2.5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />\n      <line x1=\"10\" y1=\"0\" x2=\"25\" y2=\"0\" style=\"stroke: var(--colour-diode)\" stroke-width=\"2\" stroke-linecap=\"round\" />\n    </g>\n    <g id=\"zener-down\" transform=\"rotate(90)\"><use href=\"#zener-right\" /></g>\n    <g id=\"zener-left\" transform=\"rotate(180)\"><use href=\"#zener-right\" /></g>\n    <g id=\"zener-up\" transform=\"rotate(-90)\"><use href=\"#zener-right\" /></g>\n    <g id=\"led-up\">\n      <g transform=\"scale(0.5) translate(-50,-50)\">\n        <line x1=\"50\" y1=\"100\" x2=\"50\" y2=\"70\" stroke=\"var(--colour-diode)\" stroke-width=\"6\" stroke-linecap=\"round\" />\n        <line x1=\"50\" y1=\"30\" x2=\"50\" y2=\"0\" stroke=\"var(--colour-diode)\" stroke-width=\"6\" stroke-linecap=\"round\" />\n        <polygon points=\"50,30 20,70 80,70\" fill=\"var(--colour-diode)\" />\n        <line x1=\"20\" y1=\"30\" x2=\"80\" y2=\"30\" stroke=\"var(--colour-diode)\" stroke-width=\"6\" stroke-linecap=\"round\" />\n        <path d=\"M 62 54 L 78 38 M 78 38 L 70 38 M 78 38 L 78 46\" stroke=\"var(--colour-diode)\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" />\n        <path d=\"M 72 64 L 88 48 M 88 48 L 80 48 M 88 48 L 88 56\" stroke=\"var(--colour-diode)\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" />\n      </g>\n    </g>\n    <g id=\"led-right\" transform=\"rotate(90)\"><use href=\"#led-up\" /></g>\n    <g id=\"led-down\" transform=\"rotate(180)\"><use href=\"#led-up\" /></g>\n    <g id=\"led-left\" transform=\"rotate(-90)\"><use href=\"#led-up\" /></g>"
+  };
+
+  var HOST_ID = "shapes-js-defs";
+  var wanted = [];   // [{ name, transform }]
+
+  function globRe(g) {
+    return new RegExp("^" + g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
+  }
+
+  function host() {
+    var h = document.getElementById(HOST_ID);
+    if (h) return h;
+    var NS = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("id", HOST_ID);
+    svg.setAttribute("width", "0");
+    svg.setAttribute("height", "0");
+    svg.setAttribute("aria-hidden", "true");
+    // not display:none — that breaks filters/gradients referenced via url(#id)
+    svg.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+    svg.appendChild(document.createElementNS(NS, "defs"));
+    document.body.insertBefore(svg, document.body.firstChild);
+    return svg;
+  }
+
+  function inject(job) {
+    var name = job.name;
+    var defs = host().querySelector("defs");
+    if (defs.getAttribute("data-" + name)) return;
+    defs.setAttribute("data-" + name, "1");
+    var tmp = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    tmp.innerHTML = SETS[name];
+    Array.prototype.slice.call(tmp.childNodes).forEach(function (n) {
+      if (n.nodeType === 1 && n.id && document.getElementById(n.id)) return; // already on the page
+      if (n.nodeType === 1 && n.id && job.transform && !n.hasAttribute("transform")) {
+        Object.keys(job.transform).some(function (g) {
+          if (globRe(g).test(n.id)) { n.setAttribute("transform", job.transform[g]); return true; }
+        });
+      }
+      defs.appendChild(n);
+    });
+  }
+
+  function flush() {
+    wanted.forEach(inject);
+    wanted = [];
+  }
+
+  window.Shapes = {
+    use: function () {
+      var names = Array.prototype.slice.call(arguments), opts = null;
+      if (names.length && typeof names[names.length - 1] === "object") opts = names.pop();
+      names.forEach(function (n) {
+        if (!SETS[n]) { console.error("Shapes.use: unknown set \"" + n + "\" (have: " + Object.keys(SETS).join(", ") + ")"); return; }
+        wanted.push({ name: n, transform: opts && opts.transform });
+      });
+      if (document.body) flush();
+      else document.addEventListener("DOMContentLoaded", flush);
+    },
+    sets: function () { return Object.keys(SETS); },
+    ids: function (name) {
+      var tmp = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      tmp.innerHTML = SETS[name] || "";
+      return Array.prototype.slice.call(tmp.querySelectorAll("[id]")).map(function (e) { return e.id; });
+    }
+  };
+})();
+
+</script>
+  <title>Workshop Week 3 — Full-Wave Rectifiers</title>
+  <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@600;700;800&family=Atkinson+Hyperlegible+Next:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <style>
+/* ══════════════════════════════════════════════════════════════════════
+   Cert III — shared stylesheet for interactive quiz pages.
+
+   Theme system: every colour/font/radius/shadow is a CSS custom property,
+   defined once for dark ("Night": obsidian navy, brand cyan and green)
+   and once more under :root[data-theme="light"] ("Clean": ice white,
+   navy and cobalt). Both follow the AHT brand (moodle-showcase repo,
+   docs/brand/style-guide.md); circuit/quantity colours are not brand and
+   kept their original values. The pre-brand cyberpunk look is in v1/. Toggling data-theme on <html> switches themes;
+   no other selector in this file should ever hardcode a colour, font-family,
+   border-radius or shadow value directly — add a variable instead.
+   ══════════════════════════════════════════════════════════════════════ */
+
+:root {
+    /* ---- surfaces & text ---- */
+    --colour-bg: #071326;
+    --colour-panel: #0d1e3a;
+    /* ---- circuit panel (see .circuit-panel below) ----
+       Tint + opacity of the circuit background; the page grid shows
+       through it. Change these two values to restyle every circuit. */
+    --circuit-tint: rgb(31 46 65);
+    --circuit-opacity: 45%;
+    --colour-border: #1e3a66;
+    --colour-text: #e2e8f0;
+    --colour-text-strong: #ffffff;
+    --colour-label: #94a3b8;
+    --colour-label-rgb: 148, 163, 184;
+    --colour-grid: rgba(213, 241, 251, 0.04);
+    /* highlighter-marker fill behind revealed values on the circuit walkthroughs (see addRevealHighlight) */
+    --colour-highlight: rgba(255, 214, 0, 0.20);
+    /* resistor-network grouping colours (R1,2,3 / R5,6,7 …) used by the resistor walkthroughs and quizzes */
+    --colour-resistor-combo1: #f209ea;
+    --colour-resistor-combo2: #ffd700;
+    --colour-resistor-combo3: #3d7dff;
+    --colour-resistor-combo4: #14ffd4;
+    --colour-resistor-combo5: #7b2ff7;
+    --colour-resistor-total: #00ffff;
+
+    /* ---- UI accent / feedback colours ---- */
+    --colour-ui-primary: #0ab9e2;
+    --colour-ui-primary-rgb: 10, 185, 226;
+    --colour-ui-correct: #57fd75;
+    --colour-ui-correct-rgb: 87, 253, 117;
+    --colour-ui-wrong: #ff6b6b;
+    --colour-ui-wrong-rgb: 255, 107, 107;
+    --colour-ui-restart: #ff6b35;
+    --colour-ui-restart-rgb: 255, 107, 53;
+    --colour-ui-summary: #a78bfa;
+    --colour-ui-summary-rgb: 167, 139, 250;
+
+    /* ---- domain / circuit-diagram colours (used inline in SVGs + .colour-* utility classes) ---- */
+    --colour-ammeter-fill: #081a08;
+    --colour-bjt: #ffb454;
+    --colour-bjt-rgb: 255, 180, 84;
+    --colour-bjt-labels: #ffb454;
+    --colour-ammeter-fill: #081a08;
+    --colour-dff: #54c0ff;
+    --colour-dff-rgb: 84, 192, 255;
+    --colour-dff-labels: #5c54ff;
+    --colour-switch: #38bdf8;
+    --colour-switch-labels: #38bdf8;
+    --colour-jfet: #c084fc;
+    --colour-jfet-rgb: 192, 132, 252;
+    --colour-jfet-labels: #c084fc;
+    --colour-mosfet: #16c771;
+    --colour-mosfet-rgb: 22, 199, 113;
+    --colour-mosfet-labels: #16c771;
+    /* Rotary-encoder disk "face" (Gray-code and binary explorer diagrams)
+       — a background circle drawn behind the wedges. Superseded the
+       earlier --colour-disk-ink approach (lightening the wedge ink itself
+       in dark mode): the reviewed fix instead keeps wedges literal
+       black in both themes and lightens the disk's own face/background
+       circle, closer to how a real light-grey encoder disk would look
+       under dim light — so plain black reads correctly against it in
+       either theme without needing its own theme-aware colour. */
+    --colour-disk-face: #cbd5e1;
+    --colour-capacitor: #3d7dff;
+    --colour-capacitor-labels: #3d7dff;
+    --colour-inductor: #2dd4bf;
+    --colour-inductor-labels: #2dd4bf;
+    --colour-current: #39ff14;
+    /* Animated current-FLOW lines (e.g. bjt_fault_current_flow.html) — a
+       separate token from --colour-current on purpose: that one is also
+       used for small filled ammeter shapes, where its light-theme value
+       reads fine, but the same colour on a thin dashed line was too weak
+       against the light panel background. Dark mode reuses the shared
+       neon green unchanged (it already read clearly there). */
+    --colour-flow: var(--colour-current);
+    --colour-diode: #ff9933;
+    --colour-diode-labels: #ff9933;
+    --colour-down: #44f585;
+    --colour-gain: #a78bfa;
+    --colour-power: #93c5fd;
+    --colour-gnd: #2f8f5b;
+    --colour-ground: var(--colour-gnd);
+    --colour-ideal: #a78bfa;
+    --colour-meter-fill: #200808;
+    --colour-node: #f8f8f5;
+    --colour-progress: #00ff99;
+    --colour-red: #ff3333;
+    --colour-resistor: #00e5ff;
+    --colour-resistor-labels: #e436de;
+    /* Fuses: body AND element in silver, so the element reads as part of the fuse, not a wire through a resistor */
+    --colour-fuse: #cbd5e1;
+    --colour-fuse-labels: #cbd5e1;
+    /* Meter "ghost" — the arrow + change shown beside a meter that has moved from its healthy value.
+       Up reads as "in the black" (the theme's strongest text colour), down as "in the red". */
+    --colour-ghost-up: var(--colour-text-strong);
+    --colour-ghost-down: var(--colour-red);
+    /* Impedance / input & output resistance values (Rin, Rout, Zin, Zout…) — the resistor-label
+       magenta family, pushed toward pink so the two stay distinguishable side by side. */
+    --colour-impedance-labels: #ff7ac0;
+    /* Corner frequencies — f1 (lower) and f2 (upper) each get their own hue, apart from the capacitor
+       blue and gain purple they used to borrow: teal for f1, lime for f2. */
+    --colour-f1-labels: #2dd4bf;
+    --colour-f2-labels: #a3e635;
+    --colour-scope: #a6aebe;
+    --colour-scope-fill: #200808;
+    --colour-scope-labels: #a6aebe;
+    --colour-scope-input: #ffcc00;
+    --colour-scope-output: #00ffff;
+    --colour-section: #0a72da;
+    --colour-series: #00e5ff;
+    --colour-signal: #ffd166;
+    --colour-signal-labels: #ffd166;
+    --colour-supply: #ff4444;
+    --colour-vce: #ff9d4d;
+    --colour-voltage-label: #ff6b6b;
+    --colour-input-a: #818cf8;
+    --colour-input-b: #2dd4bf;
+    --colour-input-c: #a3e635;
+    --colour-output-z: #67b8eb;
+    --colour-up: #f69090;
+
+
+    /* ---- fonts ---- */
+    --font-mono: 'Share Tech Mono', monospace;
+    /* AHT brand: Atkinson Hyperlegible for anything read closely (I, l and 1 never look alike),
+       Raleway for true headings only (--font-heading), Share Tech Mono for readouts */
+    --font-display: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', Arial, sans-serif;
+    --font-body: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', Arial, sans-serif;
+    --font-heading: 'Raleway', 'Segoe UI', Arial, sans-serif;
+
+    /* ---- radii & card shadow ---- */
+    --radius-lg: 14px;
+    --radius-sm: 8px;
+    --radius-pill: 999px;
+    --shadow-card: 0 8px 30px rgba(0, 0, 0, .45);
+
+    /* ---- glows (neon text/box-shadows — dark-theme-only effects) ---- */
+    --glow-header: none;
+    --glow-transfer-title: 0 0 16px rgba(10, 185, 226, .5);
+    --glow-menu-link: 0 0 5px rgba(10, 185, 226, .35);
+    --glow-menu-link-hover: 0 0 8px rgba(87, 253, 117, .45);
+    --glow-progress-active: 0 0 6px rgba(10, 185, 226, .6);
+    --glow-modal: 0 0 60px rgba(10, 185, 226, .08);
+    --glow-match-pool-weak: 0 0 10px rgba(10, 185, 226, .35);
+    --glow-match-pool-strong: 0 0 20px rgba(10, 185, 226, .7);
+    --glow-match-title-weak: 0 0 10px rgba(10, 185, 226, .45);
+    --glow-match-title-strong: 0 0 18px rgba(10, 185, 226, .8);
+    --glow-slider-thumb: 0 0 8px rgba(255, 255, 255, .8);
+    --glow-slider-thumb-active: 0 0 12px var(--colour-bjt), 0 0 24px rgba(255, 180, 84, .4);
+}
+
+/* ── Light theme ("Clean") — AHT brand chrome; circuit colours are the
+   site's own darker set for white backgrounds. ── */
+:root[data-theme="light"] {
+    --colour-bg: #f6f9fc;
+    --colour-panel: #ffffff;
+    --circuit-tint: #e6edeb;
+    --circuit-opacity: 45%;
+    --colour-border: #d8e3ef;
+    --colour-text: #1e293b;
+    --colour-text-strong: #0a2a5c;
+    --colour-label: #475569;
+    --colour-label-rgb: 71, 85, 105;
+    --colour-grid: rgba(4, 67, 168, 0.05);
+    --colour-highlight: rgba(255, 235, 59, 0.40);
+    --colour-resistor-combo1: #a606a0;
+    --colour-resistor-combo2: #a68b00;
+    --colour-resistor-combo3: #1d4ed8;
+    --colour-resistor-combo4: #0f766e;
+    --colour-resistor-combo5: #6d28d9;
+    --colour-resistor-total: #0e7490;
+
+    --colour-ui-primary: #0443a8;
+    --colour-ui-primary-rgb: 4, 67, 168;
+    --colour-ui-correct: #15803d;
+    --colour-ui-correct-rgb: 21, 128, 61;
+    --colour-ui-wrong: #dc2626;
+    --colour-ui-wrong-rgb: 220, 38, 38;
+    --colour-ui-restart: #d97706;
+    --colour-ui-restart-rgb: 217, 119, 6;
+    --colour-ui-summary: #7c3aed;
+    --colour-ui-summary-rgb: 124, 58, 237;
+
+    --colour-ammeter-fill: #f0fdf4;
+    --colour-bjt: #b45309;
+    --colour-bjt-rgb: 180, 83, 9;
+    --colour-bjt-labels: #b45309;
+    --colour-switch: #0369a1;
+    --colour-switch-labels: #0369a1;
+    --colour-dff: #0d80c3;
+    --colour-dff-rgb: 14, 131, 199;
+    --colour-dff-labels: #0e83c7;
+
+    --colour-jfet: #7e22ce;
+    --colour-jfet-rgb: 126, 34, 206;
+    --colour-jfet-labels: #7e22ce;
+    --colour-mosfet: #228451;
+    --colour-mosfet-rgb: 34, 132, 81;
+    --colour-mosfet-labels: #228451;
+    --colour-disk-face: #ffffff;
+    --colour-capacitor: #1d4ed8;
+    --colour-capacitor-labels: #1d4ed8;
+    --colour-inductor: #0f766e;
+    --colour-inductor-labels: #0f766e;
+    --colour-current: #16a34a;
+    --colour-flow: #0afcb0;
+    --colour-diode: #c2410c;
+    --colour-diode-labels: #c2410c;
+    --colour-down: #079a3d;
+    --colour-gain: #7c3aed;
+    --colour-power: #1e3a8a;
+    --colour-gnd: #15803d;
+    --colour-ideal: #7c3aed;
+    --colour-meter-fill: #fef2f2;
+    --colour-node: #0f172a;
+    --colour-progress: #16a34a;
+    --colour-red: #dc2626;
+    --colour-resistor: #0284c7;
+    --colour-resistor-labels: #a21caf;
+    --colour-fuse: #475569;
+    --colour-fuse-labels: #475569;
+    --colour-impedance-labels: #be185d;
+    --colour-f1-labels: #0f766e;
+    --colour-f2-labels: #4d7c0f;
+    --colour-scope: #475569;
+    --colour-scope-fill: #fef2f2;
+    --colour-scope-labels: #475569;
+    --colour-section: #1d4ed8;
+    --colour-series: #0284c7;
+    --colour-signal: #a16207;
+    --colour-signal-labels: #a16207;
+    --colour-supply: #b91c1c;
+    --colour-vce: #c2410c;
+    --colour-voltage-label: #dc2626;
+    --colour-input-a: #4338ca;
+    --colour-input-b: #0f766e;
+    --colour-input-c: #4d7c0f;
+    --colour-output-z: #0d5bf7;
+    --colour-up: #b91c1c;
+
+
+    --radius-lg: 14px;
+    --radius-sm: 8px;
+    --shadow-card: 0 4px 20px rgba(7, 19, 38, .06);
+
+    --glow-header: none;
+    --glow-transfer-title: none;
+    --glow-menu-link: none;
+    --glow-menu-link-hover: none;
+    --glow-progress-active: none;
+    --glow-modal: none;
+    --glow-match-pool-weak: none;
+    --glow-match-pool-strong: none;
+    --glow-match-title-weak: none;
+    --glow-match-title-strong: none;
+    --glow-slider-thumb: 0 1px 4px rgba(0, 0, 0, .25);
+    --glow-slider-thumb-active: 0 1px 6px rgba(0, 0, 0, .35);
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: var(--colour-bg);
+    color: var(--colour-text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+    background-image: linear-gradient(var(--colour-grid) 1px, transparent 1px), linear-gradient(90deg, var(--colour-grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+}
+
+.crumb-row {
+    width: 100%;
+    max-width: clamp(900px, 80vw, 1200px);
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    /* flex-start, not space-between — the row itself is often much wider
+       than the actual question content centred beneath it (single-col
+       quiz pages cap that content at 700px), so space-between used to
+       fling the toggle out to the row's far edge, well past the content
+       it's supposed to sit near. flex-start keeps it right next to the
+       breadcrumb text instead. */
+    justify-content: flex-start;
+    gap: .75rem;
+}
+
+.crumb {
+    min-width: 0;
+    font-size: .68rem;
+    letter-spacing: .15em;
+    text-transform: uppercase;
+}
+
+.crumb a {
+    color: var(--colour-label);
+    text-decoration: none;
+    transition: color .15s;
+}
+
+.crumb a:hover {
+    color: var(--colour-ui-primary);
+}
+
+.crumb span {
+    color: var(--colour-ui-primary);
+}
+
+header {
+    text-align: center;
+    margin-bottom: 2rem;
+    width: 100%;
+}
+
+header h1 {
+    font-family: var(--font-heading);
+    font-size: clamp(1.5rem, 4vw, 2.3rem);
+    font-weight: 800;
+    letter-spacing: 0;
+    font-variant-numeric: lining-nums;   /* Raleway's default numbers drop below the line */
+    color: var(--colour-text-strong);
+    text-shadow: var(--glow-header);
+    text-transform: none;
+}
+
+header h1::after {   /* short brand bar under the page title */
+    content: '';
+    display: block;
+    width: 3.5rem;
+    height: 4px;
+    margin: .55rem auto 0;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #0443a8, #0ab9e2);
+}
+
+header p {
+    margin-top: .5rem;
+    color: var(--colour-label);
+    font-size: .75rem;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+}
+
+.quiz-wrap {
+    width: 100%;
+    max-width: clamp(900px, 80vw, 1200px);
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+/* Below the two-column breakpoint, show the question above the diagram —
+   the question text often refers to "the diagram below", which is only
+   true once the two columns stack in source order (circuit-col first). */
+.circuit-col { order: 2; }
+
+.questions-col { order: 1; }
+
+/* Optional Example 1/2/3/Randomise mode-switcher (see
+   coupling_circuit_analysis.html/bjt_npn_voltage_divider.html for the
+   pattern) — a top-level sibling of .circuit-col/.questions-col inside
+   .quiz-wrap, NOT nested inside .circuit-col, specifically so it can be
+   positioned independently of the circuit diagram at each breakpoint.
+   Below the two-column breakpoint it goes first (above the question, same
+   reasoning as circuit-col/questions-col's own order above — you want to
+   pick your values before reading a question that already assumes them).
+   Purely additive: pages with no .mode-toggle in their markup never
+   reference this rule at all. */
+.mode-toggle { order: 0; }
+
+.card {
+    background: var(--colour-panel);
+    border: 1px solid var(--colour-border);
+    border-radius: var(--radius-lg);
+    padding: 1.6rem;
+    box-shadow: var(--shadow-card);
+}
+
+:root {
+    /* Derived — no need to edit. The see-through panel background, and the
+       solid colour it actually shows as over the page background (so a
+       component filled with it blends in but still hides the grid and the
+       wires behind it). color-mix does the blend, so these stay matched
+       whatever the tint, opacity or page background. */
+    --colour-circuit-bg: color-mix(in srgb, var(--circuit-tint) var(--circuit-opacity), transparent);
+    --colour-circuit-fill: color-mix(in srgb, var(--circuit-tint) var(--circuit-opacity), var(--colour-bg));
+    /* Component bodies (resistors, transistors, gates…) use this. Outside a
+       circuit panel it stays the card colour, as before. */
+    --colour-component-fill: var(--colour-panel);
+}
+
+.circuit-panel {
+    background: var(--colour-circuit-bg);
+    --colour-component-fill: var(--colour-circuit-fill);
+    border: 1px solid var(--colour-border);
+    border-radius: var(--radius-lg);
+    padding: .8rem;
+    position: relative;
+    cursor: zoom-in;
+}
+
+/* A circuit panel sitting inside a card shows the card behind it, not the
+   page, so its components blend against the card colour instead. */
+.card .circuit-panel {
+    --colour-component-fill: color-mix(in srgb, var(--circuit-tint) var(--circuit-opacity), var(--colour-panel));
+}
+
+/* Light mode keeps its softer panel border. */
+:root[data-theme="light"] .circuit-panel {
+    border-color: #e2e8f0;
+}
+
+.circuit-panel svg {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+/* Thin cyan traces that read crisply on a dark background wash out on
+   light canvases — bump every diagram stroke ~25-30% heavier in light
+   mode, banded by its original weight so relative line hierarchy holds. */
+:root[data-theme="light"] svg [stroke-width="0.75"] { stroke-width: 1; }
+:root[data-theme="light"] svg [stroke-width="0.8"] { stroke-width: 1.05; }
+:root[data-theme="light"] svg [stroke-width="1"],
+:root[data-theme="light"] svg [stroke-width="1.0"] { stroke-width: 1.3; }
+:root[data-theme="light"] svg [stroke-width="1.2"] { stroke-width: 1.55; }
+:root[data-theme="light"] svg [stroke-width="1.5"] { stroke-width: 1.9; }
+:root[data-theme="light"] svg [stroke-width="1.8"] { stroke-width: 2.3; }
+:root[data-theme="light"] svg [stroke-width="2"] { stroke-width: 2.5; }
+:root[data-theme="light"] svg [stroke-width="2.5"] { stroke-width: 3.1; }
+:root[data-theme="light"] svg [stroke-width="3"] { stroke-width: 3.7; }
+
+.panel-label {
+    font-size: .58rem;
+    letter-spacing: .18em;
+    color: var(--colour-label);
+    text-transform: uppercase;
+    text-align: center;
+    margin-bottom: 6px;
+}
+
+.shape-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: .7rem;
+}
+
+.shape-cell {
+    position: relative;
+    min-width: 0;
+    /* Cell tint and strength; each state below swaps them. The background is
+       see-through, and component bodies get the same colour as a solid (mixed
+       over the page) so they blend in, like --colour-circuit-fill does. */
+    --cell-tint: rgb(var(--colour-label-rgb));
+    --cell-amount: 8%;
+    --cell-under: var(--colour-bg);
+    background: color-mix(in srgb, var(--cell-tint) var(--cell-amount), transparent);
+    --colour-component-fill: color-mix(in srgb, var(--cell-tint) var(--cell-amount), var(--cell-under));
+    border: 2px solid var(--colour-border);
+    border-radius: var(--radius-lg);
+    cursor: pointer;
+    padding: .5rem .3rem .3rem;
+    transition: border-color .15s, background .15s;
+}
+
+.shape-cell svg {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.shape-cell:hover { border-color: rgba(var(--colour-ui-primary-rgb), .5); }
+
+.shape-cell.selected {
+    border-color: var(--colour-ui-primary);
+    --cell-tint: rgb(var(--colour-ui-primary-rgb));
+}
+
+.shape-cell.correct {
+    border-color: var(--colour-ui-correct);
+    --cell-tint: rgb(var(--colour-ui-correct-rgb));
+    --cell-amount: 10%;
+}
+
+.shape-cell.wrong {
+    border-color: var(--colour-ui-wrong);
+    --cell-tint: rgb(var(--colour-ui-wrong-rgb));
+    --cell-amount: 10%;
+}
+
+.shape-cell.missed {
+    border-color: var(--colour-ui-restart);
+    --cell-tint: rgb(var(--colour-ui-restart-rgb));
+}
+
+/* A grid inside a card sits on the card colour, not the page. */
+.card .shape-cell { --cell-under: var(--colour-panel); }
+
+.shape-cell.dimmed { opacity: .4; }
+
+.shape-cell .shape-num {
+    position: absolute;
+    top: 3px;
+    left: 6px;
+    font-family: var(--font-display);
+    font-size: .62rem;
+    font-weight: 700;
+    color: var(--colour-label);
+}
+
+.selected-list {
+    font-size: .78rem;
+    color: var(--colour-label);
+    font-family: var(--font-display);
+    letter-spacing: .04em;
+}
+
+.q-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.q-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.q-num {
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--colour-ui-primary);
+    white-space: nowrap;
+    padding-top: .15rem;
+}
+
+.q-text {
+    color: var(--colour-text-strong);
+    font-size: .9rem;
+    font-weight: bold;
+    line-height: 1.5;
+}
+
+.q-hint {
+    font-size: .75rem;
+    color: var(--colour-label);
+    font-weight: normal;
+    margin-top: .3rem;
+}
+
+.options {
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+}
+
+.option-btn {
+    width: 100%;
+    padding: .7rem 1rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--colour-border);
+    background: rgba(var(--colour-label-rgb), .04);
+    color: var(--colour-text);
+    font-family: var(--font-body);
+    font-size: .82rem;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+}
+
+.option-btn:hover:not(:disabled) {
+    border-color: rgba(var(--colour-ui-primary-rgb), .4);
+    background: rgba(var(--colour-ui-primary-rgb), .05);
+}
+
+.option-btn.selected {
+    border-color: rgba(var(--colour-ui-primary-rgb), .6);
+    background: rgba(var(--colour-ui-primary-rgb), .08);
+    color: var(--colour-ui-primary);
+}
+
+.option-btn.correct {
+    border-color: var(--colour-ui-correct);
+    background: rgba(var(--colour-ui-correct-rgb), .08);
+    color: var(--colour-ui-correct);
+}
+
+.option-btn.wrong {
+    border-color: var(--colour-ui-wrong);
+    background: rgba(var(--colour-ui-wrong-rgb), .08);
+    color: var(--colour-ui-wrong);
+}
+
+.option-btn.dimmed { opacity: .35; }
+
+.option-letter {
+    font-family: var(--font-display);
+    font-size: .7rem;
+    font-weight: 700;
+    min-width: 22px;
+}
+
+.result-icon { font-size: 1.1rem; margin-left: auto; }
+
+.result-banner {
+    display: none;
+    padding: .65rem 1rem;
+    border-radius: var(--radius-sm);
+    font-size: .78rem;
+    font-family: var(--font-display);
+    align-items: center;
+    gap: .6rem;
+    line-height: 1.5;
+}
+
+.result-banner.correct {
+    display: flex;
+    background: rgba(var(--colour-ui-correct-rgb), .08);
+    border: 1px solid rgba(var(--colour-ui-correct-rgb), .3);
+    color: var(--colour-ui-correct);
+}
+
+.result-banner.wrong {
+    display: flex;
+    background: rgba(var(--colour-ui-wrong-rgb), .08);
+    border: 1px solid rgba(var(--colour-ui-wrong-rgb), .3);
+    color: var(--colour-ui-wrong);
+}
+
+.working-box {
+    display: none;
+    background: rgba(var(--colour-label-rgb), .06);
+    border: 1px solid var(--colour-border);
+    border-radius: var(--radius-lg);
+    padding: 1.1rem 1.3rem;
+}
+
+.working-box.visible { display: block; }
+
+.working-title {
+    font-family: var(--font-heading);
+    font-variant-numeric: lining-nums;
+    font-size: .62rem;
+    letter-spacing: .2em;
+    color: var(--colour-label);
+    text-transform: uppercase;
+    margin-bottom: .7rem;
+    padding-bottom: .4rem;
+    border-bottom: 1px solid var(--colour-border);
+}
+
+.working-label {
+    font-size: .72rem;
+    color: var(--colour-label);
+    margin: .5rem 0 .1rem;
+}
+
+.working-step {
+    font-family: var(--font-mono);
+    font-size: .85rem;
+    color: var(--colour-ui-primary);
+    padding-top: .4rem;
+    padding-bottom: .2rem;
+    margin: .5rem 0 .1rem;
+    border-top: 1px solid var(--colour-border);
+}
+
+.working-line { font-size: .8rem; line-height: 1.7; }
+/* answer key (engine-generated, see answerKeyHtml() in quiz-engine.js) */
+.answer-key-heading { margin-top: .9rem; }
+.answer-key-group { margin: .35rem 0 .2rem; }
+.answer-key-title { font-size: .78rem; font-weight: 700; color: var(--colour-ui-primary); }
+.answer-key { margin: .15rem 0 .35rem .4rem; padding: 0; list-style: none; font-size: .8rem; line-height: 1.55; }
+.answer-key li { margin: .1rem 0; padding-left: 1.2rem; position: relative; }
+.answer-key li::before { content: '•'; position: absolute; left: .25rem; color: var(--colour-label); }
+.answer-key li.ak-correct { color: var(--colour-ui-correct); }
+.answer-key li.ak-correct::before { content: '✓'; color: var(--colour-ui-correct); font-weight: 700; left: 0; }
+.answer-key li.ak-wrong { color: var(--colour-ui-wrong); }
+.answer-key li.ak-wrong::before { content: '✗'; color: var(--colour-ui-wrong); font-weight: 700; left: 0; }
+.answer-key li.ak-missed { color: var(--colour-ui-restart); }
+.answer-key li.ak-missed::before { content: '○'; color: var(--colour-ui-restart); font-weight: 700; left: 0; }
+.answer-key-num { font-size: .72rem; color: var(--colour-label); }
+
+.working-total {
+    margin-top: .5rem;
+    border-top: 1px solid var(--colour-text);
+    padding: .5rem 0 .5rem 1.5rem;
+    font-size: .95rem;
+    font-family: var(--font-mono);
+}
+
+.working-formula-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    line-height: 1;
+    padding: .5rem 0 .5rem 1.5rem;
+    font-size: .82rem;
+    font-family: var(--font-mono);
+}
+
+.working-frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 4px;
+}
+
+.working-frac .num {
+    border-bottom: 1.5px solid currentColor;
+    padding: 0 6px 2px;
+    text-align: center;
+    width: 100%;
+}
+
+.working-frac .den {
+    padding: 2px 6px 0;
+    text-align: center;
+    width: 100%;
+}
+
+.working-sqrt {
+    display: inline-flex;
+    align-items: stretch;
+    vertical-align: middle;
+    margin: 0 2px;
+}
+
+.working-sqrt .sqrt-sign {
+    display: flex;
+    align-items: flex-end;
+    font-size: 1.35em;
+    line-height: 1;
+    padding-right: 1px;
+}
+
+.working-sqrt .sqrt-body {
+    border-top: 1.5px solid currentColor;
+    padding: 2px 4px 0 3px;
+    align-self: stretch;
+}
+
+.transfer-title {
+    width: 100%;
+    text-align: center;
+    font-family: var(--font-heading);
+    font-variant-numeric: lining-nums;
+    font-size: clamp(0.6rem, 1.6vw, 0.76rem);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--colour-ui-primary);
+    text-shadow: var(--glow-transfer-title);
+    text-transform: uppercase;
+    margin-bottom: 0.8rem;
+}
+
+.q5-visualizer {
+    --q5v-magenta: #ff007f;
+    --q5v-cyan: #00f0ff;
+    --q5v-orange: #ff8c00;
+    --q5v-red: #ff3344;
+    --q5v-green: #00ff66;
+    --q5v-dim: #a0aab8;
+    width: 100%;
+    border-radius: var(--radius-lg);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    background: rgba(var(--colour-label-rgb), .08);
+    border: 1px solid var(--colour-border);
+}
+
+:root[data-theme="light"] .q5-visualizer {
+    --q5v-magenta: #be185d;
+    --q5v-cyan: #0e7490;
+    --q5v-orange: #c2410c;
+    --q5v-red: #dc2626;
+    --q5v-green: #15803d;
+    --q5v-dim: #64748b;
+}
+
+.q5-visualizer .q5v-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2px;
+}
+
+.q5-visualizer .q5v-header-title {
+    font-family: var(--font-display);
+    font-size: 0.58rem;
+    letter-spacing: 1.5px;
+    color: var(--q5v-dim);
+    text-transform: uppercase;
+}
+
+.q5-visualizer .q5v-reset {
+    background: rgba(var(--colour-label-rgb), .1);
+    border: 1px solid rgba(var(--colour-label-rgb), .3);
+    color: var(--colour-text);
+    padding: 3px 9px;
+    border-radius: 5px;
+    font-size: 0.65rem;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    transition: background 0.2s;
+}
+
+.q5-visualizer .q5v-reset:hover { background: rgba(var(--colour-label-rgb), .2); }
+
+.q5-visualizer .q5v-box {
+    border-radius: 7px;
+    padding: 8px 11px;
+    background: rgba(var(--colour-label-rgb), .05);
+}
+
+.q5-visualizer .q5v-box-magenta { border: 2px dashed var(--q5v-magenta); }
+
+.q5-visualizer .q5v-box-cyan { border: 2px dashed var(--q5v-cyan); }
+
+.q5-visualizer .q5v-box-neutral { border: 2px dashed var(--colour-border); }
+
+.q5-visualizer .q5v-box-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.q5-visualizer .q5v-box-title {
+    font-weight: 800;
+    font-size: 0.7rem;
+    letter-spacing: 1px;
+    margin-bottom: 1px;
+}
+
+.q5-visualizer .q5v-box-magenta .q5v-box-title { color: var(--q5v-magenta); }
+
+.q5-visualizer .q5v-box-cyan    .q5v-box-title { color: var(--q5v-cyan); }
+
+.q5-visualizer .q5v-box-neutral .q5v-box-title { color: var(--colour-text); }
+
+.q5-visualizer .q5v-box-sub {
+    font-size: 0.6rem;
+    color: var(--q5v-dim);
+    font-family: var(--font-mono);
+    margin-bottom: 5px;
+}
+
+.q5-visualizer .q5v-vol {
+    font-weight: bold;
+    font-size: 0.82rem;
+    white-space: nowrap;
+}
+
+.vc-track-container {
+    position: relative;
+    width: 100%;
+    height: 48px;
+    margin-top: 6px;
+    background: var(--colour-panel);
+    border-radius: 6px;
+    border: 1px solid rgba(255, 0, 127, 0.3);
+    overflow: hidden;
+}
+
+:root[data-theme="light"] .vc-track-container { border-color: rgba(190, 24, 93, 0.3); }
+
+.vc-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    background: var(--q5v-magenta);
+    transition: width 0.1s ease-out;
+}
+
+.vc-indicator-val {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 0.78rem;
+    font-weight: bold;
+    white-space: nowrap;
+    transition: left 0.1s ease-out, color 0.15s ease-out, text-shadow 0.15s ease-out;
+}
+
+.q5-visualizer .q5v-slider {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 13px;
+    border-radius: 7px;
+    outline: none;
+    cursor: pointer;
+    margin-top: 2px;
+    border: 1px solid rgba(var(--colour-label-rgb), .25);
+}
+
+#q5-slide-E { background: var(--colour-panel); }
+
+.q5-visualizer .q5v-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: var(--colour-panel);
+    cursor: pointer;
+    box-shadow: var(--glow-slider-thumb);
+    border: 2px solid var(--colour-bg);
+    transition: background 0.15s, box-shadow 0.15s;
+}
+
+.q5-visualizer .q5v-slider:active::-webkit-slider-thumb {
+    background: var(--colour-bjt);
+    box-shadow: var(--glow-slider-thumb-active);
+}
+
+.q5-visualizer .q5v-slider::-moz-range-thumb {
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: var(--colour-panel);
+    cursor: pointer;
+    box-shadow: var(--glow-slider-thumb);
+    border: 2px solid var(--colour-bg);
+    transition: background 0.15s, box-shadow 0.15s;
+}
+
+.q5-visualizer .q5v-slider:active::-moz-range-thumb {
+    background: var(--colour-bjt);
+    box-shadow: var(--glow-slider-thumb-active);
+}
+
+.q5-visualizer .q5v-slider-range {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--colour-label);
+    margin-top: 4px;
+    padding: 0 2px;
+}
+
+.q5-visualizer .q5v-slider-wrap { position: relative; }
+
+.q5-visualizer .q5v-slider-zero-tick {
+    position: absolute;
+    top: calc(50% + 3px);
+    width: 2px;
+    height: 20px;
+    background: var(--colour-border);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.q5-visualizer .q5v-schematic {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 540 / 220;
+}
+
+.q5-visualizer .q5v-schematic svg { width: 100%; height: 100%; }
+
+.q5-visualizer .q5v-wire { transition: stroke 0.3s ease, stroke-width 0.3s ease; }
+
+.q5-visualizer .q5v-flow { stroke-dasharray: 6, 6; }
+
+.vb-line-slider {
+    position: absolute;
+    top: 50%;
+    left: 19.4%;
+    width: 45.7%;
+    height: 18px;
+    transform: translateY(-50%);
+    -webkit-appearance: none;
+    background: transparent;
+    outline: none;
+    cursor: pointer;
+    z-index: 10;
+}
+
+.vb-line-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--colour-panel);
+    border: 3px solid var(--colour-bjt);
+    box-shadow: 0 0 12px var(--colour-bjt);
+    cursor: pointer;
+}
+
+.vb-line-slider::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--colour-panel);
+    border: 3px solid var(--colour-bjt);
+    box-shadow: 0 0 12px var(--colour-bjt);
+    cursor: pointer;
+}
+
+@keyframes q5vFlowDown {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes q5vFlowRight {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+}
+
+.q5-visualizer .q5v-badge {
+    text-align: center;
+    padding: 8px 11px;
+    border-radius: 7px;
+    font-weight: bold;
+    font-size: 0.72rem;
+    line-height: 1.5;
+    transition: all 0.3s;
+}
+
+.q5-visualizer .q5v-badge-header {
+    font-size: 0.76rem;
+    margin-bottom: 3px;
+    padding-bottom: 2px;
+    border-bottom: 1px solid rgba(var(--colour-label-rgb), .25);
+}
+
+.q5-visualizer .q5v-badge-line { margin: 2px 0; font-weight: 600; }
+
+.q5-visualizer .q5v-active {
+    background: rgba(0, 255, 102, 0.10);
+    border: 1px solid var(--q5v-green);
+    color: var(--q5v-green);
+}
+
+.q5-visualizer .q5v-alert {
+    background: rgba(255, 51, 68, 0.12);
+    border: 1px solid var(--q5v-red);
+    color: var(--q5v-red);
+}
+
+.q5-visualizer .q5v-warning {
+    background: rgba(255, 140, 0, 0.12);
+    border: 1px solid var(--q5v-orange);
+    color: var(--q5v-orange);
+}
+
+.q5-visualizer .q5v-saturated {
+    background: rgba(255, 0, 127, 0.10);
+    border: 1px solid var(--q5v-magenta);
+    color: var(--q5v-magenta);
+}
+
+:root[data-theme="light"] .q5-visualizer .q5v-active { background: rgba(21, 128, 61, 0.10); }
+
+:root[data-theme="light"] .q5-visualizer .q5v-alert { background: rgba(220, 38, 38, 0.12); }
+
+:root[data-theme="light"] .q5-visualizer .q5v-warning { background: rgba(194, 65, 12, 0.12); }
+
+:root[data-theme="light"] .q5-visualizer .q5v-saturated { background: rgba(190, 24, 93, 0.10); }
+
+/* ── Worked-solution colour convention ──────────────────────────────
+   In each working-formula-row, wrap ONLY the LHS subject symbol (e.g. V_B,
+   I_E) in one of these — never the whole row. Substituted values, units
+   and operators stay unwrapped (plain --colour-text). The final answer in
+   a working-line.total gets .colour-result instead. ──────────────────── */
+
+.colour-voltage { color: var(--colour-voltage-label); }
+
+.colour-supply { color: var(--colour-supply); }
+
+.colour-current { color: var(--colour-current); }
+
+.colour-result { color: var(--colour-text); }
+
+.colour-bjt { color: var(--colour-bjt-labels); }
+.colour-switch { color: var(--colour-switch-labels); }
+.colour-jfet { color: var(--colour-jfet-labels); }
+
+.colour-mosfet { color: var(--colour-mosfet-labels); }
+
+.colour-resistor { color: var(--colour-resistor-labels); }
+.colour-fuse { color: var(--colour-fuse-labels); }
+
+.colour-impedance { color: var(--colour-impedance-labels); }
+
+.colour-f1 { color: var(--colour-f1-labels); }
+.colour-f2 { color: var(--colour-f2-labels); }
+
+.btn-row {
+    display: flex;
+    gap: .45rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.btn {
+    /* Sized to its own label + padding, not a fixed width — a uniform
+       96px fit "Restart"/"Next →" fine but left wide empty margins on
+       "Prev"/"Check" while sometimes not being wide enough for a longer
+       label like "Print Worksheet" (or its own text wrapping to 2 lines
+       instead). With several buttons often showing in the same row, that
+       wasted width was pushing the row wider than it needed to be,
+       forcing an earlier wrap onto a second line than the buttons'
+       actual combined content required. */
+    padding: .45rem 1.1rem;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-body);
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    cursor: pointer;
+    transition: all .15s;
+    border: 1px solid;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Check/Next/See-Summary are the SAME conceptual "move forward" action,
+   just at different points in a question's lifecycle (only one is ever
+   visible at once) — all three get the bolder "primary CTA" treatment:
+   stronger fill, solid (not translucent) border, a glow echoing the same
+   filter:url(#glow) look already used on the circuit diagrams elsewhere
+   in these quizzes, and a taller tap target for easier thumb-tapping on
+   phones. Prev/Restart stay in the quieter outlined style so the primary
+   action visually stands out against them, not just against the page. */
+.btn-check, .btn-next, .btn-summary {
+    font-weight: 700;
+    padding: .58rem 1.1rem;
+    border-width: 2px;
+}
+
+.btn-check {
+    background: rgba(var(--colour-ui-correct-rgb), .22);
+    border-color: var(--colour-ui-correct);
+    color: var(--colour-ui-correct);
+    box-shadow: 0 0 10px rgba(var(--colour-ui-correct-rgb), .45);
+}
+
+.btn-check:hover:not(:disabled) { background: rgba(var(--colour-ui-correct-rgb), .34); }
+
+.btn-check:disabled { opacity: .35; cursor: default; box-shadow: none; }
+
+.btn-shuffle {
+    background: rgba(var(--colour-ui-restart-rgb), .1);
+    border-color: rgba(var(--colour-ui-restart-rgb), .4);
+    color: var(--colour-ui-restart);
+    margin-left: auto;
+}
+
+.btn-shuffle:hover { background: rgba(var(--colour-ui-restart-rgb), .2); }
+
+.btn-next {
+    background: rgba(var(--colour-ui-primary-rgb), .22);
+    border-color: var(--colour-ui-primary);
+    color: var(--colour-ui-primary);
+    box-shadow: 0 0 10px rgba(var(--colour-ui-primary-rgb), .45);
+}
+
+.btn-next:hover { background: rgba(var(--colour-ui-primary-rgb), .34); }
+
+.btn-prev {
+    background: rgba(var(--colour-label-rgb), .1);
+    border-color: rgba(var(--colour-label-rgb), .4);
+    color: var(--colour-label);
+}
+
+.btn-prev:hover { background: rgba(var(--colour-label-rgb), .2); }
+
+.btn-summary {
+    background: rgba(var(--colour-ui-summary-rgb), .24);
+    border-color: var(--colour-ui-summary);
+    color: var(--colour-ui-summary);
+    box-shadow: 0 0 10px rgba(var(--colour-ui-summary-rgb), .4);
+}
+
+.btn-summary:hover { background: rgba(var(--colour-ui-summary-rgb), .36); }
+
+.summary-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: .5rem 0 .8rem;
+    border-bottom: 1px solid var(--colour-border);
+    margin-bottom: 1rem;
+}
+
+.summary-title {
+    font-family: var(--font-heading);
+    font-variant-numeric: lining-nums;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--colour-ui-primary);
+    letter-spacing: .15em;
+    text-transform: uppercase;
+}
+
+.summary-values {
+    background: rgba(var(--colour-label-rgb), .06);
+    border: 1px solid var(--colour-border);
+    border-radius: var(--radius-lg);
+    padding: .8rem 1rem;
+    margin-bottom: 1.2rem;
+    font-size: .82rem;
+    line-height: 2.1;
+}
+
+.summary-item {
+    border: 1px solid var(--colour-border);
+    border-radius: var(--radius-lg);
+    padding: .9rem 1rem;
+    margin-bottom: 1rem;
+    background: rgba(var(--colour-label-rgb), .05);
+}
+
+.summary-item-head {
+    display: flex;
+    align-items: baseline;
+    gap: .6rem;
+    margin-bottom: .3rem;
+}
+
+.summary-qnum {
+    font-family: var(--font-display);
+    font-weight: 700;
+    color: var(--colour-ui-primary);
+    font-size: .85rem;
+    white-space: nowrap;
+}
+
+.summary-question {
+    font-size: .82rem;
+    color: var(--colour-text-strong);
+    font-weight: bold;
+    line-height: 1.4;
+}
+
+.summary-answer {
+    font-size: .74rem;
+    margin: .45rem 0;
+    font-family: var(--font-display);
+    letter-spacing: .04em;
+}
+
+.progress-wrap {
+    display: flex;
+    gap: .4rem;
+    align-items: center;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+
+.progress-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1.5px solid var(--colour-border);
+    background: transparent;
+    transition: background .2s, border-color .2s;
+}
+
+.progress-dot.done {
+    background: var(--colour-ui-correct);
+    border-color: var(--colour-ui-correct);
+}
+
+.progress-dot.active {
+    background: var(--colour-ui-primary);
+    border-color: var(--colour-ui-primary);
+    box-shadow: var(--glow-progress-active);
+}
+
+.progress-label {
+    font-size: .65rem;
+    color: var(--colour-label);
+    margin-left: .4rem;
+    letter-spacing: .1em;
+}
+
+.menu-link {
+    margin-left: auto;
+    font-size: .65rem;
+    color: var(--colour-ui-primary);
+    text-decoration: none;
+    letter-spacing: .08em;
+    padding: .15rem .5rem;
+    border-radius: .25rem;
+    border: 1px solid var(--colour-ui-primary);
+    box-shadow: var(--glow-menu-link);
+    transition: color .2s, border-color .2s, box-shadow .2s;
+    white-space: nowrap;
+}
+
+.menu-link:hover {
+    color: var(--colour-ui-correct);
+    border-color: var(--colour-ui-correct);
+    box-shadow: var(--glow-menu-link-hover);
+}
+
+.zoom-hint {
+    position: absolute;
+    bottom: .6rem;
+    right: .7rem;
+    font-family: var(--font-display);
+    font-size: .55rem;
+    letter-spacing: .12em;
+    color: var(--colour-label);
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    pointer-events: none;
+    opacity: .7;
+}
+
+.zoom-hint svg {
+    width: 13px;
+    height: 13px;
+    fill: var(--colour-label);
+}
+
+.diagram-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(5, 8, 16, .88);
+    backdrop-filter: blur(4px);
+    align-items: center;
+    justify-content: center;
+    padding: 1.2rem;
+}
+
+:root[data-theme="light"] .diagram-modal { background: rgba(15, 23, 42, .5); }
+
+.diagram-modal.open { display: flex; }
+
+.modal-inner {
+    position: relative;
+    background: var(--colour-panel);
+    border: 1px solid var(--colour-border);
+    border-radius: 6px;
+    padding: .8rem;
+    max-width: min(92vw, 900px);
+    max-height: 92vh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    box-shadow: var(--glow-modal);
+    cursor: zoom-out;
+}
+
+.modal-inner svg {
+    width: 100%;
+    height: auto;
+    max-height: calc(92vh - 5rem);
+    display: block;
+}
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: .4rem;
+    border-bottom: 1px solid var(--colour-border);
+}
+
+.modal-title {
+    font-family: var(--font-heading);
+    font-variant-numeric: lining-nums;
+    font-size: .65rem;
+    letter-spacing: .18em;
+    color: var(--colour-label);
+    text-transform: uppercase;
+}
+
+.modal-close {
+    font-family: var(--font-mono);
+    font-size: .68rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    background: rgba(var(--colour-ui-wrong-rgb), .08);
+    border: 1px solid rgba(var(--colour-ui-wrong-rgb), .35);
+    color: var(--colour-ui-wrong);
+    border-radius: var(--radius-sm);
+    padding: .3rem .7rem;
+    transition: background .15s;
+}
+
+.modal-close:hover { background: rgba(var(--colour-ui-wrong-rgb), .18); }
+
+.mode-toggle {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    margin-bottom: .8rem;
+    font-family: var(--font-mono);
+}
+
+.mode-seg {
+    display: inline-flex;
+    border: 1px solid var(--colour-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    flex-wrap: wrap;
+}
+
+.mode-seg button {
+    font-family: var(--font-mono);
+    font-size: .66rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    padding: .4rem .95rem;
+    border: none;
+    background: transparent;
+    color: var(--colour-label);
+    transition: background .15s, color .15s;
+}
+
+.mode-seg button+button { border-left: 1px solid var(--colour-border); }
+
+.mode-seg button.active {
+    /* filled, so the selected option is obvious at a glance (a faint tint was easy to miss) */
+    background: var(--colour-ui-primary);
+    color: var(--colour-bg);
+    font-weight: 700;
+}
+
+.mode-seg button:not(.active):hover {
+    background: rgba(var(--colour-ui-primary-rgb), .04);
+    color: var(--colour-text);
+}
+
+.cideal { color: var(--colour-ideal); }
+
+.ccap { color: var(--colour-capacitor-labels); }
+
+.csignal { color: var(--colour-signal); }
+
+.cdiode { color: var(--colour-diode-labels); }
+
+.colour-gain { color: var(--colour-gain); }
+.colour-power { color: var(--colour-power); }
+
+.option-btn span:not(.option-letter):not(.result-icon) { flex: 1; min-width: 0; }
+
+.working-section {
+    font-size: .95rem;
+    color: var(--colour-section);
+    padding-bottom: .4rem;
+    margin: .5rem 0 .1rem;
+}
+
+.diagnosis-block {
+    border-left: 2px solid var(--colour-ui-primary);
+    padding-left: 0.8rem;
+    margin: 0.3rem 0 0.9rem;
+}
+
+.symptom-item { margin-bottom: 0.55rem; }
+
+.symptom-item:last-child { margin-bottom: 0; }
+
+.symptom-title {
+    font-size: .82rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.symptom-body {
+    font-size: .78rem;
+    color: var(--colour-label);
+    line-height: 1.6;
+    margin-top: .15rem;
+}
+
+.summary-readings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem 1.1rem;
+    font-size: .8rem;
+    border-top: 1px solid var(--colour-border);
+    border-bottom: 1px solid var(--colour-border);
+    padding: .45rem .1rem;
+    margin: .4rem 0;
+}
+
+.sr-label {
+    font-size: .7rem;
+    color: var(--colour-label);
+    white-space: nowrap;
+    letter-spacing: .03em;
+}
+
+.sr-item { white-space: nowrap; }
+
+.colour-ground { color: var(--colour-ground); }
+
+.colour-vce { color: var(--colour-vce); }
+
+.working-line.step {
+    margin-top: .5rem;
+    padding-top: .5rem;
+    border-top: 1px solid var(--colour-border);
+    font-size: .85rem;
+}
+
+.colour-cap { color: var(--colour-capacitor-labels); }
+
+.colour-signal { color: var(--colour-signal); }
+
+.colour-diode { color: var(--colour-diode-labels); }
+
+.opt-content {
+    display: flex;
+    flex-direction: column;
+    gap: .18rem;
+    flex: 1;
+}
+
+.opt-label { line-height: 1.4; }
+
+.opt-sub { font-size: .72rem; color: var(--colour-label); }
+
+.option-btn.selected .opt-sub, .option-btn.correct .opt-sub, .option-btn.wrong .opt-sub { color: inherit; opacity: .75; }
+
+.scope-wrap {
+    margin-bottom: .6rem;
+    border: 1px solid var(--colour-border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+}
+
+.scope-legend {
+    display: flex;
+    gap: 1.2rem;
+    padding: .3rem .5rem;
+    background: rgba(var(--colour-label-rgb), .08);
+    border-top: 1px solid var(--colour-border);
+    font-size: .68rem;
+}
+
+.scope-legend-ch {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+}
+
+.scope-legend-line { width: 18px; height: 2px; }
+
+.option-btn.missed {
+    border-color: var(--colour-ui-restart);
+    background: rgba(var(--colour-ui-restart-rgb), .08);
+    color: var(--colour-ui-restart);
+}
+
+.bits-table { width: 100%; border-collapse: collapse; }
+
+.bits-table th, .bits-table td {
+    border: 1px solid var(--colour-border);
+    padding: .55rem .4rem;
+    text-align: center;
+    font-size: .82rem;
+    font-family: var(--font-mono);
+}
+
+.bits-table thead th {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: .05em;
+    color: var(--colour-ui-primary);
+    background: rgba(var(--colour-ui-primary-rgb), .06);
+}
+
+.bits-table tbody td:first-child {
+    font-weight: 700;
+    color: var(--colour-text);
+    background: rgba(var(--colour-label-rgb), .04);
+}
+
+.bits-cell {
+    cursor: pointer;
+    user-select: none;
+    font-weight: 700;
+    font-size: .95rem;
+    transition: background .15s, color .15s;
+}
+
+.bits-cell:hover:not(.correct):not(.wrong) { background: rgba(var(--colour-ui-primary-rgb), .1); }
+
+.bits-cell.correct {
+    background: rgba(var(--colour-ui-correct-rgb), .12);
+    color: var(--colour-ui-correct);
+    cursor: default;
+}
+
+.bits-cell.wrong {
+    background: rgba(var(--colour-ui-wrong-rgb), .12);
+    color: var(--colour-ui-wrong);
+    cursor: default;
+}
+
+/* kind:'switches' — a row of individual toggle-switch pills, one per bit
+   (e.g. a BCD input). Same border/bg tokens as .option-btn/.bits-cell,
+   not a bespoke component, so it reads as part of the same answer-input
+   family everywhere else in the quiz engine. */
+.switch-row {
+    display: flex;
+    justify-content: center;
+    gap: .6rem;
+    flex-wrap: wrap;
+    margin: 1rem 0;
+}
+
+.switch-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .3rem;
+    min-width: 56px;
+    padding: .6rem .5rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--colour-border);
+    background: rgba(var(--colour-label-rgb), .04);
+    color: var(--colour-text);
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: border-color .15s, background .15s, color .15s;
+}
+
+.switch-btn:hover:not(:disabled) {
+    border-color: rgba(var(--colour-ui-primary-rgb), .4);
+    background: rgba(var(--colour-ui-primary-rgb), .05);
+}
+
+.switch-btn .switch-label {
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    color: var(--colour-label);
+}
+
+.switch-btn .switch-value {
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.switch-btn.on {
+    border-color: rgba(var(--colour-ui-primary-rgb), .6);
+    background: rgba(var(--colour-ui-primary-rgb), .1);
+    color: var(--colour-ui-primary);
+}
+
+.switch-btn.correct {
+    border-color: var(--colour-ui-correct);
+    background: rgba(var(--colour-ui-correct-rgb), .1);
+    color: var(--colour-ui-correct);
+    cursor: default;
+}
+
+.switch-btn.wrong {
+    border-color: var(--colour-ui-wrong);
+    background: rgba(var(--colour-ui-wrong-rgb), .1);
+    color: var(--colour-ui-wrong);
+    cursor: default;
+}
+
+/* Clickable table-column-header answer mechanic (originated in
+   digital_review_quiz_1_part1.html's Q10/Q14/Q18-20, promoted here so any
+   quiz can reuse it): the column headings themselves ARE the multi- or
+   single-select options — no separate button list. Any table tagged
+   class="col-answer-table" gets this styling; the page's own RENDER_EXTRA
+   hook is still responsible for toggling these classes onto th.col-select
+   (and the matching td.col-cell in that column) from Q[cur].sel/cor on
+   every render — see that file's own comment for the exact JS pattern. */
+.col-answer-table th.col-select { cursor: pointer; transition: background .15s, color .15s; user-select: none; }
+.col-answer-table th.col-select:hover:not(.correct):not(.wrong):not(.missed):not(.dimmed) {
+    background: rgba(var(--colour-ui-primary-rgb), .08);
+    color: var(--colour-ui-primary);
+}
+.col-answer-table th.col-select.selected {
+    background: rgba(var(--colour-ui-primary-rgb), .12);
+    color: var(--colour-ui-primary);
+}
+.col-answer-table th.col-select.correct {
+    background: rgba(var(--colour-ui-correct-rgb), .12);
+    color: var(--colour-ui-correct);
+}
+.col-answer-table th.col-select.wrong {
+    background: rgba(var(--colour-ui-wrong-rgb), .12);
+    color: var(--colour-ui-wrong);
+}
+.col-answer-table th.col-select.missed {
+    background: rgba(var(--colour-ui-restart-rgb), .12);
+    color: var(--colour-ui-restart);
+}
+.col-answer-table th.col-select.dimmed { opacity: .45; cursor: default; }
+
+/* Whole-column highlight — the same state classes as th.col-select,
+   applied to that column's <td> cells too, just without the pointer
+   cursor/hover since the cells themselves aren't clickable. */
+.col-answer-table td.col-cell.selected { background: rgba(var(--colour-ui-primary-rgb), .12); }
+.col-answer-table td.col-cell.correct { background: rgba(var(--colour-ui-correct-rgb), .12); }
+.col-answer-table td.col-cell.wrong { background: rgba(var(--colour-ui-wrong-rgb), .12); }
+.col-answer-table td.col-cell.missed { background: rgba(var(--colour-ui-restart-rgb), .12); }
+.col-answer-table td.col-cell.dimmed { opacity: .45; }
+
+/* Non-selectable "given" columns (e.g. a truth table's own input columns)
+   — shaded to read as fixed reference data, distinct from the clickable
+   answer columns. */
+.col-answer-table th.static-col, .col-answer-table td.static-col {
+    background: rgba(var(--colour-label-rgb), .1);
+    color: var(--colour-label);
+}
+
+/* Mobile-only 3-column card reflow — opt-in via a SECOND class,
+   col-answer-grid, alongside col-answer-table (see digital_review_
+   quiz_1_part1.html's Q14 for the reference use). Only for tables with
+   exactly one data row and one value per column (e.g. "click every
+   Boolean expression below that's wrong") — a single long expression
+   per column wraps badly once squeezed into 1/6th of a phone's width in
+   a horizontally-scrolled row. Genuine multi-row tables (truth tables,
+   spec-comparison tables) must NOT get this class — they still need
+   real table rows and stay on the horizontal-scroll fallback instead.
+   thead/tbody/tr get display:contents (drops their own box, promotes
+   the th/td cells to be direct grid children); nth-child then places
+   each of the (always exactly 6) th/td pairs as a 2-row "card" — header
+   above its own value — snaking through a 3-column grid (2 rows of 3
+   cards). */
+@media (max-width: 480px) {
+    .col-answer-table.col-answer-grid,
+    .col-answer-table.col-answer-grid thead,
+    .col-answer-table.col-answer-grid tbody,
+    .col-answer-table.col-answer-grid tr {
+        display: contents;
+    }
+    .col-answer-table.col-answer-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: .5rem .4rem;
+    }
+    .col-answer-table.col-answer-grid th.col-select:nth-child(1) { grid-area: 1 / 1; }
+    .col-answer-table.col-answer-grid th.col-select:nth-child(2) { grid-area: 1 / 2; }
+    .col-answer-table.col-answer-grid th.col-select:nth-child(3) { grid-area: 1 / 3; }
+    .col-answer-table.col-answer-grid th.col-select:nth-child(4) { grid-area: 3 / 1; }
+    .col-answer-table.col-answer-grid th.col-select:nth-child(5) { grid-area: 3 / 2; }
+    .col-answer-table.col-answer-grid th.col-select:nth-child(6) { grid-area: 3 / 3; }
+    .col-answer-table.col-answer-grid tbody td:nth-child(1) { grid-area: 2 / 1; }
+    .col-answer-table.col-answer-grid tbody td:nth-child(2) { grid-area: 2 / 2; }
+    .col-answer-table.col-answer-grid tbody td:nth-child(3) { grid-area: 2 / 3; }
+    .col-answer-table.col-answer-grid tbody td:nth-child(4) { grid-area: 4 / 1; }
+    .col-answer-table.col-answer-grid tbody td:nth-child(5) { grid-area: 4 / 2; }
+    .col-answer-table.col-answer-grid tbody td:nth-child(6) { grid-area: 4 / 3; }
+}
+
+/* th.col-drop — a kind:'match' variant of the same idea: the table's own
+   column headings double as the match DROP TARGETS instead of the
+   standard #matchColumns box grid (hidden entirely on pages that use
+   this). Mirrors .match-column/.match-col-title/.droppable's look below
+   so it reads as the same interaction, just relocated into a real table
+   header — see digital_review_quiz_1_part1.html's Q27 for the reference
+   RENDER_EXTRA implementation (assignToColumn()/unassignItem() called
+   unmodified from a click on the th instead of a .match-column div). */
+.col-answer-table th.col-drop {
+    cursor: pointer;
+    vertical-align: top;
+    padding-top: .5rem;
+    transition: background .15s;
+}
+.match-col-title-mini {
+    font-family: var(--font-heading);
+    font-variant-numeric: lining-nums;
+    font-size: .62rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--colour-label);
+    margin-bottom: .35rem;
+}
+.match-col-slot {
+    min-height: 1.8rem;
+    min-width: 0;
+}
+.match-col-slot .match-chip { width: 100%; min-width: 0; }
+.col-answer-table th.col-drop.droppable { background: rgba(var(--colour-ui-primary-rgb), .1); }
+.col-answer-table th.col-drop.droppable .match-col-title-mini {
+    color: var(--colour-ui-primary);
+    animation: matchTitlePulse 1.1s ease-in-out infinite;
+}
+
+/* Click-a-region-of-the-diagram-itself answer mechanic (originated in
+   digital_review_quiz_1_part1.html's Q29 — 4 separate <use> instances,
+   one per selectable sub-circuit, each independently clickable since a
+   single <use href="#wholeDiagram"> instance's referenced content can't
+   be addressed individually). A coloured drop-shadow glow is used for
+   state instead of recolouring, since this kind of diagram's own
+   strokes are usually already explicit (var(--colour-series) etc.) and
+   won't take an inherited override. */
+.circuit-select { cursor: pointer; transition: filter .15s, opacity .15s; }
+.circuit-select:hover:not(.correct):not(.wrong):not(.missed):not(.dimmed) {
+    filter: drop-shadow(0 0 6px var(--colour-ui-primary));
+}
+.circuit-select.selected { filter: drop-shadow(0 0 6px var(--colour-ui-primary)); }
+.circuit-select.correct { filter: drop-shadow(0 0 8px var(--colour-ui-correct)); }
+.circuit-select.wrong { filter: drop-shadow(0 0 8px var(--colour-ui-wrong)); }
+.circuit-select.missed { filter: drop-shadow(0 0 8px var(--colour-ui-restart)); }
+.circuit-select.dimmed { opacity: .4; }
+
+/* .circuit-select-bg — a real sibling rect (NOT inside the <use>'s own
+   shadow tree, so plain descendant selectors can actually reach it,
+   unlike anything drawn inside the referenced circuit itself) that
+   shades the WHOLE loop's footprint on selection, not just its thin wire
+   strokes. The drop-shadow filter above traces alpha, so it was nearly
+   invisible against a loop that's otherwise just unfilled 2px lines —
+   especially at phone size, in either theme. This fills a solid, clearly
+   visible block behind the whole circuit instead; the drop-shadow glow
+   stays layered on top as a subtle edge accent. */
+.circuit-select-bg { fill: transparent; transition: fill .15s; }
+.circuit-select:hover:not(.correct):not(.wrong):not(.missed):not(.dimmed) .circuit-select-bg {
+    fill: rgba(var(--colour-ui-primary-rgb), .1);
+}
+.circuit-select.selected .circuit-select-bg { fill: rgba(var(--colour-ui-primary-rgb), .16); }
+.circuit-select.correct .circuit-select-bg { fill: rgba(var(--colour-ui-correct-rgb), .18); }
+.circuit-select.wrong .circuit-select-bg { fill: rgba(var(--colour-ui-wrong-rgb), .18); }
+.circuit-select.missed .circuit-select-bg { fill: rgba(var(--colour-ui-restart-rgb), .18); }
+
+.match-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: .8rem;
+}
+
+.match-pool-row {
+    display: flex;
+    align-items: stretch;
+    gap: .5rem;
+}
+
+.match-pool-arrow {
+    flex: 0 0 auto;
+    width: 1.1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    line-height: 1;
+    color: var(--colour-ui-primary);
+    opacity: 0;
+    transition: opacity .15s;
+    pointer-events: none;
+}
+
+.match-pool-row.needs-pick .match-pool-arrow {
+    opacity: 1;
+    animation: matchPoolArrowNudge .8s ease-in-out infinite;
+}
+
+@keyframes matchPoolArrowNudge {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(4px); }
+}
+
+.match-pool {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: .5rem;
+    padding: .7rem;
+    background: rgba(var(--colour-label-rgb), .05);
+    border: 2px dashed var(--colour-border);
+    border-radius: var(--radius-lg);
+    min-height: 3rem;
+    transition: border-color .15s, background .15s;
+}
+
+.match-pool.needs-pick {
+    border-color: var(--colour-ui-primary);
+    border-style: solid;
+    background: rgba(var(--colour-ui-primary-rgb), .06);
+    animation: matchPoolPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes matchPoolPulse {
+    0%, 100% { box-shadow: var(--glow-match-pool-weak); }
+    50% { box-shadow: var(--glow-match-pool-strong); }
+}
+
+.match-chip {
+    padding: .4rem .8rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--colour-border);
+    background: rgba(var(--colour-label-rgb), .06);
+    color: var(--colour-text);
+    font-family: var(--font-body);
+    font-size: .78rem;
+    cursor: pointer;
+    transition: border-color .15s, background .15s, box-shadow .15s;
+}
+
+.match-chip:hover:not(:disabled) { border-color: rgba(var(--colour-ui-primary-rgb), .5); }
+
+.match-chip:disabled:not(.correct):not(.wrong) { opacity: .35; cursor: default; }
+
+.order-chip { display: flex; align-items: center; width: 100%; text-align: left; padding: .35rem .5rem; white-space: nowrap; }
+.order-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 1.6em; height: 1.6em; margin-right: .5em; flex: none;
+    border-radius: 50%; border: 1px dashed var(--colour-border);
+    font-size: .78em; font-weight: 700; color: var(--colour-label);
+    vertical-align: middle;
+}
+.order-num.set { background: var(--colour-ui-primary); border: 1px solid transparent; color: #fff; }
+
+.match-chip.picked {
+    border-color: var(--colour-ui-primary);
+    background: rgba(var(--colour-ui-primary-rgb), .12);
+    box-shadow: 0 0 8px rgba(var(--colour-ui-primary-rgb), .3);
+}
+
+:root[data-theme="light"] .match-chip.picked { box-shadow: none; }
+
+.match-chip.correct {
+    border-color: var(--colour-ui-correct);
+    background: rgba(var(--colour-ui-correct-rgb), .1);
+    color: var(--colour-ui-correct);
+    cursor: default;
+}
+
+.match-chip.wrong {
+    border-color: var(--colour-ui-wrong);
+    background: rgba(var(--colour-ui-wrong-rgb), .1);
+    color: var(--colour-ui-wrong);
+    cursor: default;
+}
+
+/* Checked with nothing placed: dashed outline marks "unassigned", on top of
+   the .wrong colours (match chips/placeholders, bits/truth cells, fill slots). */
+.match-chip.unassigned { border-style: dashed; font-style: italic; font-size: .72rem; padding-inline: .35rem; overflow-wrap: anywhere; }
+.bits-cell.unassigned { font-weight: 400; }
+.unassigned { outline: 1px dashed var(--colour-ui-wrong); outline-offset: -3px; }
+.match-chip.unassigned { outline: none; }
+
+.match-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .8rem;
+}
+
+.match-column {
+    min-width: 0;
+    border: 2px solid var(--colour-border);
+    border-radius: var(--radius-lg);
+    padding: .6rem;
+    min-height: 8rem;
+    background: rgba(var(--colour-label-rgb), .04);
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+}
+
+.match-col-arrow {
+    text-align: center;
+    font-size: 1rem;
+    line-height: 1rem;
+    height: 1rem;
+    color: var(--colour-ui-primary);
+    opacity: 0;
+    transition: opacity .15s;
+    pointer-events: none;
+}
+
+.match-column.droppable .match-col-arrow {
+    opacity: 1;
+    animation: matchArrowBounce .8s ease-in-out infinite;
+}
+
+@keyframes matchArrowBounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+}
+
+.match-col-title {
+    font-family: var(--font-heading);
+    font-variant-numeric: lining-nums;
+    font-size: .68rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--colour-label);
+    margin-bottom: .5rem;
+    text-align: center;
+    padding: .35rem .5rem;
+    border: 1px solid var(--colour-border);
+    border-radius: var(--radius-sm);
+    transition: border-color .15s, background .15s, box-shadow .15s, color .15s;
+}
+
+.match-column.droppable .match-col-title {
+    border-color: var(--colour-ui-primary);
+    background: rgba(var(--colour-ui-primary-rgb), .12);
+    color: var(--colour-ui-primary);
+    animation: matchTitlePulse 1.1s ease-in-out infinite;
+}
+
+@keyframes matchTitlePulse {
+    0%, 100% { box-shadow: var(--glow-match-title-weak); }
+    50% { box-shadow: var(--glow-match-title-strong); }
+}
+
+.match-col-items {
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+    min-height: 2rem;
+    min-width: 0;
+}
+
+.match-col-items .match-chip { width: 100%; min-width: 0; text-align: left; }
+
+/* Match-chip variant for shape pool items (an SVG icon chip needs less
+   padding around it than a text label does) — was duplicated verbatim in
+   digital_knowledge_logic_gates.html and digital_review_quiz_1_part1.html
+   before being centralised here. */
+.match-chip-shape { padding: .15rem .3rem; }
+.match-col-items .match-chip-shape { width: auto; margin: 0 auto; }
+
+.shape-cell-text {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 72px;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: .92rem;
+    letter-spacing: .03em;
+    color: var(--colour-text);
+    text-align: center;
+    padding: .3rem;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    hyphens: auto;
+}
+
+.shape-cell.selected .shape-cell-text { color: var(--colour-ui-primary); }
+
+.shape-cell.correct .shape-cell-text { color: var(--colour-ui-correct); }
+
+.shape-cell.wrong .shape-cell-text { color: var(--colour-ui-wrong); }
+
+.shape-cell.missed .shape-cell-text { color: var(--colour-ui-restart); }
+
+/* ── Mock datasheet excerpt — an ORIGINAL, fictionally-branded panel styled
+   like a generic manufacturer datasheet (header + package/pinout diagrams +
+   legend), used where a question wants students to read a pinout from a
+   reference rather than being told it directly. Not a copy of any real
+   manufacturer's document — the tabular "ratings/characteristics" layout
+   this mimics is an industry-wide, functional convention, not one company's
+   protected expression. ── */
+.mock-datasheet {
+    font-weight: normal;
+    font-size: .72rem;
+    line-height: 1.5;
+    text-transform: none;
+    letter-spacing: normal;
+    color: var(--colour-text);
+    background: var(--colour-panel);
+    border: 1px solid var(--colour-ui-primary);
+    border-radius: var(--radius-lg);
+    padding: .8rem 1rem;
+    margin-top: .75rem;
+}
+
+.mock-datasheet-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .3rem .8rem;
+    border-bottom: 1px solid var(--colour-ui-primary);
+    padding-bottom: .4rem;
+    margin-bottom: .6rem;
+}
+
+.mock-datasheet-brand {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: .06em;
+    color: var(--colour-text-strong);
+    font-size: .78rem;
+}
+
+.mock-datasheet-partno {
+    font-family: var(--font-mono);
+    font-size: .66rem;
+    color: var(--colour-label);
+}
+
+.mock-datasheet-diagrams {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .6rem;
+    align-items: start;
+    margin-bottom: .6rem;
+}
+
+.mock-datasheet-diagram-col { min-width: 0; text-align: center; }
+
+.mock-datasheet-diagram-col svg { display: block; margin: 0 auto; }
+
+.mock-datasheet-caption {
+    font-size: .6rem;
+    color: var(--colour-label);
+    margin-top: .3rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+.mock-datasheet-legend { font-size: .68rem; }
+
+.site-copyright {
+    margin: 3rem auto 1.5rem;
+    padding: 0 1rem;
+    text-align: center;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-size: 0.7rem;
+    color: var(--colour-label);
+    opacity: 0.8;
+}
+
+.site-copyright a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+.theme-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .45rem .9rem;
+    font-family: var(--font-body);
+    font-size: .8rem;
+    font-weight: 600;
+    line-height: 1;
+    background: var(--colour-panel);
+    border: 1px solid var(--colour-border);
+    border-radius: 999px;
+    color: var(--colour-text-strong);
+    cursor: pointer;
+    box-shadow: var(--shadow-card);
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.theme-toggle:hover { border-color: var(--colour-ui-primary); }
+
+/* Fallback ONLY for pages with no #crumb to sit inline next to — position
+   is all this needs to override now that the button sizes itself from
+   its own padding/content rather than a fixed circle diameter. */
+.theme-toggle.theme-toggle-fixed {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    z-index: 500;
+}
+
+/* Each state (sun+"Light Mode", moon+"Dark Mode") is one element so the
+   icon and its label move as a unit — shows the mode you'd SWITCH TO,
+   not the current one. */
+.theme-toggle-state { display: inline-flex; align-items: center; gap: .4rem; }
+.theme-toggle-icon { font-size: 1.1rem; line-height: 1; }
+
+.theme-toggle-state-moon { display: none; }
+
+:root[data-theme="light"] .theme-toggle-state-sun { display: none; }
+
+:root[data-theme="light"] .theme-toggle-state-moon { display: inline-flex; }
+
+@media (min-width: 900px) {
+  .quiz-wrap { display: grid; grid-template-columns: minmax(340px, 52%) 1fr; gap: 1.2rem; align-items: start; }
+  .circuit-col { order: 0; position: sticky; top: 1.5rem; }
+  /* A tall circuit filling the column width would run off the bottom of the
+     screen; cap its height so it shrinks (centred, still sharp) to fit. The
+     16rem leaves room for the page header above the panel (crumb, title,
+     subtitle — about 230px down to the drawing), so the whole circuit shows
+     on first load without scrolling or browser zoom. */
+  .circuit-col .circuit-panel svg { max-height: calc(100vh - 16rem); }
+  .questions-col { order: 0; min-width: 0; }
+  .questions-col .card { padding: 1rem 1.1rem; }
+  .questions-col .option-btn { padding: .5rem .7rem; font-size: .76rem; }
+  .questions-col .q-text { font-size: .86rem; }
+  .questions-col .result-banner { font-size: .72rem; padding: .5rem .8rem; }
+  .questions-col .btn { font-size: .64rem; }
+  .questions-col .working-box { padding: .85rem 1rem; }
+  .questions-col .options { gap: .4rem; }
+  /* leftPanel:'none' questions collapse to a single centred column */
+  .quiz-wrap.single-col { grid-template-columns: 1fr; }
+  .quiz-wrap.single-col .questions-col { max-width: 700px; margin: 0 auto; width: 100%; }
+
+  /* When a page HAS a .mode-toggle as a DIRECT CHILD of .quiz-wrap (a
+     sibling of circuit-col/questions-col, NOT nested inside circuit-col —
+     see coupling_circuit_analysis.html), give it its own row above
+     circuit-col in the left column, with questions-col spanning both rows
+     on the right. The child combinator (:has(> .mode-toggle), not the
+     bare descendant :has(.mode-toggle)) matters here: several older
+     quizzes (bjt_npn_voltage_divider.html and its siblings in
+     bjt/biasing_circuits/, plus a couple of the reviews/ worksheets)
+     already have a .mode-toggle, but nested INSIDE circuit-col, same
+     structure this file used to have before being restructured for this
+     exact reason. grid-area only affects DIRECT grid items, so on those
+     pages a nested .mode-toggle contributes nothing to the "mode" area —
+     with the bare descendant selector, :has() would still match (it looks
+     at descendants, not just children), defining the extra row/area
+     anyway with nothing placed in it, leaving an empty gap above their
+     circuit diagram. The child combinator makes this rule apply ONLY to
+     pages actually restructured to match (right now just this one) —
+     every other quiz-wrap, mode-toggle or not, is completely unaffected.
+     The three grid-area assignments themselves are ALSO scoped inside
+     this same :has() block, not applied unconditionally — a distinct
+     custom-ident grid-area on several different elements implicitly
+     defines its own named grid line pair even with no grid-template-areas
+     to match against, and it turns out (verified: caused a real 2-column
+     -> 4-column-with-two-0px-phantom-columns regression on the OLD-pattern
+     pages before this was scoped) that's NOT a safe no-op the way
+     "falls back to auto placement" made it sound like it should be. */
+  .quiz-wrap:has(> .mode-toggle) {
+    grid-template-areas: "mode questions" "circuit questions";
+    /* min-content pins the mode row to the toggle's own height. Without it the tall
+       questions-col, which spans both rows, spreads its extra height across BOTH auto
+       rows, pushing the circuit down and leaving its sticky travel almost nothing to
+       move in. 1fr gives the circuit row all the remaining height, so the circuit
+       stays in view beside the worked solution as the page scrolls. */
+    grid-template-rows: min-content 1fr;
+  }
+  .quiz-wrap:has(> .mode-toggle) > .circuit-col { grid-area: circuit; }
+  .quiz-wrap:has(> .mode-toggle) > .questions-col { grid-area: questions; }
+  .quiz-wrap:has(> .mode-toggle) > .mode-toggle { grid-area: mode; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   Waveform builder — shared with assets/waveform-builder.js. First used
+   by UEEEC0069/exercises/digital_flip_flop_diagram.html (SR-latch Q
+   construction); S/R/Q colours reuse the existing input-A/input-B/output-Z
+   convention from the truth-table/logic-gate files.
+   ══════════════════════════════════════════════════════════════════════ */
+.wb-track-row { display: flex; align-items: center; gap: .7rem; margin-bottom: .5rem; }
+.wb-track-row:last-child { margin-bottom: 0; }
+.wb-track-label {
+  width: 1.4rem; flex: none; text-align: center; font-weight: 700;
+  font-size: .95rem; color: var(--colour-text-strong);
+}
+.wb-track-row svg { flex: 1; min-width: 0; width: 100%; height: auto; display: block; overflow: visible; }
+
+.wb-grid-line { stroke: rgba(var(--colour-label-rgb), .18); stroke-width: 1; }
+.wb-grid-baseline { stroke: rgba(var(--colour-label-rgb), .4); }
+
+.wb-track-path { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.wb-track-path.wb-track-s { stroke: var(--colour-input-a); }
+.wb-track-path.wb-track-r { stroke: var(--colour-input-b); }
+.wb-track-path.wb-track-p { stroke: var(--colour-jfet); }
+.wb-track-path.wb-track-c { stroke: var(--colour-bjt); }
+.wb-track-path.wb-track-clk { stroke: var(--colour-switch); }
+.wb-track-path.wb-track-d { stroke: var(--colour-input-a); }
+
+.wb-progress-shade { fill: var(--colour-ui-primary); opacity: .1; }
+.wb-q-path { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.wb-q-path.wb-col-building { stroke: var(--colour-output-z); }
+.wb-q-path.wb-col-correct { stroke: var(--colour-ui-correct); }
+.wb-q-path.wb-col-wrong { stroke: var(--colour-ui-wrong); }
+
+.wb-palette { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.wb-piece-btn {
+  display: flex; flex-direction: column; align-items: center; gap: .15rem;
+  background: rgba(var(--colour-label-rgb), .08);
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius-lg);
+  padding: .45rem .6rem;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.wb-piece-btn:hover:not(:disabled) { border-color: var(--colour-ui-primary); background: rgba(var(--colour-ui-primary-rgb), .12); }
+.wb-piece-btn:disabled { opacity: .3; cursor: default; }
+.wb-piece-icon { width: 40px; height: 28px; overflow: visible; }
+.wb-piece-icon line, .wb-piece-icon polyline {
+  fill: none; stroke: var(--colour-output-z); stroke-width: 2.5;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.wb-piece-label { font-size: .62rem; letter-spacing: .04em; color: var(--colour-label); text-transform: uppercase; }
+
+@media (max-width: 480px) {
+  .wb-track-label { width: 1.1rem; font-size: .8rem; }
+  .wb-piece-btn { padding: .35rem .45rem; }
+  .wb-piece-icon { width: 32px; height: 24px; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   Print Worksheet — see quiz-engine.js's own buildPrintWorksheet() for
+   the JS half (opt-in: a page adds a #printWorksheet div as a DIRECT
+   CHILD of <body>, plus a "Print Worksheet" button calling
+   buildPrintWorksheet() then window.print()). First used by
+   coupling/basics/coupling_circuit_analysis.html.
+
+   .print-only is invisible on screen and shown ONLY in print (or Print
+   Preview) — the reverse of quiz-common.css's usual classes. On screen,
+   #printWorksheet just sits there empty/hidden; nothing about it is
+   visible until printing actually happens.
+   ══════════════════════════════════════════════════════════════════════ */
+.print-only { display: none; }
+
+@media print {
+  @page { margin: 1.5cm; }
+
+  /* Force light/white regardless of whichever theme is active on screen
+     — printing the dark theme's near-black background under white text
+     would waste ink and (worse) print pages of near-invisible text if a
+     printer/PDF renderer drops the background fill. Only the STRUCTURAL
+     variables are forced; the semantic accent colours (colour-voltage,
+     colour-resistor, colour-gain, etc) are left as whichever theme is
+     active — both this project's light AND dark accent palettes are
+     vivid/mid-saturation, not pale, so either reads fine on white paper
+     without needing every single accent variable duplicated here too. */
+  :root {
+    --colour-bg: #ffffff;
+    --colour-panel: #ffffff;
+    --circuit-opacity: 0%;   /* plain white circuits on paper */
+    --colour-text: #000000;
+    --colour-text-strong: #000000;
+    --colour-border: #999999;
+    --colour-label: #444444;
+    /* the dark theme's silver fuse would be too pale on paper */
+    --colour-fuse: #475569;
+    --colour-fuse-labels: #475569;
+  }
+
+  /* #printWorksheet must be a direct child of <body> (see quiz-engine.js's
+     own comment on buildPrintWorksheet()) — this hides every OTHER direct
+     child (header, breadcrumb, theme toggle, the whole interactive
+     .quiz-wrap, the zoom modal, everything) in one rule, so no page needs
+     to hand-tag its own interactive chrome with a .no-print class. */
+  body > *:not(#printWorksheet) { display: none !important; }
+  body { background: #fff; }
+
+  #printWorksheet {
+    display: block !important;
+    color: #000;
+    font-family: var(--font-mono, 'Share Tech Mono', monospace);
+  }
+  #printWorksheet h1 { font-size: 1.3rem; margin: 0 0 .3rem; }
+  #printWorksheet .print-subtitle { font-size: .8rem; color: #444; margin-bottom: 1rem; }
+
+  #printWorksheet .print-circuit { margin-bottom: 1.5rem; }
+  #printWorksheet .print-circuit-label { font-weight: bold; font-size: .8rem; margin-bottom: .3rem; }
+  #printWorksheet .print-circuit svg { width: 100%; height: auto; max-height: 9cm; }
+  #printWorksheet .print-question .print-circuit { margin: .4rem 0 .4rem 1rem; }
+  #printWorksheet .print-question .print-circuit svg { width: 9cm; max-width: 100%; max-height: 5cm; }
+
+  #printWorksheet .print-question { margin-bottom: 1rem; page-break-inside: avoid; font-size: .9rem; }
+  #printWorksheet .print-qnum { font-weight: bold; }
+  #printWorksheet .print-options { margin: .3rem 0 0 1.5rem; }
+  /* Blank ruled lines, not multiple-choice options — the printed
+     worksheet is for working the calculation out on paper, not picking
+     an answer (that's what the on-screen quiz is for). Same count and
+     roughly the same height as the on-screen options they replace (one
+     line + margin each), so a question that had 4 options still gets
+     roughly the same amount of writing space it always did. */
+  #printWorksheet .print-blank-line { height: 1.1rem; margin-bottom: .25rem; border-bottom: 1px solid #999; max-width: 500px; }
+
+  /* Answer areas generated by printAnswerArea() in quiz-engine.js */
+  #printWorksheet .print-choices { margin: .35rem 0 0 1rem; }
+  #printWorksheet .print-choice { margin: .2rem 0; }
+  #printWorksheet .print-box { display: inline-block; width: .8rem; height: .8rem; border: 1px solid #000; margin-right: .4rem; vertical-align: -.1rem; }
+  #printWorksheet .print-shape { width: 2.6cm; height: 1.8cm; vertical-align: middle; }
+  #printWorksheet .print-table { border-collapse: collapse; margin: .4rem 0 0 1rem; }
+  #printWorksheet .print-table th, #printWorksheet .print-table td { border: 1px solid #000; padding: .25rem .6rem; text-align: center; min-width: 1.6rem; }
+  #printWorksheet .print-cell { min-width: 2.2rem; height: 1.2rem; }
+  #printWorksheet .print-tall { height: 4cm; min-width: 3cm; }
+  #printWorksheet .print-pool { margin: .4rem 0 .4rem 1rem; display: flex; flex-wrap: wrap; gap: .4rem; }
+  #printWorksheet .print-term { border: 1px solid #000; border-radius: 4px; padding: .15rem .5rem; }
+  #printWorksheet .print-slots { margin: .4rem 0 0 1rem; display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
+  #printWorksheet .print-blank-inline { display: inline-block; width: 3cm; border-bottom: 1px solid #000; }
+
+  /* Answer key starts on its own fresh page when printed double-sided or handed out
+     separately. */
+  #printWorksheet .print-answers { page-break-before: always; }
+  #printWorksheet .print-answers h2 { font-size: 1.1rem; margin-bottom: 1rem; }
+  #printWorksheet .print-answer { margin-bottom: 1.1rem; page-break-inside: avoid; font-size: .85rem; }
+  #printWorksheet .print-correct { font-weight: bold; }
+  #printWorksheet .print-working { margin-top: .3rem; }
+  #printWorksheet .answer-key-title { font-weight: bold; margin-top: .3rem; }
+  #printWorksheet .answer-key { margin: .1rem 0 .3rem 1.3rem; }
+
+  /* working-box/working-frac etc are the SAME classes the interactive
+     working-solution HTML already uses (correctExplain()/working() are
+     literally the same functions) — carry just enough of their styling
+     into print so stacked fractions/formula rows/etc still render
+     legibly instead of falling back to unstyled inline text. */
+  #printWorksheet .working-frac { display: inline-flex; flex-direction: column; text-align: center; vertical-align: middle; margin: 0 .2rem; }
+  #printWorksheet .working-frac .num { border-bottom: 1px solid #000; padding: 0 .2rem; }
+  #printWorksheet .working-frac .den { padding: 0 .2rem; }
+  #printWorksheet .working-sqrt { display: inline-flex; vertical-align: middle; }
+  #printWorksheet .working-sqrt .sqrt-body { border-top: 1px solid #000; padding: 0 .2rem; }
+  #printWorksheet .working-formula-row, #printWorksheet .working-line, #printWorksheet .working-step, #printWorksheet .working-total { margin: .2rem 0; }
+
+  /* waveform-builder.js's own buildPrintDiagram() (digital_dtype_preset_
+     clear_diagram.html, digital_flip_flop_nor_nand.html, etc) — the
+     description block reuses whatever page-local class the source element
+     had (e.g. .rule-card), so its own rule-row/legend-row CSS already
+     applies unmodified; only the diagram layout itself is new here. */
+  #printWorksheet .print-description { margin-bottom: 1.2rem; }
+  #printWorksheet .print-diagram-section { page-break-inside: avoid; }
+  /* Second copy of the tracks (the answer key) starts on its own fresh
+     page — same detachable-section pattern as .print-answers
+     above. */
+  #printWorksheet .print-solution { page-break-before: always; }
+  #printWorksheet .print-solution h2 { font-size: 1.1rem; margin-bottom: .8rem; }
+  #printWorksheet .print-wave-row svg { width: 100%; height: auto; display: block; }
+  #printWorksheet .wb-track-label { color: #000; }
+  #printWorksheet .wb-grid-line { stroke: #999; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   Resistor-network worked solutions (resistor quizzes + total-resistance
+   walkthroughs): step labels, labelled formula rows, stacked fractions and
+   the group colour classes .c1…c5 (R1,2,3 / R5,6,7 …), .cs series, .cv
+   voltage, .cr result, .ct total. Scoped to .working-box so other pages' own
+   .step-label etc. are unaffected.
+   ══════════════════════════════════════════════════════════════════════ */
+.working-box .step-label { font-family: var(--font-heading); font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin: 1rem 0 .5rem; padding-bottom: .3rem; border-bottom: 1px solid var(--colour-border); }
+.working-box .step-label:first-of-type { margin-top: 0; }
+.working-box .wline { font-size: .8rem; line-height: 1.7; }
+.working-box .wline.total { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--colour-border); font-size: .85rem; }
+.working-box .wlabel { font-size: .72rem; color: var(--colour-label); margin: .5rem 0 .1rem; }
+.working-box .formula-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; line-height: 1; padding: .5rem 0; font-size: .82rem; }
+.working-box .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 4px; }
+.working-box .frac .num { border-bottom: 1.5px solid currentColor; padding: 0 6px 2px; text-align: center; width: 100%; }
+.working-box .frac .den { padding: 2px 6px 0; text-align: center; width: 100%; }
+.working-box .c1 { color: var(--colour-resistor-combo1); }
+.working-box .c2 { color: var(--colour-resistor-combo2); }
+.working-box .c3 { color: var(--colour-resistor-combo3); }
+.working-box .c4 { color: var(--colour-resistor-combo4); }
+.working-box .c5 { color: var(--colour-resistor-combo5); }
+.working-box .cs { color: var(--colour-series); }
+.working-box .cv { color: var(--colour-red); }
+.working-box .cr { color: var(--colour-ui-correct); }
+.working-box .ct { color: var(--colour-resistor-total); }
+.summary-values { border: 1px solid var(--colour-border); border-radius: 4px; padding: .8rem 1rem; margin-bottom: 1.2rem; font-size: .82rem; line-height: 2.1; }
+.hint-help-btn { display: inline-block; margin-top: .6rem; padding: .45rem .9rem; font-family: 'Share Tech Mono', monospace; font-size: .9rem; font-weight: bold; color: var(--colour-ui-primary); background: rgba(var(--colour-ui-primary-rgb), .08); border: 1px solid var(--colour-ui-primary); border-radius: 4px; cursor: pointer; transition: background .15s, color .15s; }
+.hint-help-btn:hover { background: rgba(var(--colour-ui-primary-rgb), .18); color: var(--colour-ui-correct); }
+
+/* ══════════════════════════════════════════════════════════════════════
+   Meter ghosts — the up/down arrow and delta beside a meter or ammeter in the fault
+   simulators and fault-finding quizzes. Pages only choose the class (ghost-up or
+   ghost-down on the <text>); colours, weight and sizes all live here so every page matches.
+   Markup: <text class="ghost-text ghost-up"><tspan class="ghost-arrow">⬆</tspan>
+           <tspan class="ghost-delta">+0.62V</tspan></text>
+   ══════════════════════════════════════════════════════════════════════ */
+.ghost-text { font-weight: 700; font-family: 'Share Tech Mono', monospace; }
+.ghost-up { fill: var(--colour-ghost-up); }
+.ghost-down { fill: var(--colour-ghost-down); }
+.ghost-arrow { font-size: 18px; }
+.ghost-delta { font-size: 13px; }
+
+</style>
+  
+  <style>
+    .wrap { width: 100%; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: .9rem; }
+    .back-link-row { width: 100%; max-width: 1100px; margin: 0 auto .5rem; text-align: right; }
+    .panel { border: 1px solid var(--colour-border); border-radius: 10px; background: var(--colour-panel); padding: .8rem 1rem; }
+    /* circuit diagram: the quiz pages' see-through circuit panel, with component bodies filled to match (quiz-common.css) */
+    .panel.ckt-panel { background: var(--colour-circuit-bg); --colour-component-fill: var(--colour-circuit-fill); }
+    .panel.ckt-panel { display: flex; flex-direction: column; }
+    .ckt-panel #schSvg { margin: auto; flex: 0 0 auto; }               /* centred across and down the panel */
+    /* circuit-diagram labels, as on the quiz pages (tools/section_quizzes/gen.py) */
+    .ckt-r-label { fill: var(--colour-resistor-labels); font-size: 16px; font-weight: 700; }
+    .ckt-diode-label { fill: var(--colour-diode-labels); font-size: 15px; font-weight: 700; }
+    .ckt-value { fill: var(--colour-text); font-size: 14px; font-weight: 700; }
+    .ckt-pin { fill: var(--colour-label); font-size: 13px; font-weight: 700; }
+    .ckt-rail-label { fill: var(--colour-voltage-label); font-size: 15px; font-weight: 700; }
+    .panel-title { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; color: var(--colour-label); margin-bottom: .5rem; }
+    .intro { font-size: .85rem; line-height: 1.6; color: var(--colour-text); }
+    .intro p { margin: 0 0 .4rem; }
+    .intro p:last-child { margin: 0; }
+    .ctl-row { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; font-size: .8rem; color: var(--colour-label); }
+    .seg-label { font-weight: 700; margin-right: .4rem; color: var(--colour-text); }
+    #bbSvg, #schSvg, #scopeSvg { width: 100%; display: block; font-family: 'Share Tech Mono', monospace; }
+    .wide-ckt #schSvg { width: 100%; max-height: 720px; }                /* the full-width circuit diagram */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+    /* Layout switch: side by side puts the circuit and the breadboard in two columns and widens the page (wide screens only) */
+    .pair { display: flex; flex-direction: column; gap: .9rem; }
+    @media (min-width: 1200px) {
+      body.layout-side .wrap, body.layout-side .back-link-row { max-width: 1800px; }
+      /* left column: the circuit over the scope; right column: the breadboard */
+      body.layout-side .pair { display: grid; grid-template-columns: 2fr 3fr; grid-template-rows: auto 1fr; grid-template-areas: "ckt bb" "scope bb"; align-items: start; }
+      body.layout-side .pair > .ckt-panel { grid-area: ckt; }
+      body.layout-side .pair > .bb-panel { grid-area: bb; }
+      body.layout-side .pair > .scope-panel { grid-area: scope; }
+      body.layout-side .wide-ckt #schSvg { max-height: none; }
+    }
+    @media (max-width: 1199px) { .layout-opt { display: none; } }   /* too narrow for two columns: the switch is hidden */
+    @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
+    .scope-read { font-family: 'Share Tech Mono', monospace; font-size: .85rem; line-height: 1.7; margin-top: .4rem; }
+    .scope-read .ch1 { color: #d4a800; font-weight: 700; }
+    .scope-read .ch2 { color: #1aa3c4; font-weight: 700; }
+    .scope-read .ch3 { color: #e8590c; font-weight: 700; }
+    .scope-read .warn { color: var(--colour-label); font-family: 'Atkinson Hyperlegible Next', sans-serif; font-size: .8rem; line-height: 1.5; display: block; margin-top: .3rem; }
+    .working { font-size: .9rem; line-height: 1.75; }
+    .working .step { padding: .35rem 0; border-bottom: 1px dashed var(--colour-border); }
+    .working .step:last-child { border-bottom: none; }
+    .working .n { display: inline-block; min-width: 1.6rem; color: var(--colour-label); font-weight: 700; }
+    .working .res { font-weight: 700; }
+    .working .sim { color: var(--colour-label); font-size: .8rem; white-space: nowrap; }
+    .working .note { color: var(--colour-label); font-size: .82rem; line-height: 1.6; margin-top: .6rem; }
+    .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; font-size: .85em; margin: 0 .15rem; }
+    .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .2rem; }
+    .v { color: var(--colour-voltage-label); font-weight: 700; }
+    .i { color: var(--colour-current); font-weight: 700; }
+    .r { color: var(--colour-resistor-labels); font-weight: 700; }
+    .d { color: var(--colour-diode); font-weight: 700; }
+    .live-state { font-family: 'Share Tech Mono', monospace; font-size: .85rem; color: var(--colour-text); }
+  </style>
+</head>
+
+<body>
+  <div class="crumb" id="crumb"><a href="./index.html">UEEEC0075</a> / <span>Week 3: Full-Wave Rectifiers</span></div>
+  <header>
+    <h1>Workshop Week 3</h1>
+    <p>Full-Wave Rectifiers · Centre-Tap &amp; Bridge · 1N4004s · 150 Ω Load · Peak, Average &amp; Current · Waveforms</p>
+  </header>
+
+  <div class="back-link-row">
+    <a id="backLink" class="menu-link" href="./index.html">← Menu</a>
+  </div>
+
+  <div class="wrap">
+    <div class="panel intro" id="intro"></div>
+
+    <div class="panel">
+      <div class="ctl-row">
+        <div><span class="seg-label">Circuit</span>
+          <div class="mode-seg" id="segMode" style="display:inline-flex">
+            <button type="button" data-mode="ct" class="active">Centre-tap</button>
+            <button type="button" data-mode="br">Bridge</button>
+          </div>
+        </div>
+        <div class="layout-opt"><span class="seg-label">Layout</span>
+          <div class="mode-seg" id="segLayout" style="display:inline-flex">
+            <button type="button" data-layout="stack" class="active">Stacked</button>
+            <button type="button" data-layout="side">Side by side</button>
+          </div>
+        </div>
+        <div class="mode-seg"><button type="button" id="playBtn">Pause</button></div>
+        <span class="live-state">Slow motion: one 50 Hz cycle every 2 s</span>
+      </div>
+    </div>
+
+    <div class="pair">
+    <div class="panel ckt-panel wide-ckt">
+      <div class="panel-title">Circuit diagram</div>
+      <svg id="schSvg" viewBox="-10 0 680 340" role="img" aria-label="Circuit diagram with the meter readings"></svg>
+    </div>
+
+    <div class="panel bb-panel">
+      <div class="panel-title">On the breadboard</div>
+      <svg id="bbSvg" viewBox="0 0 1000 790" role="img" aria-label="A breadboard full-wave rectifier, centre-tap or bridge, with transformer T1, ammeter A1, a 150 ohm load and voltmeters across the secondary and the load"></svg>
+    </div>
+
+    <div class="panel scope-panel">
+      <div class="panel-title">Oscilloscope (DC coupled, slow motion)</div>
+      <svg id="scopeSvg" viewBox="0 0 1041 360" role="img" aria-label="Oscilloscope: CH1 at X, CH2 the full-wave output"></svg>
+      <div class="scope-read" id="scopeRead"></div>
+    </div>
+    </div>
+
+
+    <div class="panel">
+      <div class="panel-title">Worked calculations</div>
+      <div class="working" id="working"></div>
+    </div>
+  </div>
+
+  <footer>Electronics // Cert III // UEEEC0075</footer>
+
+  <script>Shapes.use('circuit-components', 'diodes-led');</script>
+  <script>
+    function goBack(e) { e.preventDefault(); history.back(); }
+  </script>
+  <script>
+    // ═══════════════════ MODEL ═══════════════════
+    const VRMS = 15, VPK = VRMS * 1.414, F = 50, RL = 150;
+    const IS = 14.11e-9, N = 1.984, VT = 0.025852, RS = 0.03389;          // 1N4004 SPICE model
+    const SLOW = 100;                                                     // slow motion: one 50 Hz cycle takes 2 s
+    let mode = 'ct';                                                      // 'ct' centre-tap, 'br' bridge
+
+    const vs = t => VPK * Math.sin(2 * Math.PI * F * t);                  // X with respect to CT
+    const vd = i => N * VT * Math.log(i / IS + 1) + RS * i;               // one diode's drop at i amps
+    function pathCurrent(v, nd) {                                         // nd diodes + R_L across v volts
+      if (v <= 0) return 0;
+      let lo = 0, hi = v / RL;
+      for (let k = 0; k < 60; k++) {
+        const i = (lo + hi) / 2;
+        if (i * RL + nd * vd(i) > v) hi = i; else lo = i;
+      }
+      return (lo + hi) / 2;
+    }
+    const outCurrent = (t, m = mode) => pathCurrent(Math.abs(vs(t)), m === 'br' ? 2 : 1);
+    // A transformer end against the scope's 0 V: the centre tap, or in the bridge the output's −. v is that end's voltage
+    // across the winding. In the bridge the end sits one diode drop above the load voltage while it drives current,
+    // and one drop below 0 V (D4 or D3) on the other half.
+    function tapV(v, t, m) {
+      if (m === 'ct') return v;
+      const vl = outCurrent(t, m) * RL;
+      return v >= 0 ? (v + vl) / 2 : -(-v - vl) / 2;
+    }
+    const ch1 = (t, m = mode) => tapV(vs(t), t, m);                      // CH1: X
+    const ch3 = (t, m = mode) => tapV(-vs(t), t, m);                     // CH3: Y (centre-tap), or the CT input (bridge)
+    // one cycle, sampled per circuit: what the meters and the scope readouts show
+    const CYC = {};
+    ['ct', 'br'].forEach(m => {
+      const n = 2000; let sumV = 0, sumI = 0, pkOut = 0;
+      for (let k = 0; k < n; k++) {
+        const i = outCurrent(k / n / F, m);
+        sumI += i; sumV += i * RL; pkOut = Math.max(pkOut, i * RL);
+      }
+      CYC[m] = { vAvg: sumV / n, iAvg: sumI / n, pkOut, pkIn: VPK };
+    });
+    const mA = i => (i * 1000).toFixed(2);
+    const volts = v => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
+
+    // ═══════════════════ DRAWING HELPERS ═══════════════════
+    const NS = 'http://www.w3.org/2000/svg';
+    const el = (tag, attrs, parent, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; };
+    const RED = '#d32f2f', BLK = '#2a2a2a', MUTED = '#8a826f', ACX = '#ef6c00', ACY = '#8e44ad', NEG = '#1e63d6';
+    const CH3_C = '#ffa94d', CH3_LEAD = '#e8590c';                       // scope channel 3: orange
+
+    // ═══════════════════ THE BREADBOARD ═══════════════════
+    const P = 36, COLS = 22;
+    const X = c => 170 + c * P;
+    const ROW = { tp: 260, tn: 296, a: 356, b: 392, c: 428, d: 464, e: 500, f: 572, g: 608, h: 644, i: 680, j: 716 };
+    const CY = 536;
+    const bb = document.getElementById('bbSvg');
+    const live = { ds: { ct: {}, br: {} }, grp: {}, flow: { ct: {}, br: {} } };
+
+    function lead(d, colour, parent, w = 5) {
+      el('path', { d, stroke: 'rgba(255,255,255,.45)', 'stroke-width': w + 3, fill: 'none', 'stroke-linecap': 'round' }, parent);
+      return el('path', { d, stroke: colour, 'stroke-width': w, fill: 'none', 'stroke-linecap': 'round' }, parent);
+    }
+    const tip = (x, y, parent) => el('circle', { cx: x, cy: y, r: 5, fill: '#555' }, parent);
+
+    // a digital multimeter: coloured holster (green ammeter, red voltmeter), LCD, mode, and two jacks (red left, COM right).
+    // The jacks face the board: along the bottom for a meter above it, along the top for a meter below it.
+    const METER_EDGE = { A: '#2e9e4f', V: '#d32f2f' };
+    function meter(x, y, name, mode, jacksAt) {
+      const g = el('g', {}, bb), w = 150, h = 150, top = jacksAt === 'top', edge = METER_EDGE[name[0]];
+      const off = top ? 40 : 0;
+      el('rect', { x, y, width: w, height: h, rx: 14, fill: '#2b2f36', stroke: edge, 'stroke-width': 5 }, g);
+      el('text', { x: x + w / 2, y: y + 24 + off, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 'bold', fill: edge }, g, name);
+      el('rect', { x: x + 14, y: y + 34 + off, width: w - 28, height: 48, rx: 4, fill: '#c9d8b4' }, g);
+      const t = el('text', { x: x + w - 22, y: y + 70 + off, 'text-anchor': 'end', 'font-size': 30, 'font-weight': 'bold', fill: '#1b1b1b' }, g, '');
+      el('text', { x: x + w / 2, y: top ? y + 143 : y + 102, 'text-anchor': 'middle', 'font-size': 15, fill: '#e8e8e8' }, g, mode);
+      const jy = top ? y + 22 : y + h - 22;
+      const jr = { x: x + 30, y: jy }, jc = { x: x + w - 30, y: jy };
+      [[jr, '#c62828'], [jc, '#111']].forEach(([j, c]) => el('circle', { cx: j.x, cy: j.y, r: 10, fill: c, stroke: '#bbb', 'stroke-width': 2 }, g));
+      el('text', { x: jr.x + 16, y: jr.y + 4, 'font-size': 11, fill: '#ccc' }, g, mode.includes('mA') ? 'mA' : 'VΩ');
+      el('text', { x: jc.x - 16, y: jc.y + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#ccc' }, g, 'COM');
+      return { lcd: t, red: jr, com: jc };
+    }
+
+    // the bench transformer: a box with a mains lead, and its 15-0-15 V secondary on three terminals: X, CT and Y
+    function benchTransformer(x, y) {
+      const g = el('g', {}, bb);
+      lead(`M ${x + 40},${y} C ${x + 40},${y - 40} ${x + 10},${y - 40} ${x + 10},${y - 70}`, '#555', g, 7);   // mains lead
+      el('text', { x: x + 10, y: y - 78, 'font-size': 14, 'font-weight': 'bold', style: 'fill: var(--colour-text)' }, g, '240 V AC mains');
+      el('rect', { x, y, width: 150, height: 150, rx: 10, fill: '#5b6472', stroke: '#9aa5b5', 'stroke-width': 3 }, g);
+      [0, 1, 2, 3, 4, 5].forEach(k => el('line', { x1: x + 14, y1: y + 46 + k * 9, x2: x + 66, y2: y + 46 + k * 9, stroke: '#3d4450', 'stroke-width': 4 }, g));   // laminations
+      el('text', { x: x + 12, y: y + 26, 'font-size': 16, 'font-weight': 'bold', fill: '#f1f1f1' }, g, 'T1');
+      el('text', { x: x + 75, y: y + 134, 'text-anchor': 'middle', 'font-size': 13, fill: '#e8e8e8' }, g, '240 V : 15-0-15 V');
+      const tx = x + 128, ty = { X: y + 36, CT: y + 71, Y: y + 106 };
+      ['X', 'CT', 'Y'].forEach(k => {
+        el('circle', { cx: tx, cy: ty[k], r: 11, fill: '#e0c046', stroke: '#bbb', 'stroke-width': 2 }, g);
+        el('text', { x: tx - 18, y: ty[k] + 5, 'text-anchor': 'end', 'font-size': 15, 'font-weight': 'bold', fill: '#f1f1f1' }, g, k);
+      });
+      // polarity marks, left of the terminal letters (the leads leave to the right)
+      const mark = (yy, dx) => el('text', { x: tx - dx, y: yy + 7, 'text-anchor': 'end', 'font-size': 22, 'font-weight': 'bold', fill: RED, stroke: '#fff', 'stroke-width': 4, 'paint-order': 'stroke' }, g, '');
+      live.pol = { X: mark(ty.X, 38), CT: mark(ty.CT, 46), Y: mark(ty.Y, 38) };
+      return { X: { x: tx, y: ty.X }, CT: { x: tx, y: ty.CT }, Y: { x: tx, y: ty.Y } };
+    }
+
+    // a 1N4004 lying along a row from column c1 (anode) to c2 (cathode, band), with a live state label above it
+    function diode(g, c1, c2, y, name, m) {
+      const dx1 = X(c1), dx2 = X(c2), dcx = (dx1 + dx2) / 2, w = Math.min(80, dx2 - dx1 - 30);
+      el('path', { d: `M ${dx1},${y} L ${dx2},${y}`, stroke: '#9e9e9e', 'stroke-width': 3 }, g);
+      el('rect', { x: dcx - w / 2, y: y - 12, width: w, height: 24, rx: 5, fill: '#1c1c1c', stroke: '#000', 'stroke-width': 1 }, g);
+      el('rect', { x: dcx + w / 2 - 14, y: y - 12, width: 8, height: 24, fill: '#cfd3d8' }, g);
+      tip(dx1, y, g); tip(dx2, y, g);
+      live.ds[m][name] = el('text', { x: dcx, y: y - 22, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 'bold', stroke: '#f4f1ea', 'stroke-width': 6, 'paint-order': 'stroke', 'stroke-linejoin': 'round' }, g, '');
+    }
+
+    function buildBoard() {
+      // ── the breadboard ──
+      el('rect', { x: 180, y: 220, width: 810, height: 525, rx: 14, fill: '#f4f1ea', stroke: '#c9c2b2', 'stroke-width': 2 }, bb);
+      el('rect', { x: 188, y: CY - 18, width: 794, height: 36, fill: '#e2ddd0' }, bb);
+      [['tp', RED, -20], ['tn', NEG, 20]].forEach(([r, c, off]) =>
+        el('line', { x1: 192, y1: ROW[r] + off, x2: X(COLS) + 4, y2: ROW[r] + off, stroke: c, 'stroke-width': 3, opacity: .8 }, bb));
+      el('text', { x: X(COLS) + 16, y: ROW.tp + 7, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 'bold', fill: RED }, bb, 'X');
+      live.railTn = el('text', { x: X(COLS) + 16, y: ROW.tn + 6, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 'bold', fill: NEG }, bb, 'CT');
+      [1, 5, 10, 15, 20].forEach(c => el('text', { x: X(c), y: ROW.a - 18, 'text-anchor': 'middle', 'font-size': 13, fill: MUTED }, bb, c));
+      'abcdefghij'.split('').forEach(r => el('text', { x: 196, y: ROW[r] + 5, 'text-anchor': 'middle', 'font-size': 13, fill: MUTED }, bb, r));
+      for (let c = 1; c <= COLS; c++) {
+        'abcdefghij'.split('').forEach(r => el('rect', { x: X(c) - 6, y: ROW[r] - 6, width: 12, height: 12, rx: 2, fill: '#3b3b3b' }, bb));
+        if ((c - 1) % 6 !== 5) ['tp', 'tn'].forEach(r => el('rect', { x: X(c) - 6, y: ROW[r] - 6, width: 12, height: 12, rx: 2, fill: '#3b3b3b' }, bb));
+      }
+      el('text', { x: X(16), y: CY + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', fill: '#6d5f3c' }, bb, 'RL  150 Ω');
+
+      // ── T1, left of the board; X → top rail (col 1) in both circuits ──
+      const T = benchTransformer(10, 300);
+      const W = el('g', {}, bb);
+      lead(`M ${T.X.x},${T.X.y} C ${T.X.x + 40},${T.X.y} ${X(1) - 20},${ROW.tp} ${X(1)},${ROW.tp}`, ACX, W);
+
+      // ── meters: V1 across X–CT (red on the top rail, COM on T1's CT terminal), A1 from col 10 (+ out) to R_L (col 13) ──
+      const V1 = meter(185, 20, 'V1', 'AC V', 'bottom');
+      const A1 = meter(465, 20, 'A1', 'DC mA', 'bottom');
+      const V2 = meter(635, 20, 'V2', 'DC V', 'bottom');                // V2 above the board, across R_L
+      live.A1 = A1.lcd; live.V1 = V1.lcd; live.V2 = V2.lcd;
+      // A1 caption (left of A1): the meter shows the average; the live line shows the current right now (set by show())
+      const cap = { 'text-anchor': 'end', 'font-size': 13, style: 'fill: var(--colour-label)' };
+      el('text', { x: 453, y: 62, ...cap }, bb, 'A1 = average');
+      el('text', { x: 453, y: 79, ...cap }, bb, 'of the pulses');
+      el('text', { x: 453, y: 104, ...cap }, bb, 'right now:');
+      live.iNow = el('text', { x: 453, y: 126, 'text-anchor': 'end', 'font-size': 20, 'font-weight': 'bold', fill: '#2e9e4f' }, bb, '');
+
+      lead(`M ${V1.red.x},${V1.red.y} C ${V1.red.x},215 ${X(3)},215 ${X(3)},${ROW.tp}`, RED, W, 4);
+      lead(`M ${V1.com.x},${V1.com.y} C ${V1.com.x},330 ${T.CT.x + 70},${T.CT.y - 30} ${T.CT.x + 4},${T.CT.y - 4}`, BLK, W, 4);
+      lead(`M ${A1.red.x},${A1.red.y} C ${A1.red.x},250 ${X(10)},250 ${X(10)},${ROW.a}`, RED, W);
+      lead(`M ${A1.com.x},${A1.com.y} C ${A1.com.x},260 ${X(13)},260 ${X(13)},${ROW.a}`, BLK, W);
+      lead(`M ${X(10)},${ROW.e} L ${X(10)},${ROW.f}`, RED, W, 6);                                     // jumper across the gap: the + side, top and bottom
+      lead(`M ${X(19)},${ROW.a} L ${X(19)},${ROW.tn}`, BLK, W, 6);                                    // jumper to the − rail
+      [[X(1), ROW.tp], [X(3), ROW.tp], [X(10), ROW.a], [X(13), ROW.a], [X(10), ROW.e], [X(10), ROW.f], [X(19), ROW.a], [X(19), ROW.tn]].forEach(([x, y]) => tip(x, y, W));
+
+      // ── CENTRE-TAP wiring: CT → − rail, X rail → D1 (row c), Y → D2 (row h) ──
+      const gc = live.grp.ct = el('g', {}, bb);
+      lead(`M ${T.CT.x},${T.CT.y} C ${T.CT.x + 40},${T.CT.y} ${X(1) - 30},${ROW.tn} ${X(1)},${ROW.tn}`, BLK, gc);
+      lead(`M ${T.Y.x},${T.Y.y} C ${T.Y.x + 90},${T.Y.y} ${X(4)},${ROW.f - 90} ${X(4)},${ROW.f}`, ACY, gc);
+      lead(`M ${X(4)},${ROW.tp} L ${X(4)},${ROW.a}`, ACX, gc, 6);                                    // jumper: X rail → D1's anode
+      [[X(1), ROW.tn], [X(4), ROW.f], [X(4), ROW.tp], [X(4), ROW.a]].forEach(([x, y]) => tip(x, y, gc));
+      diode(gc, 4, 10, ROW.c, 'D1', 'ct');
+      diode(gc, 4, 10, ROW.h, 'D2', 'ct');
+      el('text', { x: X(6), y: CY + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', fill: '#6d5f3c' }, gc, 'D1, D2  1N4004');
+
+      // ── BRIDGE wiring: CT → col 7 row j (Y not used), X rail → col 7 upper; − rail → col 4 (the − output) ──
+      const gb = live.grp.br = el('g', {}, bb);
+      const ctPath = live.ctPath = `M ${T.CT.x},${T.CT.y} C ${T.CT.x + 72},${T.CT.y} 175,775 260,775 L ${X(7) - 30},775 C ${X(7)},775 ${X(7)},${ROW.j + 20} ${X(7)},${ROW.j}`;
+      lead(ctPath, ACY, gb);                                                                         // CT runs under the board, clear of the diodes
+      lead(`M ${X(7)},${ROW.tp} L ${X(7)},${ROW.a}`, ACX, gb, 6);                                    // jumper: X rail → bridge input A
+      lead(`M ${X(4)},${ROW.tn} L ${X(4)},${ROW.a}`, BLK, gb, 6);                                    // jumper: − output → − rail
+      lead(`M ${X(4)},${ROW.e} L ${X(4)},${ROW.f}`, BLK, gb, 6);                                     // jumper across the gap: the − side
+      [[X(7), ROW.j], [X(7), ROW.tp], [X(7), ROW.a], [X(4), ROW.tn], [X(4), ROW.a], [X(4), ROW.e], [X(4), ROW.f]].forEach(([x, y]) => tip(x, y, gb));
+      diode(gb, 4, 7, ROW.c, 'D4', 'br'); diode(gb, 7, 10, ROW.c, 'D1', 'br');
+      diode(gb, 4, 7, ROW.h, 'D3', 'br'); diode(gb, 7, 10, ROW.h, 'D2', 'br');
+      el('text', { x: X(6), y: CY + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#e2ddd0', 'stroke-width': 6, 'paint-order': 'stroke' }, gb, 'D1–D4  1N4004');
+      el('text', { x: T.Y.x - 34, y: T.Y.y + 5, 'text-anchor': 'end', 'font-size': 12, 'font-style': 'italic', fill: '#e8e8e8' }, gb, 'not used');
+
+      // ── R_L (row d, col 13 → 19): 150 Ω = brown, green, brown, gold ──
+      const r = el('g', {}, bb), rcx = (X(13) + X(19)) / 2;
+      el('path', { d: `M ${X(13)},${ROW.d} L ${X(19)},${ROW.d}`, stroke: '#9e9e9e', 'stroke-width': 3 }, r);
+      el('rect', { x: rcx - 46, y: ROW.d - 13, width: 92, height: 26, rx: 11, fill: '#e3c99a', stroke: '#a8874f', 'stroke-width': 1.5 }, r);
+      [[-30, '#7b4a2a'], [-16, '#2e8b3e'], [-2, '#7b4a2a'], [26, '#c9a227']].forEach(([dx, c]) =>
+        el('rect', { x: rcx + dx, y: ROW.d - 13, width: 8, height: 26, fill: c }, r));
+      tip(X(13), ROW.d, r); tip(X(19), ROW.d, r);
+
+      // ── V2 leads (from above): red col 13 row c, COM col 19 row c (rows a/b hold A1, the CH2 probe and the jumper) ──
+      const L = el('g', {}, bb);
+      lead(`M ${V2.red.x},${V2.red.y} C ${V2.red.x},300 ${X(13) - 40},${ROW.c} ${X(13)},${ROW.c}`, RED, L, 4);
+      lead(`M ${V2.com.x},${V2.com.y} C ${V2.com.x},300 ${X(19) - 40},${ROW.c} ${X(19)},${ROW.c}`, BLK, L, 4);
+      [[X(13), ROW.c], [X(19), ROW.c]].forEach(([x, y]) => tip(x, y, L));
+
+      // ── mini scopes on the probes, same settings as the big scope: CH1 on the top rail (TP1 = X), CH2 at the top of
+      //    R_L (TP2), and left of the board, under T1, CH3 (TP3) on the other transformer end: Y (centre-tap, col 4) or CT (bridge, col 7) ──
+      const S = el('g', {}, bb);
+      live.minis = [];
+      const MW = 150, MH = 140;                                           // mini scope size
+      function miniScope(mx, my, c, name, f) {
+        const sx = mx + 10, sy = my + 28, sw = 130, sh = 92, cx = mx + MW / 2;
+        el('rect', { x: mx, y: my, width: MW, height: MH, rx: 10, fill: '#1d2430', stroke: c, 'stroke-width': 3 }, S);
+        el('text', { x: cx, y: my + 19, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 'bold', fill: c }, S, name);
+        el('rect', { x: sx, y: sy, width: sw, height: sh, fill: '#0c1a14' }, S);
+        for (let k = 1; k < 20; k++) el('line', { x1: sx + k * sw / 20, y1: sy, x2: sx + k * sw / 20, y2: sy + sh, stroke: '#24493a', 'stroke-width': 1 }, S);
+        for (let k = 1; k < 8; k++) el('line', { x1: sx, y1: sy + k * sh / 8, x2: sx + sw, y2: sy + k * sh / 8, stroke: k === 4 ? '#3c6f58' : '#24493a', 'stroke-width': 1 }, S);
+        el('text', { x: cx, y: my + MH - 6, 'text-anchor': 'middle', 'font-size': 10, fill: '#c8ccd2' }, S, '10 V/div · 5 ms/div');
+        // 10 V/div with 0 V on the centre line, 5 ms/div (50 ms across), as on the big scope
+        const m = { f, xOf: t => sx + t / 0.1 * sw, yOf: v => sy + sh / 2 - v / 10 * sh / 8 };
+        m.pts = upTo => { const a = []; for (let k = 0; k <= 400; k++) { const t = k / 400 * 0.1; if (t > upTo) break; a.push(`${m.xOf(t).toFixed(1)},${m.yOf(f(t)).toFixed(1)}`); } return a.join(' '); };
+        m.ghost = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': 1.5, opacity: .25 }, S);
+        m.line = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-linejoin': 'round' }, S);
+        m.dot = el('circle', { r: 2.5, fill: '#fff' }, S);
+        live.minis.push(m);
+      }
+      [[X(2), ROW.tp, 20, '#f5d453', '#d4a800', 'CH1 · TP1', t => ch1(t), 0],
+       [X(13), ROW.b, 835, '#7fdcf2', '#1aa3c4', 'CH2 · TP2', t => outCurrent(t) * RL, 70]].forEach(([px, py, mx, c, lc, name, f, kick]) => {
+        const my = 22, cx = mx + MW / 2;
+        lead(`M ${px},${py} C ${px + kick},${py - 60} ${cx},${my + MH + 40} ${cx},${my + MH}`, lc, S, 4);
+        tip(px, py, S);
+        miniScope(mx, my, c, name, f);
+      });
+      // CH3's probe lead belongs to each circuit's wiring (Y at col 4 row i, or CT at col 7 row i)
+      const m3 = { x: 10, y: 575 }, c3y = m3.y + MH / 2;                  // under T1, left of the board; the lead joins its right side
+      [[gc, 4], [gb, 7]].forEach(([g, col]) => {
+        const px = X(col), py = ROW.i;
+        lead(`M ${px},${py} C ${px - 30},${py + 50} ${m3.x + MW + 50},${c3y} ${m3.x + MW},${c3y}`, CH3_LEAD, g, 4);
+        tip(px, py, g);
+      });
+      miniScope(m3.x, m3.y, CH3_C, 'CH3 · TP3', t => ch3(t));
+
+      // ── conventional current: dashes moved by tick(), drawn along the direction of flow.
+      //    Each circuit has a path for each half cycle (pos: X positive, neg: X negative) and the shared load path ──
+      const cur = 'var(--colour-current)';
+      const flowGroup = () => el('g', { fill: 'none', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-dasharray': '2 16', 'pointer-events': 'none' }, bb);
+      const add = (list) => { const g = flowGroup(); list.forEach(([d, c]) => el('path', { d, style: `stroke: ${c}` }, g)); return g; };
+      const xIn = `M ${T.X.x},${T.X.y} C ${T.X.x + 40},${T.X.y} ${X(1) - 20},${ROW.tp} ${X(1)},${ROW.tp}`;
+      const xOut = `M ${X(1)},${ROW.tp} C ${X(1) - 20},${ROW.tp} ${T.X.x + 40},${T.X.y} ${T.X.x},${T.X.y}`;
+      const load = [`M ${X(10)},${ROW.c} L ${X(10)},${ROW.a} C ${X(10)},250 ${A1.red.x},250 ${A1.red.x},${A1.red.y}`, cur],
+            load2 = [`M ${A1.com.x},${A1.com.y} C ${A1.com.x},260 ${X(13)},260 ${X(13)},${ROW.a} L ${X(13)},${ROW.d} L ${X(19)},${ROW.d} L ${X(19)},${ROW.tn}`, cur];
+      // centre-tap: X+ → D1; Y+ → D2; then A1 → R_L → − rail → CT
+      live.flow.ct.pos = add([[xIn, cur], [`M ${X(1)},${ROW.tp} L ${X(4)},${ROW.tp}`, RED], [`M ${X(4)},${ROW.tp} L ${X(4)},${ROW.c} L ${X(10)},${ROW.c}`, cur]]);
+      live.flow.ct.neg = add([[`M ${T.Y.x},${T.Y.y} C ${T.Y.x + 90},${T.Y.y} ${X(4)},${ROW.f - 90} ${X(4)},${ROW.f}`, cur],
+                              [`M ${X(4)},${ROW.f} L ${X(4)},${ROW.h} L ${X(10)},${ROW.h} L ${X(10)},${ROW.c}`, cur]]);
+      live.flow.ct.load = add([load, load2, [`M ${X(19)},${ROW.tn} L ${X(1)},${ROW.tn}`, NEG],
+                               [`M ${X(1)},${ROW.tn} C ${X(1) - 30},${ROW.tn} ${T.CT.x + 40},${T.CT.y} ${T.CT.x},${T.CT.y}`, cur]]);
+      // bridge: X+ → D1 → load → D3 → CT; CT+ → D2 → load → D4 → X
+      const ctIn = live.ctPath;
+      const ctOut = `M ${X(7)},${ROW.j} C ${X(7)},${ROW.j + 20} ${X(7)},775 ${X(7) - 30},775 L 260,775 C 175,775 ${T.CT.x + 72},${T.CT.y} ${T.CT.x},${T.CT.y}`;
+      live.flow.br.pos = add([[xIn, cur], [`M ${X(1)},${ROW.tp} L ${X(7)},${ROW.tp}`, RED], [`M ${X(7)},${ROW.tp} L ${X(7)},${ROW.c} L ${X(10)},${ROW.c}`, cur],
+                              [`M ${X(4)},${ROW.tn} L ${X(4)},${ROW.h} L ${X(7)},${ROW.h} L ${X(7)},${ROW.j}`, cur], [ctOut, cur]]);
+      live.flow.br.neg = add([[ctIn, cur], [`M ${X(7)},${ROW.j} L ${X(7)},${ROW.h} L ${X(10)},${ROW.h} L ${X(10)},${ROW.c}`, cur],
+                              [`M ${X(4)},${ROW.tn} L ${X(4)},${ROW.c} L ${X(7)},${ROW.c} L ${X(7)},${ROW.tp}`, cur], [`M ${X(7)},${ROW.tp} L ${X(1)},${ROW.tp}`, RED], [xOut, cur]]);
+      live.flow.br.load = add([load, load2, [`M ${X(19)},${ROW.tn} L ${X(4)},${ROW.tn}`, NEG]]);
+    }
+
+    // ═══════════════════ CIRCUIT DIAGRAMS ═══════════════════
+    const sch = document.getElementById('schSvg');
+    const ser = 'var(--colour-series)';
+    const wire = pts => el('polyline', { points: pts, fill: 'none', style: `stroke: ${ser}`, 'stroke-width': 2 }, sch);
+    const dot = (x, y) => el('circle', { cx: x, cy: y, r: 4.5, style: `fill: ${ser}` }, sch);
+    const txt = (x, y, cls, s, anchor = 'middle', extra = {}) => el('text', { x, y, 'text-anchor': anchor, class: cls, ...extra }, sch, s);
+    const tag = (x, y, html, anchor = 'center') => {
+      const fo = el('foreignObject', { x: anchor === 'center' ? x - 80 : x, y, width: 160, height: 30 }, sch);
+      fo.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" style="text-align:${anchor === 'center' ? 'center' : 'left'};font-family:'Share Tech Mono',monospace;font-size:16px">${html}</div>`;
+    };
+    function ammeter(x, y) {
+      el('circle', { cx: x, cy: y, r: 17, style: 'fill: var(--colour-component-fill); stroke: var(--colour-current)', 'stroke-width': 2 }, sch);
+      el('text', { x, y: y + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', style: 'fill: var(--colour-current)' }, sch, 'A');
+      txt(x, y - 30, 'ckt-pin', 'A1', 'middle', { style: 'fill: var(--colour-current); font-size: 19px; font-weight: 800' }); txt(x - 26, y - 10, 'ckt-pin', '+'); txt(x + 26, y - 10, 'ckt-pin', '−');
+    }
+    // a scope channel label in a rounded box of the trace colour, with a dot where the probe attaches
+    function chLabel(x, y, k, anchor, at) {
+      const col = ['#d4a800', '#1aa3c4', '#e8710a'][k];
+      if (at) el('circle', { cx: at[0], cy: at[1], r: 7, style: `fill: ${col}; stroke: var(--colour-panel)`, 'stroke-width': 2 }, sch);
+      const t = el('text', { x, y, 'text-anchor': anchor, style: `fill: ${col}; font-size: 19px; font-weight: 800; font-family: 'Share Tech Mono', monospace` }, sch, 'CH' + (k + 1));
+      const b = t.getBBox();
+      sch.insertBefore(el('rect', { x: b.x - 6, y: b.y - 2, width: b.width + 12, height: b.height + 4, rx: 7, style: `fill: var(--colour-panel); stroke: ${col}`, 'stroke-width': 2.5 }, sch), t);
+    }
+    // a voltmeter's red-lead point on the diagram: a red dot and the meter's name (COM is on the bottom line)
+    function vPoint(x, y, name, lx, ly, anchor = 'middle') {
+      el('circle', { cx: x, cy: y, r: 6, style: 'fill: var(--colour-red); stroke: var(--colour-panel)', 'stroke-width': 2 }, sch);
+      el('text', { x: lx, y: ly, 'text-anchor': anchor, class: 'ckt-pin', style: 'fill: var(--colour-red); font-size: 19px; font-weight: 800' }, sch, name);
+    }
+    function drawSchematic() {
+      sch.replaceChildren();
+      const c = CYC[mode];
+      if (mode === 'ct') {
+        // T1 centred on (90,165): X (130,129), CT (130,165), Y (130,201)
+        wire('130,129 130,50 520,50 520,165 130,165');                   // X → D1 → junction → A1 → R_L → back to CT
+        wire('130,201 130,280 360,280 360,50');                          // Y → D2 → up to the junction (crosses the CT wire, no join)
+        wire('50,129 20,129'); wire('50,201 20,201');                     // mains
+        el('use', { href: '#transformer-ct-shape', transform: 'translate(90,165)' }, sch);
+        dot(360, 50);
+        txt(90, 115, 'ckt-pin', 'T1');
+        txt(14, 170, 'ckt-value', '240 V', 'middle', { transform: 'rotate(-90 14 170)' });
+        txt(140, 150, 'ckt-value', '15 V', 'start'); txt(140, 192, 'ckt-value', '15 V', 'start');
+        el('use', { href: '#diode-right', transform: 'translate(250,50)' }, sch);
+        txt(250, 24, 'ckt-diode-label', 'D1'); txt(250, 86, 'ckt-value', '1N4004');
+        el('use', { href: '#diode-right', transform: 'translate(250,280)' }, sch);
+        txt(250, 316, 'ckt-diode-label', 'D2'); txt(250, 262, 'ckt-value', '1N4004');
+        ammeter(440, 50);
+        el('g', { transform: 'translate(520,78)' }, sch).appendChild(el('use', { href: '#resistor-vertical' }));
+        txt(500, 128, 'ckt-r-label', 'RL', 'end'); txt(542, 128, 'ckt-value', '150 Ω', 'start');
+        // scope probes: CH1 on X, CH2 on the output, CH3 on Y
+        chLabel(110, 80, 0, 'end', [130, 75]); chLabel(532, 40, 1, 'start', [520, 50]); chLabel(110, 245, 2, 'end', [130, 240]);
+        vPoint(160, 50, 'V1', 160, 34); vPoint(495, 50, 'V2', 495, 34);
+        tag(436, 70, `<span class="i">A1</span> = ${mA(c.iAvg)} mA`);
+        tag(145, 96, `<span class="v">V1</span> = ${volts(VRMS)} V AC`, 'left');
+        tag(440, 176, `<span class="v">V2</span> = ${volts(c.vAvg)} V DC`);
+      } else {
+        // T1 (one 15 V winding used) centred on (90,130): ends (130,94) and (130,166). Bridge nodes: top (360,60) input,
+        // bottom (360,200) input, right (430,130) + output, left (290,130) − output (earthed)
+        wire('130,94 130,36 360,36 360,60');                             // T1 top → bridge top
+        wire('130,166 130,250 360,250 360,200');                         // T1 bottom → bridge bottom
+        wire('360,60 430,130 360,200 290,130 360,60');                   // the bridge (diodes on top)
+        wire('430,130 590,130 590,290 270,290 270,130 290,130');          // + out → A1 → R_L → − out
+        wire('50,94 20,94'); wire('50,166 20,166');                       // mains
+        el('use', { href: '#transformer-shape', transform: 'translate(90,130)' }, sch);
+        el('use', { href: '#ground-shape', transform: 'translate(270,290)' }, sch);
+        [[360, 60], [360, 200], [430, 130], [290, 130], [270, 290]].forEach(([x, y]) => dot(x, y));
+        txt(90, 80, 'ckt-pin', 'T1');
+        txt(14, 130, 'ckt-value', '240 V', 'middle', { transform: 'rotate(-90 14 130)' });
+        txt(140, 136, 'ckt-value', '15 V', 'start');
+        [['D4', 325, 95, -45, 302, 86, 'end'], ['D1', 395, 95, 45, 418, 86, 'start'],
+         ['D3', 325, 165, 45, 302, 186, 'end'], ['D2', 395, 165, -45, 418, 186, 'start']].forEach(([n, x, y, rot, lx, ly, a]) => {
+          el('use', { href: '#diode-right', transform: `translate(${x},${y}) rotate(${rot})` }, sch);
+          txt(lx, ly, 'ckt-diode-label', n, a);
+        });
+        txt(360, 330, 'ckt-value', 'D1–D4 1N4004');
+        ammeter(500, 130);
+        el('g', { transform: 'translate(590,170)' }, sch).appendChild(el('use', { href: '#resistor-vertical' }));
+        txt(570, 215, 'ckt-r-label', 'RL', 'end'); txt(612, 215, 'ckt-value', '150 Ω', 'start');
+        // scope probes: CH1 on X, CH2 on the output, CH3 on the winding's other end
+        chLabel(110, 55, 0, 'end', [130, 50]); chLabel(602, 120, 1, 'start', [590, 130]); chLabel(110, 215, 2, 'end', [130, 210]);
+        vPoint(160, 36, 'V1', 160, 22); vPoint(560, 130, 'V2', 560, 114);
+        tag(500, 150, `<span class="i">A1</span> = ${mA(c.iAvg)} mA`);
+        tag(12, 262, `<span class="v">V1</span> = ${volts(VRMS)} V AC`, 'left');   // under the winding, clear of the V1 point and the bridge
+        tag(460, 258, `<span class="v">V2</span> = ${volts(c.vAvg)} V DC`);
+      }
+    }
+
+    // ═══════════════════ OSCILLOSCOPE ═══════════════════
+    // 10 × 8 divisions of 40 px; both channels 10 V/div, DC coupled, 0 V on the centre line; 5 ms/div (50 ms across)
+    const scope = document.getElementById('scopeSvg');
+    const SX = 66, SY = 20, DIV = 40, GND_Y = SY + 4 * DIV, VDIV = 10, TDIV = 0.005, NX = 20, SWEEP = NX * TDIV;
+    const yOf = v => GND_Y - v / VDIV * DIV, xOf = t => SX + t / TDIV * DIV;
+    const beam = {};
+    function buildScope() {
+      el('rect', { x: SX - 8, y: SY - 8, width: NX * DIV + 16, height: 8 * DIV + 16, rx: 10, fill: '#1d2430' }, scope);
+      el('rect', { x: SX, y: SY, width: NX * DIV, height: 8 * DIV, fill: '#0c1a14' }, scope);
+      for (let k = 1; k < NX; k++) el('line', { x1: SX + k * DIV, y1: SY, x2: SX + k * DIV, y2: SY + 8 * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
+      for (let k = 1; k < 8; k++) el('line', { x1: SX, y1: SY + k * DIV, x2: SX + NX * DIV, y2: SY + k * DIV, stroke: k === 4 ? '#3c6f58' : '#24493a', 'stroke-width': 1 }, scope);
+      el('text', { x: SX - 12, y: GND_Y + 5, 'text-anchor': 'end', 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, '0 V ▸');
+      const side = SX + NX * DIV + 20;
+      [['CH1', '#f5d453', 'TP1'], ['CH2', '#7fdcf2', 'TP2'], ['CH3', CH3_C, 'TP3']].forEach(([n, c, tp], k) => {
+        el('text', { x: side, y: SY + 22 + k * 70, 'font-size': 16, 'font-weight': 'bold', fill: c }, scope, n + ' · ' + tp);
+        el('text', { x: side, y: SY + 42 + k * 70, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, VDIV + ' V/div');
+        el('text', { x: side, y: SY + 60 + k * 70, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, 'DC');
+      });
+      el('text', { x: side, y: SY + 240, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, '5 ms/div');
+      // full traces (faint, the screen's persistence) and the bright traces drawn up to the beam
+      beam.pts = (f, upTo) => { const a = []; for (let k = 0; k <= 800; k++) { const t = k / 800 * SWEEP; if (t > upTo) break; a.push(`${xOf(t).toFixed(1)},${yOf(f(t)).toFixed(1)}`); } return a.join(' '); };
+      beam.f = [t => ch1(t), t => outCurrent(t) * RL, t => ch3(t)];
+      // drawn CH1 (widest), CH3, then CH2 on top, so a trace lying over another still shows
+      [[0, '#f5d453', 5], [2, CH3_C, 4], [1, '#7fdcf2', 2.5]].forEach(([k, c, w]) => {
+        beam['ghost' + k] = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': 2, opacity: .25 }, scope);
+        beam['line' + k] = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': w, 'stroke-linejoin': 'round' }, scope);
+        beam['dot' + k] = el('circle', { r: 4, fill: '#fff' }, scope);
+      });
+    }
+    function scopeText() {
+      const c = CYC[mode];
+      const tail = `Output period: 2 div × 5 ms = 10 ms, so f = ${2 * F} Hz: two output pulses per mains cycle`;
+      document.getElementById('scopeRead').innerHTML = mode === 'ct'
+        ? `<span class="ch1">CH1</span> TP1 (X): peak ${volts(c.pkIn)} V (${(c.pkIn / VDIV).toFixed(1)} div), ${volts(2 * c.pkIn)} V p-p<br>` +
+          `<span class="ch2">CH2</span> TP2 (load): peak ${volts(c.pkOut)} V, a pulse on every half cycle (D1, then D2)<br>` +
+          `<span class="ch3">CH3</span> TP3 (Y): peak ${volts(c.pkIn)} V, always the opposite of X: D2 conducts on its positive peaks<br>` + tail
+        : `<span class="ch1">CH1</span> TP1 (X): up to ${volts((VPK + c.pkOut) / 2)} V, then about −${volts((VPK - c.pkOut) / 2)} V while D4 conducts<br>` +
+          `<span class="ch2">CH2</span> TP2 (load): peak ${volts(c.pkOut)} V, a pulse on every half cycle (D1 + D3, then D2 + D4)<br>` +
+          `<span class="ch3">CH3</span> TP3 (CT): the mirror of CH1: up to ${volts((VPK + c.pkOut) / 2)} V while D2 + D4 conduct, then about −${volts((VPK - c.pkOut) / 2)} V (D3)<br>` + tail +
+          `<span class="warn">In the bridge, the scope's 0 V is the output's −, not the transformer, so neither CH1 nor CH3 shows the whole secondary: use V1 for that.
+           Never clip the scope's ground lead onto a transformer terminal here: it would short out D3 or D4.</span>`;
+    }
+
+    // ═══════════════════ WORKED CALCULATIONS ═══════════════════
+    const frac = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</span></span>`;
+    const step = (n, html, meter) => `<div class="step"><span class="n">${n}</span>${html}${meter ? ` <span class="sim">(${meter})</span>` : ''}</div>`;
+    const V = s => `<span class="v">${s}</span>`, I = s => `<span class="i">${s}</span>`, res = s => `<span class="res">${s}</span>`;
+    function drawWorking() {
+      const c = CYC[mode], vpk = 21.21;
+      const ct = mode === 'ct';
+      // centre-tap: − 0.6; × 0.636; ÷ 150; × 0.636; PIV over 30 V.  bridge: − 1.2; × 0.636; ÷ 150; × 0.636; PIV over 15 V
+      const vmax = ct ? 20.61 : 20.01, vav = ct ? 13.11 : 12.73, imax = ct ? 137.4 : 133.4, iav = ct ? 87.39 : 84.84;
+      const drop = ct ? '0.6' : '1.2';
+      document.getElementById('working').innerHTML =
+          step('1', `${ct ? 'Each half of the secondary' : 'The 15 V winding'}: ${V('V<sub>s(pk)</sub>')} = ${V('V<sub>s(RMS)</sub>')} × 1.414 = 15 V × 1.414 = ${res(vpk + ' V')}`, `V1 = ${volts(VRMS)} V AC${ct ? `; scope CH1 peak: ${volts(c.pkIn)} V` : ''}`)
+        + step('2', `${ct ? 'Only one diode conducts at a time' : 'Two diodes conduct at a time (D1 + D3, or D2 + D4)'}: ${V('V<sub>out(max)</sub>')} = ${V('V<sub>s(pk)</sub>')} − ${drop} V = ${vpk} V − ${drop} V = ${res(vmax + ' V')}`, `scope CH2 peak: ${volts(c.pkOut)} V`)
+        + step('3', `${V('V<sub>out(av)</sub>')} = ${V('V<sub>out(max)</sub>')} × 0.636 = ${vmax} V × 0.636 = ${res(vav + ' V')}`, `meter: V2 = ${volts(c.vAvg)} V DC`)
+        + step('4', `${I('I<sub>out(max)</sub>')} = ${frac(V('V<sub>out(max)</sub>'), '<span class="r">R<sub>L</sub></span>')} = ${frac(vmax + ' V', '150 Ω')} = ${res(imax + ' mA')}`)
+        + step('5', `${I('I<sub>out(av)</sub>')} = ${I('I<sub>out(max)</sub>')} × 0.636 = ${imax} mA × 0.636 = ${res(iav + ' mA')}`, `meter: A1 = ${mA(c.iAvg)} mA`)
+        + `<div class="note">A1 can't follow 100 pulses a second, so it shows their <b>average</b>. The real current rises to about ${imax} mA (step 4) and falls to 0 at the end of every half cycle,
+           but ${ct ? 'D2 picks up where D1 leaves off' : 'D2 and D4 pick up where D1 and D3 leave off'}, so there is no long gap as in the half-wave circuit: the average is twice as big (× 0.636 instead of × 0.318).
+           The caption beside A1 on the board shows the current right now.</div>`
+        + step('6', `Output frequency: one pulse every 10 ms (2 div at 5 ms/div), f = ${frac('1 s', '10 ms')} = ${res('100 Hz')}, twice the mains`)
+        + (ct
+          ? step('7', `PIV = ${V('V<sub>s(pk)</sub>')} of the <b>whole</b> secondary: while D1 blocks, X is at −${vpk} V and D2 (conducting) connects D1's cathode to Y at +${vpk} V, so both halves are across D1. 30 V × 1.414 = ${res('42.42 V')}, twice the half-wave circuit's. A 1N4004 is rated 400 V ✓`)
+          : step('7', `PIV = ${V('V<sub>s(pk)</sub>')} = ${res(vpk + ' V')}: while D1 and D3 conduct, D2 and D4 each have the 15 V winding across them. Half the centre-tap circuit's PIV, and the transformer only needs one 15 V winding for the same output. A 1N4004 is rated 400 V ✓`))
+        + `<div class="note">Why the readings differ a little: the meters average the pulses, and a real 1N4004 drops nearer 0.8 V at the ${Math.round(imax)} mA peak rather than 0.6 V${ct ? '' : ' (and there are two in the path)'}, so the output peak and average come out slightly lower. Readings within a few percent of the calculation are what you should expect.</div>`;
+    }
+
+    // ═══════════════════ INTRO ═══════════════════
+    function drawIntro() {
+      document.getElementById('intro').innerHTML = mode === 'ct'
+        ? `<p><b>Centre-tap.</b> Transformer <b>T1</b> has a <b>centre-tapped</b> secondary: <b>15 V AC</b> from X to the centre tap (CT), and another 15 V from CT to Y,
+           always opposite in polarity. When X is positive, <b>D1</b> conducts; when Y is positive, <b>D2</b> does. Either way the current goes the
+           same way through the <b>150 Ω</b> load, so it gets a pulse on <b>every</b> half cycle.</p>
+           <p>Ammeter <b>A1</b> (DC mA) is in series with the load, <b>V1</b> (AC V) measures X to CT and <b>V2</b> (DC V) the load. The scope shows X (CH1), the load (CH2) and Y (CH3).
+           The circuit runs in slow motion: watch the current switch between D1 and D2. Use the switch to rewire it as a <b>bridge</b>. Worked calculations are at the bottom of the page.</p>`
+        : `<p><b>Bridge.</b> The same transformer, rewired: only X and CT are used, a single <b>15 V</b> winding (Y is not connected). Four diodes steer the current:
+           when X is positive, it flows through <b>D1</b>, the load and <b>D3</b>; when X is negative, through <b>D2</b>, the load and <b>D4</b>.
+           The load gets a pulse on every half cycle from a winding half the size, at the cost of a second diode drop.</p>
+           <p>The meters, CH1 and CH2 are where they were; CH3 now looks at the CT input. The output's − is now the − rail, the 0 V (earthed) side of the circuit. Use the switch to go back to the <b>centre-tap</b> circuit.</p>`;
+    }
+
+    // ═══════════════════ ANIMATION ═══════════════════
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let playing = !still, simT = 0.0049, last = null, dashOff = 0;
+    function show(t) {
+      const v = vs(t), i = outCurrent(t);
+      // scope: the beam's place in the 50 ms sweep
+      const ts = t % SWEEP;
+      [0, 1, 2].forEach(k => {
+        beam['line' + k].setAttribute('points', beam.pts(beam.f[k], ts));
+        beam['dot' + k].setAttribute('cx', xOf(ts)); beam['dot' + k].setAttribute('cy', yOf(beam.f[k](ts)));
+      });
+      live.minis.forEach(m => { m.line.setAttribute('points', m.pts(ts)); m.dot.setAttribute('cx', m.xOf(ts)); m.dot.setAttribute('cy', m.yOf(m.f(ts))); });
+      // terminal polarity, which diodes conduct, and the current
+      const pos = v > 0.05, neg = v < -0.05, ct = mode === 'ct';
+      const other = ct ? 'Y' : 'CT';
+      Object.values(live.pol).forEach(p => p.textContent = '');
+      const setPol = (k, plus) => { live.pol[k].textContent = plus ? '+' : '−'; live.pol[k].setAttribute('fill', plus ? RED : NEG); };
+      if (pos || neg) { setPol('X', pos); setPol(other, neg); }
+      const on = i > 1e-4, onP = on && pos, onN = on && neg;
+      const fl = live.flow[mode];
+      fl.pos.style.display = onP ? '' : 'none'; fl.neg.style.display = onN ? '' : 'none'; fl.load.style.display = on ? '' : 'none';
+      const conducting = ct ? { D1: onP, D2: onN } : { D1: onP, D3: onP, D2: onN, D4: onN };
+      Object.entries(live.ds[mode]).forEach(([n, t]) => {
+        const c = conducting[n];
+        t.textContent = ct ? n + (c ? ' conducting' : ' blocking') : n + (c ? ' on' : ' off');
+        t.setAttribute('fill', c ? '#2e7d32' : '#c62828');
+      });
+      live.iNow.textContent = (i * 1000).toFixed(0) + ' mA';
+      return i;
+    }
+    function tick(now) {
+      if (last === null) last = now;
+      const dt = (now - last) / 1000; last = now;
+      if (playing) simT += dt / SLOW;
+      const i = show(simT);
+      dashOff -= dt * 90 * i / 0.137;                                       // dashes move with the current (fast at the 137 mA peak)
+      ['ct', 'br'].forEach(m => Object.values(live.flow[m]).forEach(g => g.setAttribute('stroke-dashoffset', dashOff.toFixed(1))));
+      requestAnimationFrame(tick);
+    }
+
+    // ═══════════════════ CIRCUIT SWITCH ═══════════════════
+    function setMode(m) {
+      mode = m;
+      document.querySelectorAll('#segMode button').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+      ['ct', 'br'].forEach(k => {
+        live.grp[k].style.display = k === m ? '' : 'none';
+        Object.values(live.flow[k]).forEach(g => g.style.display = 'none');
+      });
+      live.railTn.textContent = m === 'ct' ? 'CT' : '−';
+      live.railTn.setAttribute('font-size', m === 'ct' ? 13 : 20);
+      const c = CYC[m];
+      live.A1.textContent = mA(c.iAvg);
+      live.V1.textContent = volts(VRMS);
+      live.V2.textContent = volts(c.vAvg);
+      [0, 1, 2].forEach(k => beam['ghost' + k].setAttribute('points', beam.pts(beam.f[k], SWEEP)));
+      live.minis.forEach(mm => mm.ghost.setAttribute('points', mm.pts(1)));
+      drawSchematic(); drawWorking(); drawIntro(); scopeText();
+      show(simT);
+    }
+    document.querySelectorAll('#segMode button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+    // Layout: stacked, or circuit and breadboard side by side (remembered across the workshop pages)
+    function setLayout(l, save = true) {
+      document.body.classList.toggle('layout-side', l === 'side');
+      document.querySelectorAll('#segLayout button').forEach(b => b.classList.toggle('active', b.dataset.layout === l));
+      if (save) try { localStorage.setItem('workshop-layout', l); } catch (e) {}
+      if (typeof fitSch === 'function') fitSch();
+    }
+    document.querySelectorAll('#segLayout button').forEach(b => b.addEventListener('click', () => setLayout(b.dataset.layout)));
+    // until a layout is chosen, follow the screen: landscape → side by side, portrait → stacked
+    let savedLayout = null; try { savedLayout = localStorage.getItem('workshop-layout'); } catch (e) {}
+    const landscape = matchMedia('(orientation: landscape)');
+    setLayout(savedLayout || (landscape.matches ? 'side' : 'stack'), false);
+    landscape.addEventListener('change', () => { let s = null; try { s = localStorage.getItem('workshop-layout'); } catch (e) {} if (!s) setLayout(landscape.matches ? 'side' : 'stack', false); });
+    const playBtn = document.getElementById('playBtn');
+    playBtn.textContent = playing ? 'Pause' : 'Play';
+    playBtn.addEventListener('click', () => { playing = !playing; playBtn.textContent = playing ? 'Pause' : 'Play'; });
+
+    // ═══════════════════ CENTRE THE DIAGRAM ═══════════════════
+    // Fit the circuit diagram's viewBox to what is actually drawn (reading labels measured by their text, not their
+    // 160-wide boxes), so the drawing sits centred in its panel. Re-run after every redraw and once the web font loads.
+    function fitSch(pad = 16) {
+      const ctm = sch.getScreenCTM();
+      if (!ctm || !sch.getBoundingClientRect().width) return;
+      const inv = ctm.inverse(), range = document.createRange();
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      for (const n of sch.children) {
+        let r;
+        if (n.tagName === 'foreignObject') { range.selectNodeContents(n.firstElementChild); r = range.getBoundingClientRect(); }
+        else r = n.getBoundingClientRect();
+        if (!r.width && !r.height) continue;
+        [[r.left, r.top], [r.right, r.bottom]].forEach(([px, py]) => {
+          const p = new DOMPoint(px, py).matrixTransform(inv);
+          x1 = Math.min(x1, p.x); y1 = Math.min(y1, p.y); x2 = Math.max(x2, p.x); y2 = Math.max(y2, p.y);
+        });
+      }
+      if (x1 < x2) sch.setAttribute('viewBox', `${(x1 - pad).toFixed(1)} ${(y1 - pad).toFixed(1)} ${(x2 - x1 + 2 * pad).toFixed(1)} ${(y2 - y1 + 2 * pad).toFixed(1)}`);
+      if (x1 < x2) sch.style.maxHeight = document.body.classList.contains('layout-side') ? '' : Math.round((y2 - y1 + 2 * pad) * 1.25) + 'px';   // small drawing: cap at 1.25× so its text matches the other workshops (side by side: fill the column)
+    }
+    const drawSchematicOnly = drawSchematic;
+    drawSchematic = (...a) => { drawSchematicOnly(...a); fitSch(); };
+    document.fonts.ready.then(() => fitSch());
+
+    // ═══════════════════ START ═══════════════════
+    buildBoard();
+    buildScope();
+    setMode(mode);
+    requestAnimationFrame(tick);
+  </script>
+</body>
+
+</html>
