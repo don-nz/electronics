@@ -60,6 +60,7 @@
     .ctl-row { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; font-size: .8rem; color: var(--colour-label); }
     .seg-label { font-weight: 700; margin-right: .4rem; color: var(--colour-text); }
     #bbSvg, #schSvg, #scopeSvg { width: 100%; display: block; font-family: 'Share Tech Mono', monospace; }
+    .wide-ckt #schSvg { width: 100%; max-height: 720px; }                /* the full-width circuit diagram */
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
     @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
     .scope-read { font-family: 'Share Tech Mono', monospace; font-size: .85rem; line-height: 1.7; margin-top: .4rem; }
@@ -109,22 +110,22 @@
       </div>
     </div>
 
+    <div class="panel ckt-panel wide-ckt">
+      <div class="panel-title">Circuit diagram</div>
+      <svg id="schSvg" viewBox="0 0 680 340" role="img" aria-label="Circuit diagram with the meter readings"></svg>
+    </div>
+
     <div class="panel">
       <div class="panel-title">On the breadboard</div>
       <svg id="bbSvg" viewBox="0 0 1000 975" role="img" aria-label="A breadboard rectifier with a 100 microfarad filter capacitor and a 330 ohm load, half-wave or bridge, with voltmeters across the winding, the output and the ripple"></svg>
     </div>
 
-    <div class="two-col">
-      <div class="panel ckt-panel">
-        <div class="panel-title">Circuit diagram</div>
-        <svg id="schSvg" viewBox="0 0 680 340" role="img" aria-label="Circuit diagram with the meter readings"></svg>
-      </div>
-      <div class="panel">
-        <div class="panel-title">Oscilloscope (DC coupled, slow motion)</div>
-        <svg id="scopeSvg" viewBox="0 0 600 360" role="img" aria-label="Oscilloscope: CH1 at X, CH2 the filtered output"></svg>
-        <div class="scope-read" id="scopeRead"></div>
-      </div>
+    <div class="panel">
+      <div class="panel-title">Oscilloscope (DC coupled, slow motion)</div>
+      <svg id="scopeSvg" viewBox="0 0 1041 360" role="img" aria-label="Oscilloscope: CH1 at X, CH2 the filtered output"></svg>
+      <div class="scope-read" id="scopeRead"></div>
     </div>
+
 
     <div class="panel">
       <div class="panel-title">Worked calculations</div>
@@ -354,12 +355,12 @@
         el('rect', { x: mx, y: my, width: MW, height: MH, rx: 10, fill: '#1d2430', stroke: c, 'stroke-width': 3 }, S);
         el('text', { x: cx, y: my + 19, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 'bold', fill: c }, S, name);
         el('rect', { x: sx, y: sy, width: sw, height: sh, fill: '#0c1a14' }, S);
-        for (let k = 1; k < 10; k++) el('line', { x1: sx + k * sw / 10, y1: sy, x2: sx + k * sw / 10, y2: sy + sh, stroke: '#24493a', 'stroke-width': 1 }, S);
+        for (let k = 1; k < 20; k++) el('line', { x1: sx + k * sw / 20, y1: sy, x2: sx + k * sw / 20, y2: sy + sh, stroke: '#24493a', 'stroke-width': 1 }, S);
         for (let k = 1; k < 8; k++) el('line', { x1: sx, y1: sy + k * sh / 8, x2: sx + sw, y2: sy + k * sh / 8, stroke: k === 4 ? '#3c6f58' : '#24493a', 'stroke-width': 1 }, S);
         el('text', { x: cx, y: my + MH - 6, 'text-anchor': 'middle', 'font-size': 10, fill: '#c8ccd2' }, S, '10 V/div · 5 ms/div');
         // 10 V/div with 0 V on the centre line, 5 ms/div (50 ms across), as on the big scope
-        const m = { f, xOf: t => sx + t / 0.05 * sw, yOf: v => sy + sh / 2 - v / 10 * sh / 8 };
-        m.pts = upTo => { const a = []; for (let k = 0; k <= 200; k++) { const t = k / 200 * 0.05; if (t > upTo) break; a.push(`${m.xOf(t).toFixed(1)},${m.yOf(f(t)).toFixed(1)}`); } return a.join(' '); };
+        const m = { f, xOf: t => sx + t / 0.1 * sw, yOf: v => sy + sh / 2 - v / 10 * sh / 8 };
+        m.pts = upTo => { const a = []; for (let k = 0; k <= 400; k++) { const t = k / 400 * 0.1; if (t > upTo) break; a.push(`${m.xOf(t).toFixed(1)},${m.yOf(f(t)).toFixed(1)}`); } return a.join(' '); };
         m.ghost = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': 1.5, opacity: .25 }, S);
         m.line = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-linejoin': 'round' }, S);
         m.dot = el('circle', { r: 2.5, fill: '#fff' }, S);
@@ -429,6 +430,14 @@
       return { fill, state, volts };
     }
     const gauge = (x, y) => { live.gSch = makeGauge(sch, x, y); };
+    // a scope channel label in a rounded box of the trace colour, with a dot where the probe attaches
+    function chLabel(x, y, k, anchor, at) {
+      const col = ['#d4a800', '#1aa3c4', '#e8710a'][k];
+      if (at) el('circle', { cx: at[0], cy: at[1], r: 7, style: `fill: ${col}; stroke: var(--colour-panel)`, 'stroke-width': 2 }, sch);
+      const t = el('text', { x, y, 'text-anchor': anchor, style: `fill: ${col}; font-size: 19px; font-weight: 800; font-family: 'Share Tech Mono', monospace` }, sch, 'CH' + (k + 1));
+      const b = t.getBBox();
+      sch.insertBefore(el('rect', { x: b.x - 6, y: b.y - 2, width: b.width + 12, height: b.height + 4, rx: 7, style: `fill: var(--colour-panel); stroke: ${col}`, 'stroke-width': 2.5 }, sch), t);
+    }
     function drawSchematic() {
       sch.replaceChildren();
       const s = SIM[mode];
@@ -448,6 +457,8 @@
         txt(304, 154, 'ckt-cap-label', 'C1', 'end'); txt(304, 176, 'ckt-value', '100 µF', 'end');
         el('g', { transform: 'translate(490,100)' }, sch).appendChild(el('use', { href: '#resistor-vertical' }));
         txt(512, 134, 'ckt-r-label', 'RL', 'start'); txt(512, 158, 'ckt-value', '330 Ω', 'start');
+        // scope probes: CH1 on X, CH2 on the output
+        chLabel(118, 62, 0, 'end', [130, 60]); chLabel(502, 30, 1, 'start', [490, 40]);
         tag(145, 196, `<span class="v">V1</span> = ${n2(VRMS)} V AC`, 'left');
         tag(512, 196, `<span class="v">V2</span> = ${n2(s.vDC)} V DC`, 'left');
         tag(512, 220, `<span class="v">V3</span> = ${n2(s.rRMS)} V AC`, 'left');
@@ -476,6 +487,8 @@
         txt(494, 224, 'ckt-cap-label', 'C1', 'end'); txt(494, 246, 'ckt-value', '100 µF', 'end');
         el('g', { transform: 'translate(660,170)' }, sch).appendChild(el('use', { href: '#resistor-vertical' }));
         txt(682, 204, 'ckt-r-label', 'RL', 'start'); txt(682, 228, 'ckt-value', '330 Ω', 'start');
+        // scope probes: CH1 on X, CH2 on the output
+        chLabel(118, 55, 0, 'end', [130, 50]); chLabel(672, 120, 1, 'start', [660, 130]);
         tag(140, 4, `<span class="v">V1</span> = ${n2(VRMS)} V AC`, 'left');
         tag(682, 262, `<span class="v">V2</span> = ${n2(s.vDC)} V DC`, 'left');
         tag(682, 286, `<span class="v">V3</span> = ${n2(s.rRMS)} V AC`, 'left');
@@ -485,16 +498,16 @@
     // ═══════════════════ OSCILLOSCOPE ═══════════════════
     // 10 × 8 divisions of 40 px; both channels 10 V/div, DC coupled, 0 V on the centre line; 5 ms/div (50 ms across)
     const scope = document.getElementById('scopeSvg');
-    const SX = 66, SY = 20, DIV = 40, GND_Y = SY + 4 * DIV, VDIV = 10, TDIV = 0.005, SWEEP = 10 * TDIV;
+    const SX = 66, SY = 20, DIV = 40, GND_Y = SY + 4 * DIV, VDIV = 10, TDIV = 0.005, NX = 20, SWEEP = NX * TDIV;
     const yOf = v => GND_Y - v / VDIV * DIV, xOf = t => SX + t / TDIV * DIV;
     const beam = {};
     function buildScope() {
-      el('rect', { x: SX - 8, y: SY - 8, width: 10 * DIV + 16, height: 8 * DIV + 16, rx: 10, fill: '#1d2430' }, scope);
-      el('rect', { x: SX, y: SY, width: 10 * DIV, height: 8 * DIV, fill: '#0c1a14' }, scope);
-      for (let k = 1; k < 10; k++) el('line', { x1: SX + k * DIV, y1: SY, x2: SX + k * DIV, y2: SY + 8 * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
-      for (let k = 1; k < 8; k++) el('line', { x1: SX, y1: SY + k * DIV, x2: SX + 10 * DIV, y2: SY + k * DIV, stroke: k === 4 ? '#3c6f58' : '#24493a', 'stroke-width': 1 }, scope);
+      el('rect', { x: SX - 8, y: SY - 8, width: NX * DIV + 16, height: 8 * DIV + 16, rx: 10, fill: '#1d2430' }, scope);
+      el('rect', { x: SX, y: SY, width: NX * DIV, height: 8 * DIV, fill: '#0c1a14' }, scope);
+      for (let k = 1; k < NX; k++) el('line', { x1: SX + k * DIV, y1: SY, x2: SX + k * DIV, y2: SY + 8 * DIV, stroke: '#24493a', 'stroke-width': 1 }, scope);
+      for (let k = 1; k < 8; k++) el('line', { x1: SX, y1: SY + k * DIV, x2: SX + NX * DIV, y2: SY + k * DIV, stroke: k === 4 ? '#3c6f58' : '#24493a', 'stroke-width': 1 }, scope);
       el('text', { x: SX - 12, y: GND_Y + 5, 'text-anchor': 'end', 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, '0 V ▸');
-      const side = SX + 10 * DIV + 20;
+      const side = SX + NX * DIV + 20;
       [['CH1', '#f5d453', 'TP1'], ['CH2', '#7fdcf2', 'TP2']].forEach(([n, c, tp], k) => {
         el('text', { x: side, y: SY + 22 + k * 70, 'font-size': 16, 'font-weight': 'bold', fill: c }, scope, n + ' · ' + tp);
         el('text', { x: side, y: SY + 42 + k * 70, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, VDIV + ' V/div');
@@ -502,7 +515,7 @@
       });
       el('text', { x: side, y: SY + 170, 'font-size': 14, style: 'fill: var(--colour-text)' }, scope, '5 ms/div');
       // full traces (faint, the screen's persistence) and the bright traces drawn up to the beam
-      beam.pts = (f, upTo) => { const a = []; for (let k = 0; k <= 400; k++) { const t = k / 400 * SWEEP; if (t > upTo) break; a.push(`${xOf(t).toFixed(1)},${yOf(f(t)).toFixed(1)}`); } return a.join(' '); };
+      beam.pts = (f, upTo) => { const a = []; for (let k = 0; k <= 800; k++) { const t = k / 800 * SWEEP; if (t > upTo) break; a.push(`${xOf(t).toFixed(1)},${yOf(f(t)).toFixed(1)}`); } return a.join(' '); };
       beam.f = [t => ch1(t), t => vOut(t)];
       [[0, '#f5d453', 5], [1, '#7fdcf2', 2.5]].forEach(([k, c, w]) => {
         beam['ghost' + k] = el('polyline', { points: '', fill: 'none', stroke: c, 'stroke-width': 2, opacity: .25 }, scope);

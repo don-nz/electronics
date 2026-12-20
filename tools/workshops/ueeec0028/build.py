@@ -32,7 +32,7 @@ FAULT_ROWS = seg_row('Fault', 'segFault', '\n        <div class="mode-seg"><butt
       <div class="fault-box" id="guessResult"></div>'''
 
 WEEKS = [
-    dict(WEEK='1', NAME='Zener-Referenced Series Regulator', file='week_01_series_regulator.html', SRC='w12.js',
+    dict(WEEK='1', NAME='Zener-Referenced Series Regulator', file='week_01_series_regulator.html', SRC='w12.js', LAYOUT='wide',
          SUBTITLE=f'Unregulated Module · Q1, R1 560 Ω &amp; 15 V Zener · Decade-Box Load · V<sub>out</sub>, P<sub>Q1</sub> &amp; Load Regulation',
          CONTROLS=seg_row('R<sub>L1</sub> decade box', 'segLoad') + '\n' + SCOPE_ROW.format(slow=SLOW50),
          BBVIEW='0 0 1000 1050', TABLENOTE='A row fills in when you choose that decade-box setting.',
@@ -44,7 +44,7 @@ WEEKS = [
   across the output is an addition, as on the UEEEC0075 weeks. Model: module stepped through time (core.js moduleCycle),
   the regulator solved at each instant (exponential V_BE, base current β 80). Working: V_B = V_D1, V_out = V_B − 0.6 V,
   P_Q1 = V_CE × I_RL, I_R1 = (V_in − V_D1) ÷ R1, load regulation, "(meter: x)" after each step.'''),
-    dict(WEEK='2', NAME='Series Regulator Faults', file='week_02_series_regulator_faults.html', SRC='w12.js',
+    dict(WEEK='2', NAME='Series Regulator Faults', file='week_02_series_regulator_faults.html', SRC='w12.js', LAYOUT='wide',
          SUBTITLE='The Week 1 Regulator with R<sub>L</sub> 1 kΩ · Roving Voltmeter at TP1–TP3 · Seven Faults · Mystery Fault to Diagnose',
          CONTROLS=FAULT_ROWS + '\n' + seg_row('M1 red probe on', 'segTP') + '\n' + SCOPE_ROW.format(slow=SLOW50),
          BBVIEW='0 0 1000 1050', TABLENOTE='A row fills in when you choose that fault (a mystery fault is added once it is solved).',
@@ -53,7 +53,7 @@ WEEKS = [
          NOTES='''  Figure 1 (second sheet): the Week 1 regulator without R2, R_L 1 kΩ, ammeter in series with it. Added: M1 as a roving DC
   voltmeter (TP1 C1 +, TP2 Q1 base, TP3 output) and the open-loop faults of learner-guide Section 2: R1 open, D1 open,
   D1 short, Q1 open, Q1 C–E short, RL open, C1 dried out (1 µF left). Same assumed parts and model as Week 1.'''),
-    dict(WEEK='3', NAME='BJT Error-Amp Regulator', file='week_03_bjt_error_amp.html', SRC='w03.js',
+    dict(WEEK='3', NAME='BJT Error-Amp Regulator', file='week_03_bjt_error_amp.html', SRC='w03.js', LAYOUT='wide',
          SUBTITLE='Unregulated Module · Q1 Pass Transistor &amp; Q2 Error Amp · ZD Reference · RV1 Sets V<sub>out</sub> · Decade-Box Load · Closed Loop',
          CONTROLS=seg_row('R<sub>L1</sub> decade box', 'segLoad') + '''
       <div class="ctl-row">
@@ -68,7 +68,7 @@ WEEKS = [
   R6 = R7 = 2.7 kΩ, RV1 1 kΩ, R8 4.7 kΩ, C2 = C3 = 100 µF, ZD 5.6 V, module C1 1000 µF, Q1 TIP31C (β 80), Q2 BC548.
   V out = 6.2 × (R_above ÷ R_below + 1): 10.72 … 14.70 V. Load = decade box + 100 Ω, as Week 1 (also assumed).
   Model: C2 and C3 hold their nodes at the DC values (three passes); Q2 exponential, ZD soft knee.'''),
-    dict(WEEK='4', NAME='Op-Amp Series Regulator', file='week_04_opamp_regulator.html', SRC='w04.js',
+    dict(WEEK='4', NAME='Op-Amp Series Regulator', file='week_04_opamp_regulator.html', SRC='w04.js', LAYOUT='wide',
          SUBTITLE='Unregulated Module · 741 Error Amp, D1 6V2, R2 3k3 / R3 2k2 · Q1 Pass Transistor · Five Test Points · Closed-Loop Regulation',
          CONTROLS=seg_row('R<sub>L</sub>', 'segLoad') + '\n' + seg_row('M1 red probe on', 'segTP') + '\n' + SCOPE_ROW.format(slow=SLOW50),
          BBVIEW='0 0 1000 866', TABLENOTE='A row fills in when you choose that load.',
