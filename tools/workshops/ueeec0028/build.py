@@ -70,7 +70,7 @@ WEEKS = [
     dict(WEEK='4', NAME='Op-Amp Series Regulator', file='week_04_opamp_regulator.html', SRC='w04.js',
          SUBTITLE='Unregulated Module · 741 Error Amp, D1 6V2, R2 3k3 / R3 2k2 · Q1 Pass Transistor · Five Test Points · Closed-Loop Regulation',
          CONTROLS=seg_row('R<sub>L</sub>', 'segLoad') + '\n' + seg_row('M1 red probe on', 'segTP') + '\n' + SCOPE_ROW.format(slow=SLOW50),
-         BBVIEW='0 0 1000 1050', TABLENOTE='A row fills in when you choose that load.',
+         BBVIEW='0 0 1000 866', TABLENOTE='A row fills in when you choose that load.',
          ARIA='A breadboard series regulator with a 741 op-amp error amplifier, a 6.2 volt zener reference, a two-resistor sample divider, a pass transistor and a load, with a voltmeter whose red probe moves between five test points',
          SCOPEARIA='Oscilloscope: CH1 on C1, CH2 on the output',
          NOTES='''  Figure 1: unregulated P/S module (W04 + C1) → Q1 collector and the op amp's Vcc; R1 1 kΩ + D1 6V2 → op amp +; R2 3k3 /
