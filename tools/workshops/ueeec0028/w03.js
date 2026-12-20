@@ -2,7 +2,7 @@
     // WEEK 3 — series regulator with a BJT error amplifier (tools/workshops/ueeec0028/w03.js)
     // Figure 1 has no values: every value here is ASSUMED (see the page's header comment).
     // ════════════════════════════════════════════════════════════════════
-    const C1 = 1000e-6, R1 = 470, R2 = 470, R4 = 1000, R5 = 470, R6 = 2700, RV1 = 1000, R7 = 2700, R8 = 4700, RL2 = 100;
+    const C1 = 1000e-6, C2 = 100e-6, C3 = 100e-6, R1 = 470, R2 = 470, R4 = 1000, R5 = 470, R6 = 2700, RV1 = 1000, R7 = 2700, R8 = 4700, RL2 = 100;
     const BETA = 80, IS2 = 2e-14, RMETER = 1e7;
     const izZD = zenerI(5.6, 3);                                          // ZD: 5.6 V (BZX79-C5V6-like)
     const RTOT = R6 + RV1 + R7;
@@ -49,6 +49,18 @@
       const so = stats(A.vo);
       const s = { ...cyc, ...A, ctx, sat, r, w, RL, voDC: so.avg, voRMS: so.rms, voRpp: so.pp, voMax: so.max, voMin: so.min };
       ['vb1', 'vb2', 've2', 'ic2', 'ie1', 'il', 'ir2', 'ir5', 'iin'].forEach(n => s[n + 'DC'] = stats(A[n]).avg);
+      // C2 / C3 voltages for the charge gauges: their DC value plus the small ripple their capacitor current makes
+      // (the current's average is removed, so each ends the cycle where it started)
+      const ripple = (vdc, i, C) => {
+        const v = new Float64Array(N), avg = stats(i).avg, dt = PER / N; let x = 0;
+        for (let j = 0; j < N; j++) { x += (i[j] - avg) * dt / C; v[j] = x; }
+        const m = stats(v).avg; for (let j = 0; j < N; j++) v[j] += vdc - m;
+        return v;
+      };
+      const i2 = new Float64Array(N), i3 = new Float64Array(N);
+      for (let j = 0; j < N; j++) { i2[j] = (cyc.vc[j] - ctx.vm) / R1 - A.ir2[j]; i3[j] = (cyc.vc[j] - ctx.vx) / R4 - A.ir5[j]; }
+      s.vC2 = ripple(ctx.vm, i2, C2); s.vC3 = ripple(ctx.vx, i3, C3); s.iC2 = i2; s.iC3 = i3;
+      s.vFull = stats(cyc.vc).max;                                        // the gauges are full at C1's peak
       CACHE.set(ck, s);
       return s;
     }
@@ -119,6 +131,8 @@
       lead(`M ${m1.red.x},${m1.red.y} C ${m1.red.x},850 ${X(19)},850 ${pt(19, 'bp')}`, RED, L, 4); tip(X(19), ROW.bp, L);
       lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},850 ${X(20)},850 ${pt(20, 'bn')}`, BLK, L, 4); tip(X(20), ROW.bn, L);
 
+      // C2 and C3 charge gauges, top centre between the two mini scopes
+      M.gC2Bb = makeGauge(bb, 465, 95, 1.3, 14); M.gC3Bb = makeGauge(bb, 565, 95, 1.3, 14);
       const SG = el('g', {}, bb);
       miniScope(SG, 230, 22, 0, X(4), ROW.tp, 0);
       miniScope(SG, 640, 22, 1, X(16), ROW.b, 60);
@@ -166,6 +180,7 @@
       txt(390, MID - 22, 'ckt-r-label', 'R1'); txt(510, MID - 22, 'ckt-r-label', 'R2');
       const c2 = Y(250);
       dot(450, MID); wire(`450,${MID} 450,${c2 - 4}`); ecap(450, c2); wire(`450,${c2 + 8} 450,${B}`); dot(450, B); txt(470, c2 + 12, 'ckt-cap-label', 'C2', 'start');
+      M.gC2Sch = makeGauge(sch, 407, c2 - 6, 0.8, 12);                     // C2 charge gauge, between R4 and C2
       npnFlat(QX, T); txt(QX, -2, 'ckt-bjt-label', 'Q1'); wire(`${QX},${T + 31} ${QX},${MID}`); dot(QX, MID);
       // Q2: collector up to Q1's base, base right (to RV1's wiper), emitter down to ZD
       const q = Y(210), N = Y(290), zd = Y(325);
@@ -177,6 +192,7 @@
       dot(350, MID); wire(`350,${MID} 350,${r4 - 40}`); vres(350, r4 - 40); wire(`350,${r4 + 40} 350,${N}`); dot(350, N);
       txt(368, r4 + 1, 'ckt-r-label', 'R4', 'start');
       wire(`350,${N} 350,${c3 - 4}`); ecap(350, c3); wire(`350,${c3 + 8} 350,${B}`); dot(350, B); txt(332, c3 + 12, 'ckt-cap-label', 'C3', 'end');
+      M.gC3Sch = makeGauge(sch, 405, c3 + 6, 0.8, 12);                     // C3 charge gauge, right of C3
       wire(`350,${N} 470,${N}`); hres(510, N); wire(`550,${N} ${QX},${N}`); txt(510, N - 22, 'ckt-r-label', 'R5');
       // R6 / RV1 / R7 sample divider, wiper to Q2's base
       const r6 = Y(110), rv = Y(205), r7 = Y(300);
@@ -280,6 +296,10 @@
     buildBoard();
     buildScope();
     ANIM.show = t => {
+      [['C2', S.vC2, S.iC2, M.gC2Sch, M.gC2Bb], ['C3', S.vC3, S.iC3, M.gC3Sch, M.gC3Bb]].forEach(([n, v, i, ...gs]) => {
+        const vv = at(v, t), chg = at(i, t) > 0;
+        gs.forEach(g => g && g.set(vv / S.vFull, chg, `${n} ${vv.toFixed(2)} V`));
+      });
       const vc = at(S.vc, t), ir1 = (vc - S.ctx.vm) / R1, ir4 = (vc - S.ctx.vx) / R4, ir2 = at(S.ir2, t), ir5 = at(S.ir5, t), ic2 = at(S.ic2, t);
       return { in: at(S.iin, t), ce: at(S.ie1, t), feed: ir1, r2: ir2, c2: ir1 - ir2, b1: ir2 - ic2, q2: ic2,
         zfeed: ir4, r5: ir5, c3: ir4 - ir5, zd: ir5 + ic2, r8: vc / R8, div: at(S.vo, t) / RTOT, load: at(S.il, t), ret: at(S.iin, t) };
