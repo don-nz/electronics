@@ -253,6 +253,24 @@
 
     // a capacitor charge gauge (the shared charge-gauge-shape): set(level 0…1, charging?, volts text) moves the fill,
     // the charging / discharging word above it and the voltage below it
+    // an inductor "energy" gauge, the capacitor gauge's shape in orange (CH3's colour) with a coil on top instead of a
+    // terminal: an inductor stores CURRENT (½LI²), so set(level 0…1 = I ÷ I_peak, state, text) shows storing (current
+    // rising, the supply driving it), releasing (current falling, the coil driving the circuit) or empty
+    function makeCoilGauge(parent, x, y, k = 1, fs = 14) {
+      const OR = '#e8710a', g = el('g', { transform: `translate(${x},${y}) scale(${k})` }, parent);
+      el('path', { d: 'M -10,-29 a 3.4,3.4 0 0 1 6.8,0 a 3.4,3.4 0 0 1 6.8,0 a 3.4,3.4 0 0 1 6.8,0', fill: 'none', stroke: OR, 'stroke-width': 2, 'stroke-linecap': 'round' }, g);
+      el('rect', { x: -14, y: -28, width: 28, height: 56, rx: 4, style: `fill: var(--colour-component-fill); stroke: ${OR}`, 'stroke-width': 1.5 }, g);
+      const fill = el('rect', { x: -11.5, y: -25.5, width: 23, height: 51, rx: 2, opacity: .75, fill: OR }, g);
+      const state = el('text', { x, y: y - 42 * k, 'text-anchor': 'middle', 'font-size': fs, 'font-weight': 'bold' }, parent, '');
+      const val = el('text', { x, y: y + 34 * k + fs, 'text-anchor': 'middle', 'font-size': fs, fill: OR }, parent, '');
+      return { set(level, st, text) {
+        const gh = 51 * Math.max(0, Math.min(1, level));
+        fill.setAttribute('y', (25.5 - gh).toFixed(1)); fill.setAttribute('height', gh.toFixed(1));
+        state.textContent = st;
+        state.style.fill = st === 'storing' ? 'var(--colour-current)' : st === 'releasing' ? 'var(--colour-red)' : 'var(--colour-label)';
+        val.textContent = text;
+      } };
+    }
     function makeGauge(parent, x, y, k = 1, fs = 14) {
       const g = el('g', { transform: `translate(${x},${y}) scale(${k})` }, parent);
       el('use', { href: '#charge-gauge-shape' }, g);

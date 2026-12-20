@@ -136,17 +136,18 @@
       lab('D2', X(16.5), ROW.b - 15); partLabel(W, X(17) - 30, 'e', 'Q1', CY - ROW.e + 5, 'end');
 
       // meters: M2 on the control voltage (pin 5), M1 on the output rail
-      const m2 = meter(425, 22, 'M2', 'DC V', 'V', 'bottom'); M.M2 = m2.lcd;     // above the board, between the scopes
+      const m2 = meter(287, 22, 'M2', 'DC V', 'V', 'bottom'); M.M2 = m2.lcd;     // above the board, between the scopes
       lead(`M ${m2.red.x},${m2.red.y} C ${m2.red.x},${m2.red.y + 70} ${X(11)},${ROW.a - 90} ${pt(11, 'a')}`, RED, L, 4); tip(X(11), ROW.a, L);
       lead(`M ${m2.com.x},${m2.com.y} C ${m2.com.x},${m2.com.y + 60} ${X(13)},${ROW.tn - 70} ${pt(13, 'tn')}`, BLK, L, 4); tip(X(13), ROW.tn, L);
-      const m1 = meter(840, 22, 'M1', 'DC V', 'V', 'bottom'); M.M1 = m1.lcd;     // top right: red on the output strip (21a); top row spread evenly 10 → 990
+      const m1 = meter(840, 22, 'M1', 'DC V', 'V', 'bottom'); M.M1 = m1.lcd;     // top right: red on the output strip (21a); top row (M3, M2, CH2, M1) spread evenly 10 → 990
       lead(`M ${m1.red.x},${m1.red.y} C ${m1.red.x},${m1.red.y + 110} ${X(21)},${ROW.a - 120} ${pt(21, 'a')}`, RED, L, 4); tip(X(21), ROW.a, L);
       lead(`M ${m1.com.x},${m1.com.y} C ${m1.com.x},${m1.com.y + 50} ${X(20)},${ROW.tn - 60} ${pt(20, 'tn')}`, BLK, L, 4); tip(X(20), ROW.tn, L);
-      M.gBb = makeGauge(bb, 115, ROW.i, 1.5, 15);                            // C1 charge gauge, bottom left, level with C1 (row i)
+      M.gBb = makeGauge(bb, (X(20) + X(21)) / 2, 950, 1.5, 15);             // C1 charge gauge, below the board under C1
+      M.gL = makeCoilGauge(bb, 785, 950, 1.5, 15);                          // L1 energy gauge (trial), between CH1 and C1's gauge
 
       const SG = el('g', {}, bb);
-      miniScope(SG, 218, 22, 0, X(11), ROW.h, 0);
-      miniScope(SG, 633, 22, 1, X(18), ROW.a, 40);
+      miniScope(SG, X(11) - 75, 880, 0, X(11), ROW.h, 0);                // CH1 below the board, under its probe
+      miniScope(SG, 563, 22, 1, X(18), ROW.a, 40);
 
       // ── conventional current ──
       addFlow('in', [[redToM3, RED], [m3ToRail, RED], [`M ${pt(1, 'tp')} L ${pt(19, 'tp')}`, RED]], 0.02);
@@ -320,6 +321,8 @@
     ANIM.show = t => {
       const s = S, on = rat(s.rec.on, t) > 0.5, iq1 = rat(s.rec.iq1, t), vo = rat(s.rec.vo, t), ic = rat(s.rec.ic, t);
       [M.gSch, M.gBb].forEach(g => g && g.set(vo / VSUP, ic > 0, (g === M.gBb ? 'C1 ' : '') + vo.toFixed(2) + ' V'));
+      const iL = rat(s.rec.iL, t);
+      M.gL.set(iL / Math.max(s.iLmax, 1e-6), iL < 5e-5 ? 'empty' : on ? 'storing' : 'releasing', 'L1 ' + (iL * 1000).toFixed(1) + ' mA');
       const ipot = s.vdd / RV1, ipin2 = IQ + (on ? s.ib2 : 0);
       return { in: s.ir1 + (on ? iq1 + IB1 : 0), r1: s.ir1, zener: s.ir1 - ipot - ipin2, pot: ipot, vdd: ipin2, pq: IQ, pdrive: on ? s.ib2 : 0, drive: on ? IB1 : 0, on: on ? iq1 : 0, diode: rat(s.rec.id2, t),
         coil: rat(s.rec.iL, t), r4: (rat(s.rec.vsw, t) - vo) / R4, cap: rat(s.rec.ic, t), load: s.ilDC, ret: s.ir1 + (on ? iq1 + IB1 : 0) };

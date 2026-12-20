@@ -152,7 +152,7 @@
 
       const SG = el('g', {}, bb);
       miniScope(SG, buck ? 190 : 360, 880, 0, X(buck ? 8 : 7), ROW.j, 0);                 // CH1 on the switch pin
-      miniScope(SG, buck ? 360 : 190, 880, 2, (buck ? X(11) : X(5.5)) + (buck ? 45 : 30), ROW.g, 0, true);   // CH3: a current probe round L1, clear of its label
+      M.gL = makeCoilGauge(bb, buck ? 435 : 265, 950, 1.5, 15);                         // L1 energy gauge, beside CH1 (L1's current is CH3 on the main scope)
       miniScope(SG, 545, 22, 1, X(14), ROW.a, -30);
 
       // ── conventional current ──
@@ -354,6 +354,7 @@
       [M.gSch, M.gBb].forEach(g => g && g.set(vo / full, rat(s.rec.ic, t) > 0, 'C3 ' + vo.toFixed(2) + ' V'));
       const vct = rat(s.rec.vct, t), chg = rat(s.rec.ch, t) > 0.5;              // C2 gauge: full = 1.25 V, the top of the ramp
       [M.gCtSch, M.gCtBb].forEach(g => g && g.set(vct / VCH, chg, 'C2 ' + vct.toFixed(2) + ' V'));
+      M.gL.set(iL / Math.max(s.iLmax, 1e-6), iL < 5e-5 ? 'empty' : on ? 'storing' : 'releasing', 'L1 ' + (iL * 1000).toFixed(1) + ' mA');
       const ict = chg ? CT * (VCH - VCL) / TC : -CT * (VCH - VCL) / TD;      // about +20 µA charging, −120 µA discharging
       return mode === 'buck'
         ? { div: s.idivDC, ct: ict, in: s.iinDC, on: on ? iL : 0, diode: on ? 0 : iL, coil: iL, cap: rat(s.rec.ic, t), load: il, ret: s.iinDC }
