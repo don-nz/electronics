@@ -510,7 +510,7 @@ function renderOrderList() {
     const chip = document.createElement('button');
     const placed = st.place[i] !== null;
     chip.className = 'match-chip order-chip' + (placed ? ' picked' : '');
-    chip.innerHTML = `<span class="order-num${placed ? ' set' : ''}">${placed ? st.place[i] + 1 + given.length : ''}</span>${opt.label}`;
+    chip.innerHTML = `<span class="order-num${placed ? ' set' : ''}">${placed ? st.place[i] + 1 + given.length : ''}</span><span>${opt.label}</span>`;
     if (st.ans) {
       chip.disabled = true;
       chip.classList.remove('picked');
@@ -1051,7 +1051,7 @@ function answerKeyHtml(data, st) {
     const given = data.prefilled || [];
     const cells = given.map((label, n) => `<div class="match-chip order-chip"><span class="order-num set">${n + 1}</span><span>${label}</span></div>`).join('') +
       st.opts.slice().sort((x, y) => x.col - y.col)
-      .map((o, n) => `<div class="match-chip order-chip"><span class="order-num set">${n + 1 + given.length}</span>${o.label}</div>`).join('');
+      .map((o, n) => `<div class="match-chip order-chip"><span class="order-num set">${n + 1 + given.length}</span><span>${o.label}</span></div>`).join('');
     return `<div class="working-step answer-key-heading">One valid order:</div>` +
       `<div class="order-key" style="display:grid;grid-template-columns:repeat(${data.orderCols || 3},1fr);gap:.5rem;margin-top:.4rem">${cells}</div>`;
   }
