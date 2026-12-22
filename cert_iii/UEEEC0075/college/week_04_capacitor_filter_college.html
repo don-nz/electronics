@@ -27,6 +27,8 @@
 
   DISCHARGE CURVE, below the scope: V = V0 × e^(−t/τ), τ = R_L × C1, from the moment the diodes stop conducting. The solid
   part is the stretch C1 gets through before the next top-up; the dot is C1's simulated voltage, live.
+  Under it, in CH1's yellow, a dimension line P: the AC supply's 20 ms period on the same time scale;
+  above it, dotted red, the time C1 is discharging on its own, as a percentage of P (bridge: of ½P, one top-up to the next).
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -2865,7 +2867,7 @@ header p {
 
     <div class="panel curve-panel">
       <div class="panel-title">C1's discharge curve</div>
-      <svg id="curveSvg" viewBox="0 0 1041 300" role="img" aria-label="The discharge curve of C1 through the load, with a dot at the point C1 has reached"></svg>
+      <svg id="curveSvg" viewBox="0 0 1041 346" role="img" aria-label="The discharge curve of C1 through the load, with a dot at the point C1 has reached, and the period of the AC supply marked under it on the same time scale"></svg>
       <div class="scope-read" id="curveRead"></div>
     </div>
     </div>
@@ -3305,7 +3307,7 @@ header p {
     // 0 to 5τ across, the same width as the scope's screen; 0–100 % of the voltage C1 starts from
     const curveSvg = document.getElementById('curveSvg'), CY0 = 20, CH = 220, CB = CY0 + CH;
     const cxOf = n => SX + n / 5 * NX * DIV, cyOf = f => CB - f * CH;     // n in time constants, f = V ÷ V0
-    const CBLUE = '#1aa3c4';
+    const CBLUE = '#1aa3c4', CYEL = '#d4a800', DY = CB + 60, PY = CB + 90;   // DY, PY: the discharge-time and period markers under the curve
     let crv = null;
     const ms = t => +(t * 1000).toFixed(1) + ' ms';
     // when C1 is on its own: from the diodes switching off (their current under 2 % of the load's) to conducting again
@@ -3335,6 +3337,21 @@ header p {
       el('polyline', { points: line(0, n1), fill: 'none', stroke: CBLUE, 'stroke-width': 5, 'stroke-linecap': 'round' }, curveSvg);
       el('line', { x1: cxOf(n1), y1: cyOf(Math.exp(-n1)), x2: cxOf(n1), y2: CB, stroke: CBLUE, 'stroke-width': 1.5, 'stroke-dasharray': '3 4' }, curveSvg);
       txt(cxOf(n1) + 12, Math.max(cyOf(Math.exp(-n1)) - 10, CY0 + 18), `topped up here: ${d.v1.toFixed(1)} V`, { 'font-weight': 'bold' });
+      // |<── label ──>| from 0 to n time constants, on the curve's own time scale (10 µF: P is 6τ, past the end of the graph).
+      // Too narrow for the label: it goes on the right. Too narrow for the arrows as well: they point in from outside.
+      const dim = (y, n, colour, label, dash) => {
+        const xa = SX, xb = cxOf(n), mid = (xa + xb) / 2, half = label.length * 4.2 + 10, tiny = xb - xa < 40, wide = xb - xa > 2 * half + 50;
+        const line = (x1, y1, x2, y2, dashed) => el('line', { x1, y1, x2, y2, style: `stroke: ${colour}`, 'stroke-width': 2, ...(dashed ? { 'stroke-dasharray': '2 4' } : {}) }, curveSvg);
+        const head = (x, dir) => el('polygon', { points: `${x},${y} ${x - dir * 11},${y - 5} ${x - dir * 11},${y + 5}`, style: `fill: ${colour}` }, curveSvg);   // tip at x, pointing right (1) or left (−1)
+        [xa, xb].forEach(x => line(x, y - 11, x, y + 11));
+        (tiny ? [[xa - 26, xa - 9], [xb + 9, xb + 26]] : wide ? [[xa + 11, mid - half], [mid + half, xb - 11]] : [[xa + 11, xb - 11]])
+          .forEach(([a, b]) => line(a, y, b, y, dash));
+        head(xa, tiny ? 1 : -1); head(xb, tiny ? -1 : 1);
+        txt(wide ? mid : xb + (tiny ? 36 : 12), y + 5, label, { 'text-anchor': wide ? 'middle' : 'start', 'font-size': 16, 'font-weight': 'bold', ...(dash ? { style: `fill: ${colour}` } : {}) });
+      };
+      const share = Math.round(d.len / d.per * 100) + '%';                // of the time from one top-up to the next
+      dim(DY, n1, 'var(--colour-red)', mode === 'hw' ? share : share + ' of ½P', true);
+      dim(PY, PER / d.tau, CYEL, `P = ${ms(PER)}`);
       // τ, and the live reading
       [['τ = RL × C1', 1], [`= 330 Ω × ${cap} µF`], [`= ${ms(d.tau)}`, 1]].forEach(([t, b], k) => txt(side, CY0 + 14 + k * 20, t, b ? { 'font-weight': 'bold' } : {}));
       crv = { ...d,
@@ -3345,7 +3362,8 @@ header p {
       document.getElementById('curveRead').innerHTML =
         `Once ${who} off, C1 empties through RL alone, starting from ${d.v0.toFixed(1)} V.<br>` +
         `It gets ${ms(d.len)} (${n1.toFixed(2)}τ) before the next top-up, so it falls to ${d.v1.toFixed(1)} V: ${part}% of where it started. That stretch is the falling part of <span class="ch2">CH2</span>.<br>` +
-        `With no top-up it would follow the dashed line: down to 37% after 1τ, and almost empty after 5τ (${ms(5 * d.tau)}).`;
+        `With no top-up it would follow the dashed line: down to 37% after 1τ, and almost empty after 5τ (${ms(5 * d.tau)}).<br>` +
+        `<span class="ch1">P</span> is the period of the AC supply: C1 gets ${mode === 'hw' ? 'one top-up in each, and is discharging on its own for' : 'two top-ups in each, one every ½P (10 ms), and is discharging on its own for'} <b style="color:var(--colour-red)">${share}</b> of ${mode === 'hw' ? 'P' : 'each ½P'}.`;
     }
     // the dot: C1's own voltage while it discharges; parked (hollow) at the start of the curve while the diodes conduct
     function moveCurveDot(t, vo, charging) {
