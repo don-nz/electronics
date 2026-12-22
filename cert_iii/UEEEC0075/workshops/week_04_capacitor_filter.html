@@ -24,6 +24,9 @@
   Worked calculations use the exam equation sheet: ×1.414, −0.6 V / −1.2 V, Vout(DC) = Vout(max) − Vr(p-p) ÷ 2,
   Vr(RMS) = 0.707 × Vr(pk), ripple % = Vr(RMS) ÷ Vout(DC) × 100, I = V ÷ R. The sheet has no ripple-from-C formula, so
   the ripple comes from the scope (simulated), as in the workshop.
+
+  DISCHARGE CURVE, below the scope: V = V0 × e^(−t/τ), τ = R_L × C1, from the moment the diodes stop conducting. The solid
+  part is the stretch C1 gets through before the next top-up; the dot is C1's simulated voltage, live.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -59,17 +62,18 @@
     .intro p:last-child { margin: 0; }
     .ctl-row { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; font-size: .8rem; color: var(--colour-label); }
     .seg-label { font-weight: 700; margin-right: .4rem; color: var(--colour-text); }
-    #bbSvg, #schSvg, #scopeSvg { width: 100%; display: block; font-family: 'Share Tech Mono', monospace; }
+    #bbSvg, #schSvg, #scopeSvg, #curveSvg { width: 100%; display: block; font-family: 'Share Tech Mono', monospace; }
     .wide-ckt #schSvg { width: 100%; max-height: 720px; }                /* the full-width circuit diagram */
     /* Layout switch: side by side puts the circuit and the breadboard in two columns and widens the page (wide screens only) */
     .pair { display: flex; flex-direction: column; gap: .9rem; }
     @media (min-width: 1200px) {
       body.layout-side .wrap, body.layout-side .back-link-row { max-width: 1800px; }
       /* left column: the circuit over the scope; right column: the breadboard */
-      body.layout-side .pair { display: grid; grid-template-columns: 2fr 3fr; grid-template-rows: auto 1fr; grid-template-areas: "ckt bb" "scope bb"; align-items: start; }
+      body.layout-side .pair { display: grid; grid-template-columns: 2fr 3fr; grid-template-rows: auto auto 1fr; grid-template-areas: "ckt bb" "scope bb" "curve bb"; align-items: start; }
       body.layout-side .pair > .ckt-panel { grid-area: ckt; }
       body.layout-side .pair > .bb-panel { grid-area: bb; }
       body.layout-side .pair > .scope-panel { grid-area: scope; }
+      body.layout-side .pair > .curve-panel { grid-area: curve; }
       body.layout-side .wide-ckt #schSvg { max-height: none; }
     }
     @media (max-width: 1199px) { .layout-opt { display: none; } }   /* too narrow for two columns: the switch is hidden */
@@ -150,6 +154,12 @@
       <div class="panel-title">Oscilloscope (DC coupled, slow motion)</div>
       <svg id="scopeSvg" viewBox="0 0 1041 360" role="img" aria-label="Oscilloscope: CH1 at X, CH2 the filtered output"></svg>
       <div class="scope-read" id="scopeRead"></div>
+    </div>
+
+    <div class="panel curve-panel">
+      <div class="panel-title">C1's discharge curve</div>
+      <svg id="curveSvg" viewBox="0 0 1041 300" role="img" aria-label="The discharge curve of C1 through the load, with a dot at the point C1 has reached"></svg>
+      <div class="scope-read" id="curveRead"></div>
     </div>
     </div>
 
@@ -585,6 +595,64 @@
            Never clip the scope's ground lead onto a transformer terminal here: it would short out D3 or D4.</span>`);
     }
 
+    // ═══════════════════ C1'S DISCHARGE CURVE ═══════════════════
+    // 0 to 5τ across, the same width as the scope's screen; 0–100 % of the voltage C1 starts from
+    const curveSvg = document.getElementById('curveSvg'), CY0 = 20, CH = 220, CB = CY0 + CH;
+    const cxOf = n => SX + n / 5 * NX * DIV, cyOf = f => CB - f * CH;     // n in time constants, f = V ÷ V0
+    const CBLUE = '#1aa3c4';
+    let crv = null;
+    const ms = t => +(t * 1000).toFixed(1) + ' ms';
+    // when C1 is on its own: from the diodes switching off (their current under 2 % of the load's) to conducting again
+    function findDischarge() {
+      const s = SIM[mode], N = s.vc.length, off = k => s.id[k % N] < 0.02 * s.vc[k % N] / RL;
+      let a = 0; for (let k = 0; k < N / 2; k++) if (s.vc[k] > s.vc[a]) a = k;
+      while (!off(a)) a++;
+      let b = a; while (off(b)) b++;
+      const at0 = k => (k + 1) / N * PER;                                 // sample k is taken at the end of its step
+      return { t0: at0(a), len: at0(b) - at0(a), v0: s.vc[a], v1: s.vc[b % N], per: mode === 'hw' ? PER : PER / 2, tau: RL * C };
+    }
+    function drawCurve() {
+      const d = findDischarge(), n1 = d.len / d.tau, side = SX + NX * DIV + 20;
+      const line = (from, to) => { const a = []; for (let k = 0; k <= 200; k++) { const n = from + (to - from) * k / 200; a.push(`${cxOf(n).toFixed(1)},${cyOf(Math.exp(-n)).toFixed(1)}`); } return a.join(' '); };
+      const txt = (x, y, t, attrs = {}) => el('text', { x, y, 'font-size': 14, style: 'fill: var(--colour-text)', ...attrs }, curveSvg, t);
+      curveSvg.replaceChildren();
+      const grid = { style: 'stroke: var(--colour-border)', 'stroke-width': 1 };
+      [0, .25, .5, .75, 1].forEach(f => { el('line', { x1: SX, y1: cyOf(f), x2: cxOf(5), y2: cyOf(f), ...grid }, curveSvg); txt(SX - 10, cyOf(f) + 5, f * 100 + '%', { 'text-anchor': 'end' }); });
+      for (let n = 0; n <= 5; n++) {
+        el('line', { x1: cxOf(n), y1: CY0, x2: cxOf(n), y2: CB, ...grid }, curveSvg);
+        txt(cxOf(n), CB + 20, n ? n + 'τ' : '0', { 'text-anchor': 'middle', 'font-weight': 'bold' });
+        if (n) txt(cxOf(n), CB + 38, ms(n * d.tau), { 'text-anchor': 'middle', 'font-size': 13, style: 'fill: var(--colour-label)' });
+      }
+      // the stretch C1 gets through (shaded, solid), then the rest of the curve (dashed)
+      el('polygon', { points: `${line(0, n1)} ${cxOf(n1)},${CB} ${SX},${CB}`, fill: CBLUE, opacity: .13 }, curveSvg);
+      el('polyline', { points: line(n1, 5), fill: 'none', stroke: CBLUE, 'stroke-width': 2, 'stroke-dasharray': '6 6', opacity: .7 }, curveSvg);
+      el('polyline', { points: line(0, n1), fill: 'none', stroke: CBLUE, 'stroke-width': 5, 'stroke-linecap': 'round' }, curveSvg);
+      el('line', { x1: cxOf(n1), y1: cyOf(Math.exp(-n1)), x2: cxOf(n1), y2: CB, stroke: CBLUE, 'stroke-width': 1.5, 'stroke-dasharray': '3 4' }, curveSvg);
+      txt(cxOf(n1) + 12, Math.max(cyOf(Math.exp(-n1)) - 10, CY0 + 18), `topped up here: ${d.v1.toFixed(1)} V`, { 'font-weight': 'bold' });
+      // τ, and the live reading
+      [['τ = RL × C1', 1], [`= 330 Ω × ${cap} µF`], [`= ${ms(d.tau)}`, 1]].forEach(([t, b], k) => txt(side, CY0 + 14 + k * 20, t, b ? { 'font-weight': 'bold' } : {}));
+      crv = { ...d,
+        state: txt(side, CY0 + 104, '', { 'font-weight': 'bold' }), volts: txt(side, CY0 + 128, '', { 'font-size': 18, 'font-weight': 'bold' }),
+        pct: txt(side, CY0 + 150, ''), time: txt(side, CY0 + 170, ''),
+        dot: el('circle', { r: 8, stroke: CBLUE, 'stroke-width': 3 }, curveSvg) };
+      const part = Math.round(d.v1 / d.v0 * 100), who = mode === 'hw' ? 'D1 switches' : 'the diodes switch';
+      document.getElementById('curveRead').innerHTML =
+        `Once ${who} off, C1 empties through RL alone, starting from ${d.v0.toFixed(1)} V.<br>` +
+        `It gets ${ms(d.len)} (${n1.toFixed(2)}τ) before the next top-up, so it falls to ${d.v1.toFixed(1)} V: ${part}% of where it started. That stretch is the falling part of <span class="ch2">CH2</span>.<br>` +
+        `With no top-up it would follow the dashed line: down to 37% after 1τ, and almost empty after 5τ (${ms(5 * d.tau)}).`;
+    }
+    // the dot: C1's own voltage while it discharges; parked (hollow) at the start of the curve while the diodes conduct
+    function moveCurveDot(t, vo, charging) {
+      const e = (((t - crv.t0) % crv.per) + crv.per) % crv.per, alone = e <= crv.len, f = alone ? vo / crv.v0 : 1;
+      crv.dot.setAttribute('cx', cxOf(alone ? e / crv.tau : 0)); crv.dot.setAttribute('cy', cyOf(f));
+      crv.dot.style.fill = alone ? '#fff' : 'none'; crv.dot.style.opacity = alone ? 1 : .5;
+      crv.state.textContent = alone ? 'discharging' : charging ? 'charging' : 'at the peak';
+      crv.state.style.fill = alone ? 'var(--colour-red)' : charging ? 'var(--colour-current)' : 'var(--colour-text)';
+      crv.volts.textContent = vo.toFixed(1) + ' V';
+      crv.pct.textContent = alone ? Math.round(f * 100) + '% of start' : charging ? 'back to the start' : '';
+      crv.time.textContent = alone ? `${(e * 1000).toFixed(1)} ms = ${(e / crv.tau).toFixed(2)}τ` : '';
+    }
+
     // ═══════════════════ WORKED CALCULATIONS ═══════════════════
     const frac = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</span></span>`;
     const step = (n, html, meter) => `<div class="step"><span class="n">${n}</span>${html}${meter ? ` <span class="sim">(${meter})</span>` : ''}</div>`;
@@ -674,6 +742,7 @@
         g.state.style.fill = chg ? 'var(--colour-current)' : 'var(--colour-red)';
         g.volts.textContent = (g === live.gBb ? 'C1 ' : '') + vo.toFixed(1) + ' V';
       });
+      moveCurveDot(t, vo, chg);
       return { id, il: vo / RL, ic: id - vo / RL };
     }
     function tick(now) {
@@ -703,7 +772,7 @@
       live.V3.textContent = n2(s.rRMS);
       [0, 1].forEach(k => beam['ghost' + k].setAttribute('points', beam.pts(beam.f[k], SWEEP)));
       live.minis.forEach(mm => mm.ghost.setAttribute('points', mm.pts(1)));
-      drawSchematic(); drawWorking(); drawIntro(); scopeText();
+      drawSchematic(); drawWorking(); drawIntro(); scopeText(); drawCurve();
       show(simT);
     }
     document.querySelectorAll('#segMode button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
