@@ -1,6 +1,7 @@
 <!--
   UEEEC0075 — Workshop, Week 4: capacitor-filtered rectifiers (built 2026-12-19). A switch changes the board between
-  the two circuits of the workshop, both with C1 100 µF across R_L 330 Ω:
+  the two circuits of the workshop, both with C1 100 µF across R_L 330 Ω (a second switch swaps C1 for 10 µF or 1000 µF,
+  to show how its size shapes the output):
 
   HALF-WAVE: T1 240 V : 15 V. X → D1 (1N4004) → C1 ∥ R_L → back to Y.
     Top rail = X, − rail = Y (0 V). Jumper tp col 7 → col 7; D1 row c, col 7 → 10.
@@ -2805,7 +2806,7 @@ header p {
   <div class="crumb" id="crumb"><a href="./index.html">UEEEC0075</a> / <span>Week 4: Capacitor Filter</span></div>
   <header>
     <h1>Workshop Week 4</h1>
-    <p>Capacitor Filter · Half-Wave &amp; Bridge · 100 <span style="text-transform:none">µ</span>F &amp; 330 Ω · DC Output &amp; Ripple · Waveforms</p>
+    <p>Capacitor Filter · Half-Wave &amp; Bridge · 10, 100 or 1000 <span style="text-transform:none">µ</span>F &amp; 330 Ω · DC Output &amp; Ripple · Waveforms</p>
   </header>
 
   <div class="back-link-row">
@@ -2821,6 +2822,13 @@ header p {
           <div class="mode-seg" id="segMode" style="display:inline-flex">
             <button type="button" data-mode="hw" class="active">Half-wave</button>
             <button type="button" data-mode="br">Bridge</button>
+          </div>
+        </div>
+        <div><span class="seg-label">C1</span>
+          <div class="mode-seg" id="segCap" style="display:inline-flex">
+            <button type="button" data-cap="10" style="text-transform:none">10 µF</button>
+            <button type="button" data-cap="100" class="active" style="text-transform:none">100 µF</button>
+            <button type="button" data-cap="1000" style="text-transform:none">1000 µF</button>
           </div>
         </div>
         <div class="layout-opt"><span class="seg-label">Layout</span>
@@ -2842,7 +2850,7 @@ header p {
 
     <div class="panel bb-panel">
       <div class="panel-title">On the breadboard</div>
-      <svg id="bbSvg" viewBox="0 0 1000 790" role="img" aria-label="A breadboard rectifier with a 100 microfarad filter capacitor and a 330 ohm load, half-wave or bridge, with voltmeters across the winding, the output and the ripple"></svg>
+      <svg id="bbSvg" viewBox="0 0 1000 790" role="img" aria-label="A breadboard rectifier with a 10, 100 or 1000 microfarad filter capacitor and a 330 ohm load, half-wave or bridge, with voltmeters across the winding, the output and the ripple"></svg>
     </div>
 
     <div class="panel scope-panel">
@@ -2868,7 +2876,8 @@ header p {
   </script>
   <script>
     // ═══════════════════ MODEL ═══════════════════
-    const VRMS = 15, VPK = VRMS * 1.414, F = 50, PER = 1 / F, RL = 330, C = 100e-6;
+    const VRMS = 15, VPK = VRMS * 1.414, F = 50, PER = 1 / F, RL = 330;
+    let cap = 100, C = cap * 1e-6;                                        // C1 in µF (the workshop's 100, or 10 / 1000) and in farads
     const IS = 14.11e-9, NVT = 1.984 * 0.025852;                          // 1N4004 SPICE model (Rs ignored)
     const SLOW = 100;                                                     // slow motion: one 50 Hz cycle takes 2 s
     let mode = 'hw';                                                      // 'hw' half-wave, 'br' bridge
@@ -2904,7 +2913,9 @@ header p {
       let sq = 0; vc.forEach(v => sq += (v - vDC) ** 2);
       return { vc, id, vDC, vMax: mx, vMin: mn, rpp: mx - mn, rRMS: Math.sqrt(sq / NS), idPk, iL: vDC / RL };
     }
-    const SIM = { hw: simulate('hw'), br: simulate('br') };
+    // each circuit and C1 size is worked out the first time it is shown, then kept
+    const solved = {}, solve = m => solved[m + cap] || (solved[m + cap] = simulate(m));
+    const SIM = { get hw() { return solve('hw'); }, get br() { return solve('br'); } };
     const at = (arr, t) => {                                              // a sampled cycle, looked up at time t
       const p = ((t % PER) + PER) % PER / PER * arr.length, k = Math.floor(p), f = p - k;
       return arr[(k + arr.length - 1) % arr.length] * (1 - f) + arr[k % arr.length] * f;
@@ -2985,6 +2996,18 @@ header p {
       live.ds[m][name] = el('text', { x: dcx, y: y - 22, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 'bold', stroke: '#f4f1ea', 'stroke-width': 6, 'paint-order': 'stroke', 'stroke-linejoin': 'round' }, g, '');
     }
 
+    // C1 seen from above (stripe on the − side): the can grows with its value
+    function drawC1() {
+      const g = live.c1, cx = (X(14) + X(15)) / 2, cy = ROW.c, cr = { 10: 14, 100: 17, 1000: 23 }[cap], sx = cr * .47, sy = cr * .88;
+      g.innerHTML = '';
+      el('path', { d: `M ${X(14)},${cy} L ${X(15)},${cy}`, stroke: '#9e9e9e', 'stroke-width': 3 }, g);
+      el('circle', { cx, cy, r: cr, fill: '#24418f', stroke: '#0f234f', 'stroke-width': 2 }, g);
+      el('path', { d: `M ${cx + sx},${cy - sy} A ${cr} ${cr} 0 0 1 ${cx + sx},${cy + sy} Z`, fill: '#cfd6e6' }, g);
+      el('text', { x: cx + cr * .68, y: cy + 5, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 'bold', fill: '#24418f' }, g, '−');
+      el('text', { x: cx - cr * .3, y: cy + 4, 'text-anchor': 'middle', 'font-size': cap === 1000 ? 14 : cap === 100 ? 11 : 10, 'font-weight': 'bold', fill: '#e8ecf6' }, g, 'C1');
+      live.partsRow.textContent = `C1 ${cap} µF   RL 330 Ω`;
+    }
+
     function buildBoard() {
       // ── the breadboard ──
       el('rect', { x: 180, y: 220, width: 810, height: 525, rx: 14, fill: '#f4f1ea', stroke: '#c9c2b2', 'stroke-width': 2 }, bb);
@@ -2999,7 +3022,7 @@ header p {
         'abcdefghij'.split('').forEach(r => el('rect', { x: X(c) - 6, y: ROW[r] - 6, width: 12, height: 12, rx: 2, fill: '#3b3b3b' }, bb));
         if ((c - 1) % 6 !== 5) ['tp', 'tn'].forEach(r => el('rect', { x: X(c) - 6, y: ROW[r] - 6, width: 12, height: 12, rx: 2, fill: '#3b3b3b' }, bb));
       }
-      el('text', { x: X(17), y: CY + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', fill: '#6d5f3c' }, bb, 'C1 100 µF   RL 330 Ω');
+      live.partsRow = el('text', { x: X(17), y: CY + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', fill: '#6d5f3c' }, bb, '');   // text set by drawC1()
 
       // ── T1, left of the board; X → top rail (col 1) in both circuits ──
       const T = benchTransformer(10, 300);
@@ -3053,12 +3076,9 @@ header p {
       diode(gb, 4, 7, ROW.h, 'D3', 'br'); diode(gb, 7, 10, ROW.h, 'D2', 'br');
       el('text', { x: X(6), y: CY + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 'bold', fill: '#6d5f3c', stroke: '#e2ddd0', 'stroke-width': 6, 'paint-order': 'stroke' }, gb, 'D1–D4  1N4004');
 
-      // ── C1: 100 µF electrolytic standing up, + leg col 14 row c, − leg col 15 row c (stripe on the − side) ──
-      const cg = el('g', {}, bb), ccx = (X(14) + X(15)) / 2, ccy = ROW.c, cr = 17;
-      el('circle', { cx: ccx, cy: ccy, r: cr, fill: '#24418f', stroke: '#0f234f', 'stroke-width': 2 }, cg);
-      el('path', { d: `M ${ccx + 8},${ccy - 15} A ${cr} ${cr} 0 0 1 ${ccx + 8},${ccy + 15} Z`, fill: '#cfd6e6' }, cg);
-      el('text', { x: ccx + 11, y: ccy + 5, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 'bold', fill: '#24418f' }, cg, '−');
-      el('text', { x: ccx - 6, y: ccy + 5, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 'bold', fill: '#e8ecf6' }, cg, 'C1');
+      // ── C1: electrolytic standing up, + leg col 14 row c, − leg col 15 row c ──
+      live.c1 = el('g', {}, bb);
+      drawC1();
 
       // ── R_L (row d, col 14 → 20): 330 Ω = orange, orange, brown, gold ──
       const r = el('g', {}, bb), rcx = (X(14) + X(20)) / 2;
@@ -3187,7 +3207,7 @@ header p {
         el('use', { href: '#diode-right', transform: 'translate(230,40)' }, sch);
         txt(230, 18, 'ckt-diode-label', 'D1'); txt(230, 72, 'ckt-value', '1N4004');
         ecap(330, 140);
-        txt(304, 154, 'ckt-cap-label', 'C1', 'end'); txt(356, 154, 'ckt-value', '100 µF', 'start');
+        txt(304, 154, 'ckt-cap-label', 'C1', 'end'); txt(356, 154, 'ckt-value', cap + ' µF', 'start');
         el('g', { transform: 'translate(490,100)' }, sch).appendChild(el('use', { href: '#resistor-vertical' }));
         txt(512, 134, 'ckt-r-label', 'RL', 'start'); txt(512, 158, 'ckt-value', '330 Ω', 'start');
         // scope probes: CH1 on X, CH2 on the output
@@ -3219,7 +3239,7 @@ header p {
         });
         txt(360, 330, 'ckt-value', '4 × 1N4004');
         ecap(520, 210);
-        txt(494, 224, 'ckt-cap-label', 'C1', 'end'); txt(546, 224, 'ckt-value', '100 µF', 'start');
+        txt(494, 224, 'ckt-cap-label', 'C1', 'end'); txt(546, 224, 'ckt-value', cap + ' µF', 'start');
         el('g', { transform: 'translate(660,170)' }, sch).appendChild(el('use', { href: '#resistor-vertical' }));
         txt(682, 192, 'ckt-r-label', 'RL', 'start'); txt(682, 215, 'ckt-value', '330 Ω', 'start');
         // scope probes: CH1 on X, CH2 on the output
@@ -3287,24 +3307,41 @@ header p {
         + step('3', `Ripple, read off the scope (CH2): ${V('V<sub>ripple(p-p)</sub>')} = ${res(n2(rpp) + ' V')}, so ${V('V<sub>ripple(pk)</sub>')} = ${frac(n2(rpp) + ' V', '2')} = ${res(n2(rpk) + ' V')}`)
         + step('4', `${V('V<sub>out(DC)</sub>')} = ${V('V<sub>out(max)</sub>')} − ${frac(V('V<sub>ripple(p-p)</sub>'), '2')} = ${vmax} V − ${frac(n2(rpp) + ' V', '2')} = ${res(n2(vdc) + ' V')}`, `meter: V2 = ${n2(s.vDC)} V DC`)
         + step('5', `${V('V<sub>ripple(RMS)</sub>')} = 0.707 × ${V('V<sub>ripple(pk)</sub>')} = 0.707 × ${n2(rpk)} V = ${res(n2(rrms) + ' V')}`, `meter: V3 = ${n2(s.rRMS)} V AC`)
-        + `<div class="note">V3 reads a little less than the sheet's 0.707: the ripple isn't a sine wave but closer to a sawtooth (a quick charge, then a long straight-ish fall), and a true-RMS meter reads a sawtooth at about 0.577 × its peak.</div>`
+        + `<div class="note">${cap === 10
+            ? `With C1 this small the ripple is too big for step 4 to be accurate. The sheet's formula puts the average half-way down the ripple, which suits a steady, sawtooth-like fall. Here ${hw ? 'the output spends much of each cycle near 0 V, so V2 reads well below the calculation' : 'the output follows rounded humps instead, so V2 reads a little above the calculation'}. V3 does land close to the sheet's 0.707, because this ripple is nearer to a sine wave.`
+            : `V3 reads a little less than the sheet's 0.707: the ripple isn't a sine wave but closer to a sawtooth (a quick charge, then a long straight-ish fall), and a true-RMS meter reads a sawtooth at about 0.577 × its peak.`}</div>`
         + step('6', `Ripple percentage = ${frac(V('V<sub>ripple(RMS)</sub>'), V('V<sub>out(DC)</sub>'))} × 100 = ${frac(n2(rrms) + ' V', n2(vdc) + ' V')} × 100 = ${res(pct + ' %')}`, `meters: ${(s.rRMS / s.vDC * 100).toFixed(1)} %`)
         + step('7', `${I('I<sub>RL</sub>')} = ${frac(V('V<sub>RL</sub>'), '<span class="r">R<sub>L</sub></span>')} = ${frac(n2(vdc) + ' V', '330 Ω')} = ${res(il + ' mA')}`, `simulator: ${mA(s.iL)} mA`)
         + step('8', `Ripple frequency: one dip every ${hw ? '20 ms (4 div at 5 ms/div)' : '10 ms (2 div at 5 ms/div)'}, f = ${frac('1 s', hw ? '20 ms' : '10 ms')} = ${res(hw ? '50 Hz' : '100 Hz')}`)
-        + `<div class="note">Compare: without C1 the average was only ${unf}. Between peaks C1 alone feeds R<sub>L</sub>; then, near the top of each ${hw ? 'cycle' : 'half cycle'}, ${hw ? 'D1 conducts' : 'a pair of diodes conducts'} for a short burst of up to about ${Math.round(s.idPk * 1000)} mA to top C1 up again.
-           ${hw ? 'Switch to the bridge: C1 is topped up twice as often, so it falls half as far between top-ups.' : 'The bridge tops C1 up twice as often as the half-wave circuit, so the ripple is about half as big.'}</div>`;
+        + `<div class="note">Compare: without C1 the average was only ${unf}. Between peaks C1 alone feeds R<sub>L</sub>; then, on the way up to each peak, ${hw ? 'D1 conducts' : 'a pair of diodes conducts'} to top C1 up again, with a current of up to about ${s.idPk < 1 ? Math.round(s.idPk * 1000) + ' mA' : s.idPk.toFixed(1) + ' A'}.
+           ${cap === 1000 ? "The bigger C1 is, the shorter and higher that burst, so a smoother output is harder on the diodes. (T1's winding is ideal here; a real one's resistance would limit the peak.) " : ''}${
+           hw ? `Switch to the bridge: C1 is topped up twice as often, so it ${cap === 10 ? "doesn't fall as far" : 'falls about half as far'} between top-ups.`
+              : `The bridge tops C1 up twice as often as the half-wave circuit, so the ripple is ${cap === 10 ? 'smaller' : 'about half as big'}.`}</div>`;
     }
 
     // ═══════════════════ INTRO ═══════════════════
+    const CAP_NOTE = {
+      hw: {
+        10: "<b>C1 = 10 µF, too small:</b> C1 is nearly empty long before the next peak, so the output still rises and falls almost like the positive half of the sine wave. It never goes negative, because D1 blocks that half.",
+        100: "<b>C1 = 100 µF, the workshop's value:</b> C1 loses about 40% of its voltage before the next peak, so the output is a DC voltage with a clear sawtooth ripple. Try <b>10 µF</b> and <b>1000 µF</b> and watch CH2 change shape.",
+        1000: "<b>C1 = 1000 µF, large:</b> C1 stores ten times the charge, so it barely falls before the next peak and CH2 is almost a flat DC line. V3 shows the small ripple that is left.",
+      },
+      br: {
+        10: "<b>C1 = 10 µF, too small:</b> C1 drains quickly, so the output still follows the humps of the rectified sine wave, only with the bottoms filled in a little.",
+        100: "<b>C1 = 100 µF, the workshop's value:</b> C1 loses about 20% of its voltage before the next top-up, so the output is a DC voltage with a clear ripple. Try <b>10 µF</b> and <b>1000 µF</b> and watch CH2 change shape.",
+        1000: "<b>C1 = 1000 µF, large:</b> C1 stores ten times the charge, so it barely falls before the next top-up and CH2 is almost a flat DC line. V3 shows the small ripple that is left.",
+      },
+    };
     function drawIntro() {
       document.getElementById('intro').innerHTML = mode === 'hw'
-        ? `<p><b>Half-wave with a filter capacitor.</b> Week 2's circuit with <b>C1</b> (100 µF) across a <b>330 Ω</b> load. On each positive peak D1 charges C1;
-           between peaks D1 blocks and C1 alone keeps the load supplied, slowly discharging. The output becomes a high DC voltage with a <b>ripple</b> on it.</p>
+        ? `<p><b>Half-wave with a filter capacitor.</b> Week 2's circuit with <b>C1</b> (${cap} µF) across a <b>330 Ω</b> load. On each positive peak D1 charges C1;
+           between peaks D1 blocks and C1 alone keeps the load supplied, discharging as it does. What is left of the rise and fall is the <b>ripple</b>.</p>
            <p><b>V1</b> (AC) measures the winding, <b>V2</b> (DC) the output and <b>V3</b> (AC) only the ripple. The scope shows X (CH1) and the output (CH2).
-           Watch the dots: D1 only conducts in short bursts, and C1's current reverses as it charges and discharges. Use the switch for the <b>bridge</b> version.</p>`
-        : `<p><b>Bridge with a filter capacitor</b> (Figure 2). The same transformer, now feeding four 1N4004s, with C1 (100 µF) across the 330 Ω load.
-           C1 is topped up on <b>every</b> half cycle, so it has only 10 ms to discharge instead of 20 ms: a higher output and about half the ripple.</p>
+           Watch the dots: D1 only conducts ${cap === 10 ? 'on the way up to each peak' : 'in short bursts'}, and C1's current reverses as it charges and discharges. Use the switch for the <b>bridge</b> version.</p>`
+        : `<p><b>Bridge with a filter capacitor</b> (Figure 2). The same transformer, now feeding four 1N4004s, with C1 (${cap} µF) across the 330 Ω load.
+           C1 is topped up on <b>every</b> half cycle, so it has only 10 ms to discharge instead of 20 ms: a higher output and ${cap === 10 ? 'less' : 'about half the'} ripple.</p>
            <p>The meters and scope probes are where they were. The output's − is now the − rail, the 0 V (earthed) side. Use the switch to go back to the <b>half-wave</b> circuit.</p>`;
+      document.getElementById('intro').innerHTML += `<p>${CAP_NOTE[mode][cap]}</p>`;
     }
 
     // ═══════════════════ ANIMATION ═══════════════════
@@ -3376,6 +3413,13 @@ header p {
       show(simT);
     }
     document.querySelectorAll('#segMode button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+    // C1's size: 10, 100 (the workshop's) or 1000 µF
+    function setCap(c) {
+      cap = c; C = c * 1e-6;
+      document.querySelectorAll('#segCap button').forEach(b => b.classList.toggle('active', +b.dataset.cap === c));
+      drawC1(); setMode(mode);
+    }
+    document.querySelectorAll('#segCap button').forEach(b => b.addEventListener('click', () => setCap(+b.dataset.cap)));
     // Layout: stacked, or circuit and breadboard side by side (remembered across the workshop pages)
     function setLayout(l, save = true) {
       document.body.classList.toggle('layout-side', l === 'side');
