@@ -73,12 +73,23 @@
       /* left column: the circuit over the scope; right column: the breadboard */
       body.layout-side .pair { display: grid; grid-template-columns: 2fr 3fr; grid-template-rows: auto auto 1fr; grid-template-areas: "ckt bb" "scope bb" "curve bb"; align-items: start; }
       body.layout-side .pair > .ckt-panel { grid-area: ckt; }
-      body.layout-side .pair > .bb-panel { grid-area: bb; }
+      body.layout-side .pair > .bb-col { grid-area: bb; }
       body.layout-side .pair > .scope-panel { grid-area: scope; }
       body.layout-side .pair > .curve-panel { grid-area: curve; }
       body.layout-side .wide-ckt #schSvg { max-height: none; }
     }
     @media (max-width: 1199px) { .layout-opt { display: none; } }   /* too narrow for two columns: the switch is hidden */
+    .bb-col { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }   /* the breadboard and, under it, the C1 table */
+    .cap-wrap { overflow-x: auto; }
+    .cap-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .cap-table th, .cap-table td { padding: .45rem .7rem; text-align: right; border-bottom: 1px solid var(--colour-border); white-space: nowrap; }
+    .cap-table th:first-child { text-align: left; }
+    .cap-table thead th { color: var(--colour-label); font-size: .8rem; font-weight: 700; white-space: normal; vertical-align: bottom; }
+    .cap-table td, .cap-table tbody th { font-family: 'Share Tech Mono', monospace; font-weight: 400; }
+    .cap-table tbody tr:last-child > * { border-bottom: none; }
+    .cap-table tr.active > * { font-weight: 700; background: color-mix(in srgb, var(--colour-capacitor) 16%, transparent); }
+    .cap-table tr.active > :first-child { box-shadow: inset 4px 0 0 var(--colour-capacitor); }
+    .cap-note { color: var(--colour-label); font-size: .82rem; line-height: 1.6; margin-top: .6rem; }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
     @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
     .scope-read { font-family: 'Share Tech Mono', monospace; font-size: .85rem; line-height: 1.7; margin-top: .4rem; }
@@ -147,9 +158,20 @@
       <svg id="schSvg" viewBox="0 0 680 340" role="img" aria-label="Circuit diagram with the meter readings"></svg>
     </div>
 
+    <div class="bb-col">
     <div class="panel bb-panel">
       <div class="panel-title">On the breadboard</div>
       <svg id="bbSvg" viewBox="0 0 1000 790" role="img" aria-label="A breadboard rectifier with a 10, 100 or 1000 microfarad filter capacitor and a 330 ohm load, half-wave or bridge, with voltmeters across the winding, the output and the ripple"></svg>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title" id="capTitle"></div>
+      <div class="cap-wrap"><table class="cap-table">
+        <thead><tr><th scope="col">C1</th><th scope="col">Top of ripple</th><th scope="col">Bottom of ripple</th><th scope="col">Peak-to-peak</th><th scope="col">Average (V2)</th></tr></thead>
+        <tbody id="capRows"></tbody>
+      </table></div>
+      <div class="cap-note">The top hardly moves. A smaller C1 lets the bottom of the ripple fall further, and that pulls the average DC voltage down.</div>
+    </div>
     </div>
 
     <div class="panel scope-panel">
@@ -220,7 +242,10 @@
       return { vc, id, vDC, vMax: mx, vMin: mn, rpp: mx - mn, rRMS: Math.sqrt(sq / NS), idPk, iL: vDC / RL };
     }
     // each circuit and C1 size is worked out the first time it is shown, then kept
-    const solved = {}, solve = m => solved[m + cap] || (solved[m + cap] = simulate(m));
+    const solved = {}, solve = (m, c = cap) => {
+      if (!solved[m + c]) { const now = C; C = c * 1e-6; solved[m + c] = simulate(m); C = now; }
+      return solved[m + c];
+    };
     const SIM = { get hw() { return solve('hw'); }, get br() { return solve('br'); } };
     const at = (arr, t) => {                                              // a sampled cycle, looked up at time t
       const p = ((t % PER) + PER) % PER / PER * arr.length, k = Math.floor(p), f = p - k;
@@ -347,6 +372,15 @@
       el('text', { x: 18, y: 568, ...cap }, bb, 'V3 on AC reads');
       el('text', { x: 18, y: 585, ...cap }, bb, 'only the ripple');
       live.gBb = makeGauge(bb, 90, 672, 1.5, 15);                          // C1 charge gauge, under T1
+      // C1's average voltage (what V2 reads): an arrow on the left of the gauge and a dashed line across it, placed by setMode()
+      live.avg = el('g', {}, bb);
+      const red = { style: 'stroke: var(--colour-red)', 'stroke-width': 2 };
+      el('line', { x1: 73, y1: 0, x2: 107, y2: 0, ...red, 'stroke-dasharray': '4 3' }, live.avg);
+      el('line', { x1: 50, y1: 0, x2: 61, y2: 0, ...red }, live.avg);
+      el('polygon', { points: '70,0 59,-5 59,5', style: 'fill: var(--colour-red)' }, live.avg);
+      const lab = { x: 47, 'text-anchor': 'end', 'font-size': 12, style: 'fill: var(--colour-red)' };
+      el('text', { ...lab, y: -4 }, live.avg, 'average');
+      live.avgV = el('text', { ...lab, y: 10, 'font-weight': 'bold' }, live.avg, '');
       // V2 caption (between CH2's and V2's leads): the meter shows the average; the live line shows the output right now (set by show())
       el('text', { x: 718, y: 190, ...cap }, bb, 'V2 = average');
       el('text', { x: 718, y: 210, ...cap }, bb, 'now:');
@@ -699,6 +733,15 @@
               : `The bridge tops C1 up twice as often as the half-wave circuit, so the ripple is ${cap === 10 ? 'smaller' : 'about half as big'}.`}</div>`;
     }
 
+    // the three C1 sizes compared, under the breadboard, with the one in use highlighted
+    function drawCapTable() {
+      document.getElementById('capTitle').textContent = `C1's size and the ripple (${mode === 'hw' ? 'half-wave' : 'bridge'})`;
+      document.getElementById('capRows').innerHTML = [1000, 100, 10].map(c => {
+        const s = solve(mode, c);
+        return `<tr${c === cap ? ' class="active" aria-current="true"' : ''}><th scope="row">${c} µF</th>${[s.vMax, s.vMin, s.rpp, s.vDC].map(v => `<td>${n2(v)} V</td>`).join('')}</tr>`;
+      }).join('');
+    }
+
     // ═══════════════════ INTRO ═══════════════════
     const CAP_NOTE = {
       hw: {
@@ -788,9 +831,11 @@
       live.V1.textContent = n2(VRMS);
       live.V2.textContent = n2(s.vDC);
       live.V3.textContent = n2(s.rRMS);
+      live.avg.setAttribute('transform', `translate(0,${(672 + 1.5 * (25.5 - 51 * s.vDC / s.vMax)).toFixed(1)})`);   // the gauge's own scale: full = the peak
+      live.avgV.textContent = n2(s.vDC) + ' V';
       [0, 1].forEach(k => beam['ghost' + k].setAttribute('points', beam.pts(beam.f[k], SWEEP)));
       live.minis.forEach(mm => mm.ghost.setAttribute('points', mm.pts(1)));
-      drawSchematic(); drawWorking(); drawIntro(); scopeText(); drawCurve();
+      drawSchematic(); drawWorking(); drawIntro(); scopeText(); drawCurve(); drawCapTable();
       show(simT);
     }
     document.querySelectorAll('#segMode button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
