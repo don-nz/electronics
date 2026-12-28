@@ -75,6 +75,10 @@
   - `printAnswer(st)` — optional per-question function returning the HTML
     printed in place of the options, for a question answered on the drawing
     itself (test_equipment_knowledge_basics.html's meter set-up question).
+  - `readings` / `readingsTitle` / `tags` — optional per-question measured
+    values: `readings` is [[name, value, normal?], …] (or st => rows), `tags`
+    is { data-tag name: text } written on the drawing. The page draws both on
+    screen (showReadings()/showTags()); the printed worksheet adds them itself.
   - `RENDER_EXTRA` — optional `() => void`, called at the end of every
     renderQuestion(). For per-file logic that needs to run on EVERY render
     regardless of the current question — e.g. bjt_knowledge_ac_params_
@@ -1591,6 +1595,53 @@ function installPrintWorksheet() {
   }
 }
 
+// The question's readings table, as shown on screen between the question and its options.
+function printReadings(data, st) {
+  const rows = typeof data.readings === 'function' ? data.readings(st) : data.readings;
+  if (!rows) return '';
+  return `<table class="print-readings"><caption>${data.readingsTitle || 'Readings'}</caption>${rows.map(([k, v, n]) =>
+    `<tr><td>${k}</td><td class="val">${v}</td>${n ? `<td>(${n})</td>` : ''}</tr>`).join('')}</table>`;
+}
+
+// Does this drawing hold [data-tag] values, either itself or in a drawing it <use>s?
+function hasTags(el) {
+  return !!el.querySelector('[data-tag]') || [...el.querySelectorAll('use')].some(u => {
+    const t = document.getElementById((u.getAttribute('href') || '').slice(1));
+    return !!t && hasTags(t);
+  });
+}
+
+// The question's drawing. One with [data-tag] values is copied rather than <use>d: every <use> of it
+// would show the tags of whichever question is on screen, so each copy gets its own question's tags
+// (never tagsAfter, which are answers). A tagged drawing nested inside another is copied in as well.
+function printCircuitContent(data) {
+  const src = document.getElementById(data.circuitId);
+  if (!src || !hasTags(src)) return `<use href="#${data.circuitId}"/>`;
+  const copyOf = el => {
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('use').forEach(u => {
+      const t = document.getElementById((u.getAttribute('href') || '').slice(1));
+      if (!t || !hasTags(t)) return;
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      [...u.attributes].forEach(at => { if (!/^(xlink:)?href$|^(x|y|width|height)$/.test(at.name)) g.setAttribute(at.name, at.value); });
+      const x = u.getAttribute('x') || 0, y = u.getAttribute('y') || 0;
+      if (+x || +y) g.setAttribute('transform', `${u.getAttribute('transform') || ''} translate(${x},${y})`.trim());
+      g.appendChild(copyOf(t));
+      u.replaceWith(g);
+    });
+    return copy;
+  };
+  const copy = copyOf(src), tags = data.tags || {};
+  copy.querySelectorAll('[data-tag]').forEach(el => {
+    el.textContent = tags[el.dataset.tag] || '';
+    el.style.fill = '';
+    el.dataset.printTag = el.dataset.tag;   // renamed, or the page's showTags() would refill the copy from the on-screen question
+    el.removeAttribute('data-tag');
+  });
+  [copy, ...copy.querySelectorAll('[id]')].forEach(el => el.removeAttribute('id'));
+  return copy.outerHTML;
+}
+
 function buildPrintWorksheet() {
   const host = document.getElementById('printWorksheet');
   if (!host) return;
@@ -1623,8 +1674,9 @@ function buildPrintWorksheet() {
     html += `<div class="print-question"><span class="print-qnum">Q${i + 1}.</span> <span class="print-qtext">${data.text(st)}</span>`;
     if (data.circuitId && circuitSvg) {
       const vb = data.circuitViewBox || DEFAULT_CIRCUIT_VIEWBOX || circuitSvg.dataset.baseViewBox || circuitSvg.getAttribute('viewBox');
-      html += `<div class="print-circuit"><svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg"><use href="#${data.circuitId}"/></svg></div>`;
+      html += `<div class="print-circuit"><svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">${printCircuitContent(data)}</svg></div>`;
     }
+    html += printReadings(data, st);
     if (data.printFigure) html += `<div class="print-circuit">${data.printFigure(st)}</div>`;
     html += printAnswerArea(data, st);
     html += '</div>';
