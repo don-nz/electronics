@@ -3850,11 +3850,12 @@ svg.ipz-panning, .ipz-stage.ipz-panning { cursor:grabbing !important; }
         <text class="fb-title pos" x="425" y="116" text-anchor="middle">POSITIVE FEEDBACK PATH</text>
         <text class="ckt-note" x="425" y="138" text-anchor="middle">Wien network: picks the frequency</text>
         <text class="fb-title neg" x="400" y="412" text-anchor="middle">NEGATIVE FEEDBACK PATH</text>
-        <text class="ckt-note" x="400" y="438" text-anchor="middle">Rf and Rg: set the gain</text>
-        <text class="ckt-note" x="408" y="470" text-anchor="end">A = 1 +</text>
-        <text class="ckt-note" x="424" y="461" text-anchor="middle">Rf</text>
-        <line x1="413" y1="466" x2="435" y2="466" style="stroke: var(--colour-label)" stroke-width="1.2" />
-        <text class="ckt-note" x="424" y="479" text-anchor="middle">Rg</text>
+        <text class="ckt-note" x="400" y="434" text-anchor="middle">Rf and Rg: set the gain</text>
+        <text class="ckt-note" x="408" y="464" text-anchor="end">A = 1 +</text>
+        <text class="ckt-note" x="424" y="455" text-anchor="middle">Rf</text>
+        <line x1="413" y1="460" x2="435" y2="460" style="stroke: var(--colour-label)" stroke-width="1.2" />
+        <text class="ckt-note" x="424" y="473" text-anchor="middle">Rg</text>
+        <text class="ckt-note" x="400" y="500" text-anchor="middle">Rf = Rf1 + Rf2</text>
         <!-- ════════════════════════════════════════════════════════════ -->
         <!-- ── TEST POINTS (ring on the probed node, numbered badge beside it; its mini scope sits next to it) ── -->
         <!-- ════════════════════════════════════════════════════════════ -->
@@ -4158,8 +4159,11 @@ function updateThemeToggleUI(isDark) {
       if (fault.id !== 'none') return [title, 'With no fault, the wave would start to grow here. A fault is fitted, so watch the scopes: does anything grow?', '', btns()];
       if (ab <= 1.0005) return ['Step 3: it starts small, and stays small', `What comes back is <b>${ab > 0.9995 ? 'no bigger' : 'smaller'}</b> than what was sent, so the noise can't grow into a wave. Turn Rf up until A × β is above 1.`, eq, btns()];
       if (!held) return [title, 'The power is on. The part of the noise at f₀ is going round the loop, too small to see yet…', eq, btns()];
-      const p = lastPeaks();
-      return [title, `<b>Paused.</b> A × β is above 1, so what comes back is always a little bigger than what was sent. ${p ? `It never stops adding up: the last peak was ${fmtV(p[0])}, this one is ${fmtV(p[1])}. That is <b>× ${(p[1] / p[0]).toFixed(1)} every cycle</b>.` : 'Here the gain is so high that it shot up in about one cycle.'}`, eq, btns()];
+      const p = lastPeaks(), trips = Math.pow(ab, 9);
+      // A × β is the growth per trip; the Wien network's delay at f₀ is 2RC ÷ 3, so there are 3π ≈ 9 trips in a cycle (holds near A × β = 1)
+      const why = !p || ab > 1.2 ? '' : ' The wave gets round the loop about 9 times in each cycle, so a small gain per trip soon multiplies up'
+        + (Math.abs(trips - p[1] / p[0]) < 0.12 ? `: ${ab.toFixed(2)}<sup>9</sup> ≈ ${trips.toFixed(1)}.` : '.');
+      return [title, `<b>Paused.</b> A × β is above 1, so what comes back is always a little bigger than what was sent. ${p ? `It never stops adding up: the last peak was ${fmtV(p[0])}, this one is ${fmtV(p[1])}. That is <b>× ${(p[1] / p[0]).toFixed(1)} every cycle</b>.${why}` : 'Here the gain is so high that it shot up in about one cycle.'}`, eq, btns()];
     }
     function drawGuide() {
       const F = `f₀ = <span class="fr"><span>1</span><span>2π<span class="eq-r">R</span><span class="eq-c">C</span></span></span>`, ab = Again() * mag(beta(f0()));
@@ -4170,7 +4174,7 @@ function updateThemeToggleUI(isDark) {
           `${F} = <b class="eq-f">${fmtF(f0())}</b>`, `<button type="button" onclick="guide(1)">← Back</button><button type="button" class="go" onclick="guide(3)">⏻ Power on →</button>`],
         3: step3(ab),
         4: ['Step 4: round and round the loop', fault.id !== 'none' ? 'A fault is fitted. Watch the scopes: can the noise still grow into a sine wave?'
-            : ab > 1.0005 ? `U1 makes up for the ⅓. A × β is <b>above 1</b>, so f₀ comes back <b>bigger every trip</b> until ${diodes ? 'the diodes pull the gain back' : 'U1 runs into its supply rails'}.`
+            : ab > 1.0005 ? `U1 makes up for the ⅓. A × β is <b>above 1</b>, so f₀ comes back <b>bigger every trip</b> until ${!diodes ? 'U1 runs into its supply rails.' : Rf1() / RG < 1.8 ? 'the diodes pull the gain back. Near 0.6 V they start to conduct and bypass part of Rf2, so the gain falls back to 3.' : 'U1 runs into its supply rails. The diodes bypass part of Rf2, but Rf1 is now too big for them to bring the gain back to 3.'}`
             : ab > 0.9995 ? `U1 makes up for the ⅓ exactly. A × β is <b>1</b>, so f₀ comes back the same size: it can keep going, but it can't grow from noise.`
             : `U1 doesn't make up for the ⅓. A × β is <b>below 1</b>, so f₀ comes back <b>smaller every trip</b> and the noise never becomes a wave. Turn Rf up.`,
           fault.id !== 'none' ? '' : `<span class="eq-g">A</span> × β = ${Again().toFixed(2)} × ⅓ = <b>${ab.toFixed(2)}</b>`, `<button type="button" onclick="guide(1)">↺ Back to step 1</button>`],
@@ -4287,7 +4291,7 @@ function updateThemeToggleUI(isDark) {
         : !live && fault.id === 'none' && Again() * mag(beta(f0())) > 1.0005 ? '<span class="good">Starting up.</span> The wave is growing, but it is still too small to see here.'
         : !live ? `<span class="warn">Not oscillating.</span> Whatever noise gets round the loop comes back smaller, so it dies away.`
         : slow && clipped ? `<span class="warn">Square wave</span> at about ${fmtF(fm)}, well below f₀: with no negative feedback U1 just slams from rail to rail, and the Wien network only sets how long it waits before switching back.`
-        : clipped ? `<span class="warn">Clipping</span>: Aβ is still above 1 at full swing, so the wave grows until U1 hits its rails. Lower Rf, or fit the limiting diodes.`
+        : clipped ? `<span class="warn">Clipping</span>: Aβ is still above 1 at full swing, so the wave grows until U1 hits its rails. ${diodes ? 'Lower Rf: it is too big for the diodes to limit.' : 'Lower Rf, or fit the limiting diodes.'}`
         : `<span class="good">Oscillating cleanly</span> at about ${fmtF(fm)}: ${diodes ? 'the diodes pulled the gain back so that Aβ = 1 exactly' : 'Aβ is right on 1'}.`;
       $('caption').innerHTML = say && `<span>${say}</span>`;
     }
