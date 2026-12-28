@@ -2,10 +2,7 @@
   UEEEC0064 — Wien bridge loop explorer (simulator, built 2026-12-07). Companion to rc_oscillators_knowledge.html: same circuit
   (R1 = R2 = R, C1 = C2 = C, Rg 10k, ±12 V U1), but Rf is drawn as Rf1 (adjustable) + Rf2 10k so that two antiparallel diodes
   can be switched across Rf2 for amplitude limiting. Defaults: R 10k, C 10n (f₀ = 1 ÷ 2πRC ≈ 1.59 kHz), Rf = 22k (A = 3.2).
-  THREE VIEWS
-   · Network response: β = Zp ÷ (Zs + Zp) (Zs = R + 1/jωC in series, Zp = R ∥ 1/jωC), magnitude and phase from f₀/10 to 10 f₀,
-     with a test-frequency cursor and the 1/A line (where the loop would just balance).
-   · One trip round the loop: 1 V sent round at the test frequency returns as A × β at β's phase (phasor arrows).
+  MODEL: β = Zp ÷ (Zs + Zp) (Zs = R + 1/jωC in series, Zp = R ∥ 1/jωC).
    · Time simulation (RK4, dt = RC/40, from tiny random noise at power-on): states v_C1 and v_A (= v_C2).
        i = (V out − v_C1 − v_A) ÷ R;  dv_C1/dt = i ÷ C;  dv_A/dt = (i − v_A ÷ R) ÷ C
        V out = v_A + (v_A ÷ Rg)(Rf1) + V_Rf2, with V_Rf2 = (v_A ÷ Rg) Rf2, or 0.6 tanh(… ÷ 0.6) when the diodes are fitted;
@@ -39,10 +36,7 @@
     .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
     .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
     .ctl input[type=range] { width: 100%; }
-    .ctl .ctl-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; }
-    .ctl .ctl-foot .mode-seg button { padding: .25rem .6rem; text-transform: none; white-space: nowrap; font-size: .72rem; letter-spacing: .02em; }
     .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
-    .ctl.f input[type=range] { accent-color: var(--colour-signal); }
     .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
     .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
     .mode-row button { font-size: .75rem; }
@@ -146,7 +140,7 @@
     <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
   </div>
 
-  <p class="intro">An oscillator keeps going only if a signal sent round the loop comes back <b>at least as big</b> and <b>in step</b> (0°). Slide the test frequency to see which frequency the Wien network lets back in step, and how much of it. Then set U1's gain with Rf and press <b>Power on</b> to watch the output grow from noise, die away, or clip.</p>
+  <p class="intro">An oscillator keeps going only if a signal sent round the loop comes back <b>at least as big</b> and <b>in step</b> (0°). Follow the four steps to see the output grow from noise, then change U1's gain with Rf to make it die away or clip.</p>
 
   <div class="sim-wrap">
     <div class="controls">
@@ -154,10 +148,6 @@
         <input type="range" id="sRf" min="15" max="45" step="0.5" value="22" oninput="changed()"></div>
       <div class="ctl r"><div class="ctl-head"><label for="sR"><span class="eq-r">R1</span> = <span class="eq-r">R2</span> (dual-gang pot)</label><span class="ctl-val" id="vR"></span></div>
         <input type="range" id="sR" min="0" max="6" step="1" value="2" oninput="changed(true)"></div>
-      <div class="ctl f"><div class="ctl-head"><label for="sF"><span class="eq-f">Test frequency</span> (graphs only)</label><span class="ctl-val" id="vF"></span></div>
-        <input type="range" id="sF" min="-1" max="1" step="0.005" value="0" oninput="drawGraphs()">
-        <div class="ctl-foot"><span>The circuit runs at its own frequency.</span>
-          <div class="mode-seg"><button type="button" onclick="snapF()" title="Put the test frequency back on f₀, where the Wien network's phase is 0°">↺ Back to f₀</button></div></div></div>
     </div>
     <div class="mode-row">
       <div class="grp"><span class="eq-c">C1</span> = <span class="eq-c">C2</span>
@@ -344,19 +334,6 @@
       <div class="state-caption" id="caption"></div>
     </div>
 
-    <div class="two-col">
-      <div class="graph-box">
-        <div class="panel-title">Wien network: how much comes back (β), and its phase</div>
-        <svg id="bode" viewBox="0 0 520 330"></svg>
-        <div class="graph-cap" id="bodeCap"></div>
-      </div>
-      <div class="graph-box">
-        <div class="panel-title">One trip round the loop</div>
-        <svg id="phasor" viewBox="0 0 300 300"></svg>
-        <div class="graph-cap" id="phasorCap"></div>
-      </div>
-    </div>
-
     <div class="graph-box" style="margin-top:.9rem">
       <div class="panel-title">How noise becomes a sine wave (each picture zoomed to fit)</div>
       <div class="birth-row" id="birth"></div>
@@ -419,7 +396,6 @@
     const Rf = () => +$('sRf').value * 1e3;
     const Rf1 = () => Rf() - RF2;
     const f0 = () => 1 / (2 * Math.PI * Rv() * C);
-    const fTest = () => f0() * Math.pow(10, +$('sF').value);
     const has = id => fault.id === id;
 
     // small-signal amplifier gain (diodes off at small signals)
@@ -438,7 +414,6 @@
       return [(zp[0] * den[0] + zp[1] * den[1]) / dd, (zp[1] * den[0] - zp[0] * den[1]) / dd];
     }
     const mag = z => Math.hypot(z[0], z[1]);
-    const ph = z => Math.atan2(z[1], z[0]) * 180 / Math.PI;
 
     // voltage across Rf2 for a current i through it (the diodes clamp it near ±0.6 V; a shorted D1 bypasses it)
     const vRf2 = i => (has('d1') && diodes) ? 0 : diodes ? 0.6 * Math.tanh(i * RF2 / 0.6) : i * RF2;
@@ -492,57 +467,6 @@
         if (has('d1') && diodes) s = `<path class="short-link" d="M 686,250 L 702,250" />`;
       }
       $('fx').innerHTML = s;
-    }
-
-    // ── network response graph ──
-    function drawGraphs() {
-      const F0 = f0(), ft = fTest(), A = Again();
-      $('vF').textContent = fmtF(ft);
-      const X = f => 50 + (Math.log10(f / F0) + 1) * 225;   // f₀/10 … 10 f₀ across 450 px
-      const YM = m => 140 - m / 0.6 * 120;                   // |β| 0 … 0.6, top panel 20 … 140
-      const YP = p => 245 - p / 90 * 65;                     // phase −90 … +90°, bottom panel 180 … 310
-      let mp = [], pp = [];
-      for (let i = 0; i <= 200; i++) { const f = F0 * Math.pow(10, -1 + i / 100), b = beta(f); mp.push(`${X(f).toFixed(1)},${YM(Math.min(0.6, mag(b))).toFixed(1)}`); pp.push(`${X(f).toFixed(1)},${YP(ph(b)).toFixed(1)}`); }
-      const grid = [];
-      for (const k of [0.1, 0.2, 0.5, 1, 2, 5, 10]) grid.push(`<line x1="${X(F0 * k)}" y1="20" x2="${X(F0 * k)}" y2="310" style="stroke: var(--colour-grid)" /><text class="g-lab" x="${X(F0 * k)}" y="326" text-anchor="middle">${fmtF(F0 * k).replace(' ', '')}</text>`);
-      const bt = beta(ft), inv = 1 / A, invOk = inv <= 0.6;
-      $('bode').innerHTML = `${grid.join('')}
-        <rect x="50" y="20" width="450" height="120" fill="none" style="stroke: var(--colour-border)" /><rect x="50" y="180" width="450" height="130" fill="none" style="stroke: var(--colour-border)" />
-        <text class="g-head" x="54" y="14">β (fraction fed back)</text><text class="g-head" x="54" y="174">phase of what comes back</text>
-        ${[0, 0.2, 0.4, 0.6].map(m => `<text class="g-lab" x="44" y="${YM(m) + 4}" text-anchor="end">${m}</text>`).join('')}
-        ${[-90, 0, 90].map(p => `<text class="g-lab" x="44" y="${YP(p) + 4}" text-anchor="end">${p > 0 ? '+' : ''}${p}°</text>`).join('')}
-        <line x1="50" y1="${YP(0)}" x2="500" y2="${YP(0)}" style="stroke: var(--colour-ui-correct)" stroke-dasharray="5 3" />
-        ${invOk ? `<line x1="50" y1="${YM(inv)}" x2="500" y2="${YM(inv)}" style="stroke: var(--colour-gain)" stroke-dasharray="5 3" /><text class="g-lab" x="496" y="${YM(inv) - 4}" text-anchor="end" style="fill: var(--colour-gain)">1/A = ${inv.toFixed(3)}: needed to balance</text>` : ''}
-        <polyline points="${mp.join(' ')}" fill="none" style="stroke: var(--colour-capacitor)" stroke-width="2.2" />
-        <polyline points="${pp.join(' ')}" fill="none" style="stroke: var(--colour-capacitor)" stroke-width="2.2" />
-        <line x1="${X(ft)}" y1="20" x2="${X(ft)}" y2="310" style="stroke: var(--colour-signal)" stroke-width="2" />
-        <circle cx="${X(ft)}" cy="${YM(Math.min(0.6, mag(bt)))}" r="5" style="fill: var(--colour-signal)" /><circle cx="${X(ft)}" cy="${YP(ph(bt))}" r="5" style="fill: var(--colour-signal)" />`;
-      const p = ph(bt), m = mag(bt);
-      $('bodeCap').innerHTML = has('c1') ? `<b class="bad">Nothing comes back at any frequency</b>: β = 0.`
-        : `At <b>${fmtF(ft)}</b>: β = ${m.toFixed(3)}, phase ${p >= 0 ? '+' : ''}${p.toFixed(1)}°. ` +
-          (Math.abs(p) < 1.5 ? `<b class="good">In step</b>: this is f₀, where β peaks at ⅓.` : p > 0 ? `Below f₀ the network <b>leads</b>.` : `Above f₀ the network <b>lags</b>.`);
-      drawPhasor(A, m, p);
-      drawWorking();
-    }
-
-    function drawPhasor(A, m, p) {
-      const L = A * m, cx = 150, cy = 150, s = 70, Ld = Math.min(L, 1.85), a = -p * Math.PI / 180;
-      const x2 = cx + s * Ld * Math.cos(a), y2 = cy + s * Ld * Math.sin(a);
-      const head = (x, y, ang, col) => { const h = 10, w = 6; const bx = x - h * Math.cos(ang), by = y - h * Math.sin(ang); return `<polygon points="${x},${y} ${bx - w * Math.sin(ang)},${by + w * Math.cos(ang)} ${bx + w * Math.sin(ang)},${by - w * Math.cos(ang)}" style="fill: var(${col})" />`; };
-      $('phasor').innerHTML = `
-        <circle cx="${cx}" cy="${cy}" r="${s}" fill="none" style="stroke: var(--colour-label)" stroke-dasharray="4 4" />
-        <text class="g-lab" x="${cx + s + 4}" y="${cy - s * 0.72}">1 V</text>
-        <line x1="20" y1="${cy}" x2="280" y2="${cy}" style="stroke: var(--colour-grid)" /><line x1="${cx}" y1="20" x2="${cx}" y2="280" style="stroke: var(--colour-grid)" />
-        <line x1="${cx}" y1="${cy}" x2="${cx + s}" y2="${cy}" style="stroke: var(--colour-label)" stroke-width="3" />${head(cx + s, cy, 0, '--colour-label')}
-        ${L > 0.01 ? `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" style="stroke: var(--colour-signal)" stroke-width="3" />${head(x2, y2, a, '--colour-signal')}` : ''}
-        <text class="g-lab" x="20" y="290">grey: 1 V sent round</text><text class="g-lab" x="280" y="290" text-anchor="end" style="fill: var(--colour-signal-labels)">orange: what returns</text>
-        <text class="g-head" x="20" y="34">A × β = ${A > 1000 ? 'huge' : L.toFixed(2)}</text><text class="g-head" x="280" y="34" text-anchor="end">${p >= 0 ? '+' : ''}${p.toFixed(0)}°</text>`;
-      const inStep = Math.abs(p) < 1.5;
-      $('phasorCap').innerHTML = L < 0.01 ? `<b class="bad">Nothing returns</b>: the loop is broken.`
-        : !inStep ? `Returns ${Math.abs(p).toFixed(0)}° <b class="bad">out of step</b>: each trip lands in a different place, so this frequency can't build up.`
-        : L > 1.005 ? `Returns <b class="good">in step and bigger</b> (×${A > 1000 ? 'huge' : L.toFixed(2)}): this frequency <b class="good">grows</b> every trip.`
-        : L > 0.995 ? `Returns in step and <b>exactly the same size</b>: a steady oscillation.`
-        : `Returns in step but <b class="bad">smaller</b> (×${L.toFixed(2)}): it <b class="bad">dies away</b>.`;
     }
 
     function drawWorking() {
@@ -779,15 +703,14 @@
     function changed(retime) {
       $('vRf').innerHTML = `${fmtR(Rf())}  (<span class="eq-g">A = ${(1 + Rf() / RG).toFixed(2)}</span>)`;
       $('vR').textContent = fmtR(Rv());
-      drawCircuit(); drawGraphs(); drawGuide();
+      drawCircuit(); drawWorking(); drawGuide();
       if (step_ === 3 && running) power(3);
       else if (retime && hist.length) power();   // new R or C: restart so the timebase fits
     }
     function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === v)); }
     function setC(v) { C = +v; setSeg('seg-c', v); changed(true); }
     function toggleDiodes() { diodes = !diodes; $('btnDiodes').classList.toggle('active', diodes); $('btnDiodes').textContent = diodes ? 'Limiting diodes fitted' : 'No limiting diodes'; changed(); }
-    function snapF() { $('sF').value = 0; drawGraphs(); }
-    function resetAll() { $('sRf').value = 22; $('sR').value = 2; $('sF').value = 0; diodes = false; toggleDiodes(); setC('1e-8'); pickFault('none'); stop(); }
+    function resetAll() { $('sRf').value = 22; $('sR').value = 2; diodes = false; toggleDiodes(); setC('1e-8'); pickFault('none'); stop(); }
 
     // ── faults ──
     function fillFaults() {
@@ -806,14 +729,14 @@
       fault = pool[Math.floor(Math.random() * pool.length)]; hidden = true;
       if (fault.id === 'd1' && !diodes) toggleDiodes();
       $('fSel').value = 'none'; $('diagRow').hidden = false; $('dSel').value = 'none';
-      $('dRes').className = 'diag-result'; $('dRes').innerHTML = 'A fault has been hidden. Power on, check the graphs and the CRO, then choose your diagnosis.';
+      $('dRes').className = 'diag-result'; $('dRes').innerHTML = 'A fault has been hidden. Power on, check the scopes, then choose your diagnosis.';
       $('fWhat').innerHTML = '';
       changed(); power();
     }
     function diagnose() {
       const v = $('dSel').value, ok = v === fault.id;
       $('dRes').className = 'diag-result ' + (ok ? 'ok' : 'bad');
-      $('dRes').innerHTML = ok ? `✓ Correct: <b>${fault.name}</b>.` : `✗ Not that one. Compare the CRO with the course working: is there any output, is it clipped or latched, and does the network graph still peak at ⅓ and 0°?`;
+      $('dRes').innerHTML = ok ? `✓ Correct: <b>${fault.name}</b>.` : `✗ Not that one. Compare the CRO with the course working: is there any output, is it clipped or latched, and is it running near f₀? Then check β at f₀ on the circuit: it should be 0.333.`;
       if (ok) reveal(true);
     }
     function reveal(keep) {

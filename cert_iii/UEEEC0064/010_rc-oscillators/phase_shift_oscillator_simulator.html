@@ -35,10 +35,7 @@
     .ctl .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
     .ctl .ctl-val { font-family: 'Share Tech Mono', monospace; font-weight: bold; color: var(--colour-text); }
     .ctl input[type=range] { width: 100%; }
-    .ctl .ctl-foot { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .72rem; }
-    .ctl .ctl-foot .mode-seg button { padding: .25rem .6rem; text-transform: none; white-space: nowrap; font-size: .72rem; letter-spacing: .02em; }
     .ctl.r input[type=range] { accent-color: var(--colour-resistor); }
-    .ctl.f input[type=range] { accent-color: var(--colour-signal); }
     .mode-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1.2rem; margin: 0 auto .8rem; font-size: .8rem; color: var(--colour-label); }
     .mode-row .grp { display: flex; align-items: center; gap: .45rem; }
     .mode-row button { font-size: .75rem; }
@@ -133,7 +130,7 @@
     <a id="backLink" class="menu-link" href="#" onclick="goBack(event)" style="display:none">← Back</a>
   </div>
 
-  <p class="intro">U1 inverts (180°), so the three RC sections must add the other 180° to bring the signal back <b>in step</b> (360°). They manage that at only one frequency, f₀, and by then only <b>1/29</b> of V out is left, so U1 needs a gain of at least 29. Slide the test frequency to watch the phase build up, then press <b>Power on</b>.</p>
+  <p class="intro">U1 inverts (180°), so the three RC sections must add the other 180° to bring the signal back <b>in step</b> (360°). They manage that at only one frequency, f₀, and by then only <b>1/29</b> of V out is left, so U1 needs a gain of at least 29. Follow the four steps to see the output grow from noise, then use the graphs to see why only f₀ works.</p>
 
   <div class="sim-wrap">
     <div class="controls">
@@ -141,10 +138,6 @@
         <input type="range" id="sRf" min="200" max="500" step="5" value="330" oninput="changed()"></div>
       <div class="ctl r"><div class="ctl-head"><label for="sR"><span class="eq-r">R1</span> = <span class="eq-r">R2</span> = <span class="eq-r">R3</span></label><span class="ctl-val" id="vR"></span></div>
         <input type="range" id="sR" min="0" max="6" step="1" value="2" oninput="changed(true)"></div>
-      <div class="ctl f"><div class="ctl-head"><label for="sF"><span class="eq-f">Test frequency</span> (graphs only)</label><span class="ctl-val" id="vF"></span></div>
-        <input type="range" id="sF" min="-1" max="1" step="0.005" value="0" oninput="drawGraphs()">
-        <div class="ctl-foot"><span>The circuit runs at its own frequency.</span>
-          <div class="mode-seg"><button type="button" onclick="snapF()" title="Put the test frequency back on f₀, where the three sections give 180°">↺ Back to f₀</button></div></div></div>
     </div>
     <div class="mode-row">
       <div class="grp"><span class="eq-c">C1</span> = <span class="eq-c">C2</span> = <span class="eq-c">C3</span>
@@ -319,7 +312,7 @@
         <div class="graph-cap" id="bodeCap"></div>
       </div>
       <div class="graph-box">
-        <div class="panel-title">Phase build-up at the test frequency</div>
+        <div class="panel-title">Phase build-up at f₀</div>
         <svg id="build" viewBox="0 0 300 300"></svg>
         <div class="graph-cap" id="buildCap"></div>
       </div>
@@ -374,7 +367,6 @@
     const Rf = () => (has('rlow') ? 270 : has('rhigh') ? 1000 : +$('sRf').value) * 1e3;
     const A = () => has('r3') ? 0 : Rf() / Rv();
     const f0 = () => 1 / (2 * Math.PI * Rv() * C * Math.sqrt(6));
-    const fTest = () => f0() * Math.pow(10, +$('sF').value);
     const has = id => fault.id === id;
 
     // ── complex helpers and the RC ladder: node voltages for V out = 1 ──
@@ -458,8 +450,7 @@
 
     // ── network graph ──
     function drawGraphs() {
-      const F0 = f0(), ft = fTest(), a = A();
-      $('vF').textContent = fmtF(ft);
+      const F0 = f0(), a = A();
       const X = f => 40 + (Math.log10(f / F0) + 1) / 2 * 460;
       const Ym = m => 20 + (1 - (Math.log10(Math.max(m, 1e-4)) + 3) / 3) * 130;     // |β| from 1 down to 0.001
       const Yp = p => 185 + (270 - p) / 270 * 125;                                     // phase lead 0..270°
@@ -469,7 +460,7 @@
         let p = (cph(b) + 360) % 360; if (m < 1e-9) p = 0;
         mp += `${X(f).toFixed(1)},${Ym(m).toFixed(1)} `; pp += `${X(f).toFixed(1)},${Yp(p).toFixed(1)} `;
       }
-      const bt = beta(ft), mt = cmag(bt), ptv = mt < 1e-9 ? 0 : (cph(bt) + 360) % 360;
+      const bt = beta(F0), mt = cmag(bt), ptv = mt < 1e-9 ? 0 : (cph(bt) + 360) % 360;
       let g = '';
       [1, 0.1, 0.01, 0.001].forEach(v => g += `<line x1="40" y1="${Ym(v)}" x2="500" y2="${Ym(v)}" style="stroke: var(--colour-grid)" /><text class="g-lab" x="36" y="${Ym(v) + 4}" text-anchor="end">${v}</text>`);
       [0, 90, 180, 270].forEach(v => g += `<line x1="40" y1="${Yp(v)}" x2="500" y2="${Yp(v)}" style="stroke: var(--colour-grid)" /><text class="g-lab" x="36" y="${Yp(v) + 4}" text-anchor="end">${v}°</text>`);
@@ -479,16 +470,15 @@
       $('bode').innerHTML = `${g}<text class="g-head" x="44" y="34">|β|</text><text class="g-head" x="496" y="200" text-anchor="end">phase lead</text>
         <polyline points="${mp}" fill="none" style="stroke: var(--colour-input-b)" stroke-width="2" />
         <polyline points="${pp}" fill="none" style="stroke: var(--colour-signal)" stroke-width="2" />
-        <line x1="${X(ft)}" y1="15" x2="${X(ft)}" y2="315" style="stroke: var(--colour-text)" stroke-width="1" opacity=".6" />
-        <circle cx="${X(ft)}" cy="${Ym(mt)}" r="5" style="fill: var(--colour-input-b)" /><circle cx="${X(ft)}" cy="${Yp(ptv)}" r="5" style="fill: var(--colour-signal)" />
+        <circle cx="${X(F0)}" cy="${Ym(mt)}" r="5" style="fill: var(--colour-input-b)" /><circle cx="${X(F0)}" cy="${Yp(ptv)}" r="5" style="fill: var(--colour-signal)" />
         <text class="g-lab" x="40" y="328">${fmtF(F0 / 10)}</text><text class="g-lab" x="500" y="328" text-anchor="end">${fmtF(F0 * 10)}</text>`;
       $('bodeCap').innerHTML = mt < 1e-9 ? '<b class="bad">Nothing comes back</b>: the feedback path is broken.'
-        : `At ${fmtF(ft)}: β = <b>${mt < 0.01 ? mt.toExponential(1) : mt.toFixed(3)}</b> (1/${(1 / mt).toFixed(0)}), phase lead <b>${ptv.toFixed(0)}°</b>. ${Math.abs(ptv - 180) < 2 ? '<b class="good">180°: the frequency it runs at.</b>' : ''}`;
-      drawBuild(ft);
+        : `At f₀ (${fmtF(F0)}): β = <b>${mt < 0.01 ? mt.toExponential(1) : mt.toFixed(3)}</b> (1/${(1 / mt).toFixed(0)}), phase lead <b>${ptv.toFixed(0)}°</b>. ${Math.abs(ptv - 180) < 2 ? '<b class="good">In step</b> once U1 adds its 180°. No other frequency gets exactly 180° here.' : ''}`;
+      drawBuild(F0);
       drawWorking();
     }
-    function drawBuild(ft) {
-      const ns = ladder(ft), a = A();
+    function drawBuild(f) {
+      const ns = ladder(f), a = A();
       const valid = !has('r3') && ns.every(z => z && cmag(z) > 1e-12);
       const ph = [0, 1, 2].map(k => valid ? (cph(ns[k]) - (k ? cph(ns[k - 1]) : 0) + 720) % 360 : 0);
       const gn = [0, 1, 2].map(k => valid ? cmag(ns[k]) / (k ? cmag(ns[k - 1]) : 1) : 0);
@@ -512,7 +502,7 @@
       $('build').innerHTML = h;
       $('buildCap').innerHTML = !valid ? '<b class="bad">The ladder is broken</b>: nothing reaches U1.'
         : Math.abs(tot - 360) < 3 ? `Back <b class="good">in step</b> (360°). Aβ = ${loopG.toFixed(2)}: ${loopG >= 1 ? 'big enough to grow.' : '<b class="bad">too small, so it dies away.</b>'}`
-        : `${tot.toFixed(0)}°: not in step. The sections give ${(tot - 180).toFixed(0)}° here, ${tot < 360 ? 'less' : 'more'} than the 180° needed${has('r1') || has('c3') ? ': with only two working sections they can never reach it' : ft > f0() ? ' (the test frequency is above f₀)' : ' (the test frequency is below f₀)'}.`;
+        : `${tot.toFixed(0)}°: not in step. The sections give ${(tot - 180).toFixed(0)}° here, ${tot < 360 ? 'less' : 'more'} than the 180° needed${has('r1') || has('c3') ? ': with only two working sections they can never reach it' : ''}.`;
     }
     function drawWorking() {
       const a = A(), R = Rv();
@@ -688,8 +678,7 @@
     function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === v)); }
     function setC(v) { C = +v; setSeg('seg-c', v); changed(true); }
     function toggleDiodes() { diodes = !diodes; $('btnDiodes').classList.toggle('active', diodes); $('btnDiodes').textContent = diodes ? 'Limiting diodes fitted' : 'Limiting diodes off'; changed(); }
-    function snapF() { $('sF').value = 0; drawGraphs(); }
-    function resetAll() { $('sRf').value = 330; $('sR').value = 2; $('sF').value = 0; if (diodes) toggleDiodes(); setC('1e-8'); pickFault('none'); stop(); }
+    function resetAll() { $('sRf').value = 330; $('sR').value = 2; if (diodes) toggleDiodes(); setC('1e-8'); pickFault('none'); stop(); }
 
     // ── faults ──
     function fillFaults() {
