@@ -1,7 +1,7 @@
 <!--
   UEEEC0064 — RC phase-shift oscillator simulator (built 2026-12-07). Companion to rc_oscillators_knowledge.html: the same
   circuit (C1–C3 in series, R1 and R2 to 0 V, R3 = U1's input resistor into the virtual earth, inverting U1 with Rf, ±12 V).
-  Defaults: R 10k, C 10n (f₀ = 1 ÷ (2πRC√6) ≈ 650 Hz), Rf 330k (A = Rf ÷ R3 = 33 against the 29 needed).
+  Defaults: R 10k, C 10n (f₀ = 1 ÷ (2πRC√6) ≈ 650 Hz), Rf 330k (A = Rf ÷ R3 = 33 against the 29 needed), limiting diodes fitted.
   NETWORK: β = V(after C3) ÷ V out, solved as a complex ladder; at f₀ it is −1/29 (180°). The sections are not equal:
     about +56°, +56° and +68° (×0.31, ×0.30, ×0.38) because each one loads the one before.
   TIME SIMULATION (RK4, dt = RC/40): states are the three capacitor voltages q1–q3. With S = q1 + q2 + q3 the ladder gives
@@ -174,7 +174,7 @@
           <button data-v="1e-7" onclick="setC('1e-7')">100 nF</button>
         </div></div>
       <div class="ctl c-diodes"><div class="ctl-head"><span>Limiting diodes</span></div>
-        <div class="mode-seg"><button type="button" id="btnDiodes" onclick="toggleDiodes()">Not fitted</button></div></div>
+        <div class="mode-seg"><button type="button" id="btnDiodes" class="active" onclick="toggleDiodes()">Fitted</button></div></div>
     </div>
 
     <div class="circuit-panel step-1" id="circuitPanel">
@@ -385,14 +385,15 @@
     const VSAT = 10.5, VZ = 7;
     const FAULTS = [
       { id: 'none', name: 'No fault' },
-      { id: 'rhigh', name: 'Rf drifted high (1 MΩ)', what: 'A = 1M ÷ 10k = 100, more than three times the 29 needed. Aβ ≈ 3.4, so the wave grows hard into both rails: a flat-topped, nearly square output that runs well below f₀ (about 400 Hz), because hard clipping upsets the phase balance. Too much gain is as much a fault as too little.' },
+      { id: 'rhigh', name: 'Rf drifted high (1 MΩ)', what: 'A = 1M ÷ 10k = 100, more than three times the 29 needed. Aβ ≈ 3.4, so the wave grows hard into both rails: a flat-topped, nearly square output that runs well below f₀ (about 400 Hz), because hard clipping upsets the phase balance. Too much gain is as much a fault as too little.',
+        whatD: 'A = 1M ÷ 10k = 100, more than three times the 29 needed. Aβ ≈ 3.4, so the limiting diodes have to pull the gain back a long way. V out no longer settles as a clean sine wave of about 9 V p-p: it grows to about 14 V p-p with flattened tops, and runs below f₀ (about 560 Hz). It never reaches the rails, so this fault is easy to miss. Take the diodes out and it clips hard.' },
       { id: 'rlow', name: 'Rf drifted low (270k)', what: 'A = 270k ÷ 10k = 27, below the 29 needed. Aβ = 27 ÷ 29 ≈ 0.93: each trip round the loop comes back a little smaller, so it never starts. The scopes show nothing.' },
       { id: 'r3', name: 'R3 open circuit', what: 'R3 is the last section\'s R and U1\'s input resistor. Open, nothing reaches U1, so β = 0 and it cannot start. U1\'s output sits at 0 V.' },
       { id: 'r1', name: 'R1 open circuit', what: 'Without R1, C1 and C2 act as one capacitor in series: only two RC sections are left, and two can\'t reach 180° at any frequency. Nothing comes back in step, so it never starts.' },
       { id: 'c2', name: 'C2 open circuit', what: 'C2 is in the only feedback path. Open, nothing is fed back to U1\'s input: β = 0, so Aβ = 0 and it can never start (as in the quiz).' },
       { id: 'c3', name: 'C3 shorted', what: 'A shorted C3 removes the third section\'s phase shift: two sections can\'t reach 180°, so the signal never comes back in step and it stops.' },
     ];
-    let C = 1e-8, diodes = false, fault = FAULTS[0], hidden = false;
+    let C = 1e-8, diodes = true, fault = FAULTS[0], hidden = false;
     let running = false, t = 0, q = [0, 0, 0], hist = [], raf = 0, dt = 0;
 
     const fmtR = r => r >= 1e6 ? (r / 1e6).toFixed(r % 1e6 ? 1 : 0) + 'M' : r >= 1e3 ? (r / 1e3).toFixed(r % 1e3 ? 1 : 0) + 'k' : r.toFixed(0);
@@ -769,9 +770,10 @@
     }
     function setSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('active', b.dataset.v === v)); }
     function setC(v) { C = +v; setSeg('seg-c', v); changed(true); }
-    function toggleDiodes() { diodes = !diodes; $('btnDiodes').classList.toggle('active', diodes); $('btnDiodes').textContent = diodes ? 'Fitted' : 'Not fitted'; changed(); }
+    function toggleDiodes() { diodes = !diodes; $('btnDiodes').classList.toggle('active', diodes); $('btnDiodes').textContent = diodes ? 'Fitted' : 'Not fitted'; if (!hidden) $('fWhat').innerHTML = whatNow(); changed(); }
 
-    // ── faults ──
+    // ── faults ── (whatD: the explanation when the limiting diodes are fitted, where it differs)
+    const whatNow = () => fault.what ? `<b>${fault.name}:</b> ${diodes && fault.whatD || fault.what}` : '';
     function fillFaults() {
       $('fSel').innerHTML = FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
       $('dSel').innerHTML = FAULTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
@@ -779,7 +781,7 @@
     function pickFault(id) {
       fault = FAULTS.find(f => f.id === id); hidden = false;
       $('fSel').value = id; $('diagRow').hidden = true; $('dRes').className = 'diag-result'; $('dRes').innerHTML = '';
-      $('fWhat').innerHTML = fault.what ? `<b>${fault.name}:</b> ${fault.what}` : '';
+      $('fWhat').innerHTML = whatNow();
       changed(); if (hist.length && step_ !== 3) power();
     }
     function mystery() {
@@ -798,7 +800,7 @@
     }
     function reveal(keep) {
       hidden = false; $('fSel').value = fault.id; $('diagRow').hidden = true;
-      $('fWhat').innerHTML = `<b>${fault.name}:</b> ${fault.what}`;
+      $('fWhat').innerHTML = whatNow();
       if (!keep) { $('dRes').className = 'diag-result'; $('dRes').innerHTML = `The fault was <b>${fault.name}</b>.`; }
       drawCircuit(); drawGraphs(); drawGuide();
     }
